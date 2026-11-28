@@ -18032,6 +18032,13 @@ const dict = {
   "fin_pe.actual_diff": "Paid {actual} — {diff} different from the line total (round-off / discount)",
   "fin_pe.stock_note": "On save the material goes into the project's stock (or company Store if no project).",
   "fin_pe.need_line": "Add at least one material with qty",
+  "fin_pe.head_label": "Expense head",
+  "fin_pe.head_none": "— None —",
+  "fin_pe.head_ph": "Choose head (optional)",
+  "fin_pe.head_hint": "Shows in the head-wise expense report",
+  "fin_pe.edit_stock_note": "Saving moves the stock too (project / Store) — old lines are removed, new ones added",
+  "fin_pe.actual_paid_edit": "Actual paid (₹)",
+  "fin_pe.edit_diff": "Lines total ₹{amt} — amount paid is different (round-off / discount)",
 };
 
 export default dict;

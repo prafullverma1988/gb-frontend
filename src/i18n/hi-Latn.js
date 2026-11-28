@@ -18034,6 +18034,13 @@ const dict = {
   "fin_pe.actual_diff": "Diya {actual} — line ke jod se {diff} alag (round-off / chhoot)",
   "fin_pe.stock_note": "Save par material project ke stock me (bina project company Store me) chala jaata hai.",
   "fin_pe.need_line": "Kam se kam ek material matra ke saath jodo",
+  "fin_pe.head_label": "Kharcha head",
+  "fin_pe.head_none": "— Koi nahi —",
+  "fin_pe.head_ph": "Head chuno (optional)",
+  "fin_pe.head_hint": "Head-wise kharcha report me dikhega",
+  "fin_pe.edit_stock_note": "Save par stock bhi badlega (project / Store) — purani line hategi, nayi judegi",
+  "fin_pe.actual_paid_edit": "Actual paid (₹)",
+  "fin_pe.edit_diff": "Line ka jod ₹{amt} — diya gaya alag hai (round-off / chhoot)",
 };
 
 export default dict;

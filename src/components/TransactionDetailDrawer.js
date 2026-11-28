@@ -214,6 +214,12 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
   const [deleting, setDeleting] = useState(false);
   const [err, setErr] = useState("");
   const [editItems, setEditItems] = useState([]);
+  const [expHeads, setExpHeads] = useState(null);
+  const isSiteExp = !!txn && (txn.txnType || txn.type_back || txn.type) === "site_expense";
+  useEffect(() => {
+    if (!editing || !isSiteExp || expHeads) return;
+    api.get("/library/expense-heads").then(r => setExpHeads(r && r.success ? (r.data || []).filter(h => Number(h.is_active) !== 0) : [])).catch(() => setExpHeads([]));
+  }, [editing, isSiteExp, expHeads]);
   const [uoms, setUoms] = useState([]);
   useEffect(() => { if (!editing) return; let alive = true; loadUoms().then(l => { if (alive) setUoms(l); }); return () => { alive = false; }; }, [editing]);
   // Roles & Access (5 Oct 2026) — wahi tick jo server maangta hai:
@@ -321,6 +327,14 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
     // eslint-disable-next-line
   }, [parties, form.party_name, form.party_id, open]);
 
+  useEffect(() => {
+    if (!expHeads || form.expense_head_id || !(txn && (txn.expense_head_name || txn.expenseHead))) return;
+    const want = String(txn.expense_head_name || txn.expenseHead).trim().toLowerCase();
+    const hit = expHeads.find(h => String(h.name).trim().toLowerCase() === want);
+    if (hit) setForm(f => ({ ...f, expense_head_id: hit.id }));
+    // eslint-disable-next-line
+  }, [expHeads]);
+
   // Reset state whenever a different txn is opened
   useEffect(() => {
     if (txn) {
@@ -336,6 +350,7 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
         project_id:   txn.project_id ?? "",
         project_name: txn.project_name || txn.project || "",
         reference_no: txn.reference_no || "",
+        expense_head_id: txn.expense_head_id ?? "",
       });
       // Seed editable line items. When the bill is anchored to a REAL GRN
       // (txn.grn_locked), existing rows keep material+qty locked and count as
@@ -397,6 +412,10 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
   // Bina line wale bill (purana import / migration) par items editor nahi —
   // khaali list save karne se bill ki rakam 0 ho jaati thi. Wahan seedha Amount.
   const isMaterialBill = backendType === "material_purchase" && !isFuelBill && items.length > 0;
+  // Petty Cash / site kharcha ki material lines (28 Nov 2026): lines badal sakte ho,
+  // par rakam "Actual paid" alag rehti hai (round-off / chhoot) — material bill ki
+  // tarah lines se apne aap nahi banti. Server stock dobara banata hai.
+  const isPettyMat = backendType === "site_expense" && !isFuelBill && items.length > 0;
   // Line ki rakam: qty/rate wahi hain to bill par likha total, warna qty×rate.
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const lineAmt = (it) => (it._amt0 != null && String(it.qty) === String(it._qty0) && String(it.rate) === String(it._rate0))
@@ -446,6 +465,20 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
         project_name: form.project_name,
         reference_no: form.reference_no,
       };
+      if (isSiteExp && String(form.expense_head_id ?? "") !== String(txn.expense_head_id ?? "")
+          && !(form.expense_head_id === "" && !txn.expense_head_id)) {
+        payload.expense_head_id = form.expense_head_id === "" ? "" : Number(form.expense_head_id);
+      }
+      // Petty Cash ki lines: badli hon, ya project/party badla (stock saath jaaye)
+      if (isPettyMat && itemsChanged) {
+        // Rakam pehle lines ke jod ke barabar thi aur haath se nahi badli → naye jod ke saath chale
+        const oldSum = r2(seedLines.reduce((s, a) => s + a, 0));
+        if (Math.abs((parseFloat(txn.amount) || 0) - oldSum) < 0.01 && String(form.amount) === String(txn.amount ?? "")) payload.amount = editItemsTotal;
+        payload.line_items = editItems
+          .filter(it => (it.item || "").trim())
+          .map(it => ({ item: (it.item || "").trim(), qty: parseFloat(it.qty) || 0, unit: it.unit || "", rate: parseFloat(it.rate) || 0,
+            amount: lineAmt(it), head: it.head || "Material", description: it.description || "" }));
+      }
       // Material bill → send the edited rows; backend rebuilds transaction_items,
       // recomputes amount and reconciles inventory. fromGRN rows re-use the
       // real GRN's stock (not re-added); direct rows re-enter inventory.
@@ -668,9 +701,9 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                   ⚠ {t("entry_edit.admin_lock", { lock: eeUi.warn })}
                 </div>
               )}
-              {isMaterialBill ? (
+              {(isMaterialBill || isPettyMat) ? (
                 <>
-                  {txn.status === "paid" && (
+                  {isMaterialBill && txn.status === "paid" && (
                     <div style={{ padding: "8px 11px", background: T.ambL, border: `1px solid ${T.ambM}`, borderRadius: 6, color: T.amb, fontSize: 11.5, lineHeight: 1.4 }}>
                      {t("transaction_detail.yeh_bill_already")} <b>paid</b> {t("transaction_detail.hai_items_badalne_se_amount_change")}
                     </div>
@@ -728,8 +761,18 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                         <span style={{ fontSize: 13, fontWeight: 800, color: T.blu }}>{t("transaction_detail.total_math", { Math: editItemsTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 }) })}</span>
                       </div>
                     </div>
-                    <div style={{ fontSize: 10, color: T.t4, marginTop: 4 }}>{t("transaction_detail.amount_rows_se_auto_calculate_hota")}</div>
+                    {isMaterialBill
+                      ? <div style={{ fontSize: 10, color: T.t4, marginTop: 4 }}>{t("transaction_detail.amount_rows_se_auto_calculate_hota")}</div>
+                      : <div style={{ fontSize: 10, color: T.t4, marginTop: 4 }}>{t("fin_pe.edit_stock_note")}</div>}
                   </div>
+                  {isPettyMat && (
+                    <div>
+                      <Field label={t("fin_pe.actual_paid_edit")} type="number" value={form.amount} onChange={v => setForm(p => ({ ...p, amount: v }))}/>
+                      {itemsChanged && Math.abs((parseFloat(form.amount) || 0) - editItemsTotal) > 0.005 && (
+                        <div style={{ fontSize: 10.5, color: T.amb, marginTop: 3 }}>{t("fin_pe.edit_diff", { amt: editItemsTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 }) })}</div>
+                      )}
+                    </div>
+                  )}
                 </>
               ) : (
                 <Field label={t("transaction_detail.amount")} type="number" value={form.amount} onChange={v => setForm(p => ({ ...p, amount: v }))}/>
@@ -783,6 +826,18 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                   ).map(p => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
                 </PickSelect>
               </div>
+              {isSiteExp && (
+                <div>
+                  <label style={lblStyle}>{t("fin_pe.head_label")}</label>
+                  <PickSelect value={String(form.expense_head_id ?? "")} onChange={e => setForm(p => ({ ...p, expense_head_id: e.target.value }))} style={inpStyle}>
+                    <option value="">{t("fin_pe.head_none")}</option>
+                    {(form.expense_head_id && !(expHeads || []).some(h => String(h.id) === String(form.expense_head_id))
+                      ? [{ id: form.expense_head_id, name: txn.expense_head_name || txn.expenseHead || "#" + form.expense_head_id }, ...(expHeads || [])]
+                      : (expHeads || [])
+                    ).map(h => <option key={h.id} value={String(h.id)}>{h.name}</option>)}
+                  </PickSelect>
+                </div>
+              )}
               <Field label={t("common.reference_no")} value={form.reference_no} onChange={v => setForm(p => ({ ...p, reference_no: v }))}/>
               <div>
                 <label style={lblStyle}>{t("common.status")}</label>

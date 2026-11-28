@@ -1607,6 +1607,13 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   const peLive=peLines.filter(l=>String(l.material||"").trim()&&Number(l.qty)>0);
   const peTotal=Math.round(peLive.reduce((a,l)=>a+(Number(l.qty)||0)*(Number(l.rate)||0),0)*100)/100;
   const peMat=type==="Petty Cash Expense"&&peTab==="material";
+  // Kharcha head (Library → Expense Heads) — optional, dono tab me
+  const [peHeads,setPeHeads]=useState(null);
+  const [peHead,setPeHead]=useState("");
+  useEffect(()=>{
+    if(type!=="Petty Cash Expense"||peHeads) return;
+    api.get("/library/expense-heads").then(r=>setPeHeads(r&&r.success?(r.data||[]).filter(h=>Number(h.is_active)!==0):[])).catch(()=>setPeHeads([]));
+  },[type,peHeads]);
   const [saved,setSaved]=useState(false);
 
   // ── Payment allocation (settle against outstanding bills) ─────
@@ -2215,12 +2222,13 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
         if(grnIssueList.length) payload.flagged_issue_ids=[...flaggedIssues];
       }
 
+      if(isSiteExpense&&peHead) payload.expense_head_id=Number(peHead);
       // Petty Cash Material — line items (server stock me daalta hai)
       if(peMat){
         payload.line_items=peLive.map(l=>({
           item:String(l.material).trim(), material_id:l.material_id||null,
           qty:Number(l.qty)||0, unit:l.unit||"Nos", rate:Number(l.rate)||0,
-          amount:Math.round((Number(l.qty)||0)*(Number(l.rate)||0)*100)/100,
+          amount:Math.round((Number(l.qty)||0)*(Number(l.rate)||0)*100)/100, head:"Material",
         }));
       }
       // Line items for material/subcon/invoice
@@ -2829,6 +2837,17 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                   style={{flex:1,padding:"8px 10px",borderRadius:7,cursor:"pointer",fontFamily:"inherit",fontSize:12.5,fontWeight:700,
                     border:`1.5px solid ${peTab===k?tc:T.b1}`,background:peTab===k?tc+"14":T.surface,color:peTab===k?tc:T.t3}}>{l}</button>
               ))}
+            </div>
+          )}
+          {isSiteExpense&&(
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10,flexWrap:"wrap"}}>
+              <label style={{fontSize:11,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:".3px",whiteSpace:"nowrap"}}>{t("fin_pe.head_label")}</label>
+              <div style={{flex:1,minWidth:200,maxWidth:340}}>
+                <SearchSelect value={peHead} onChange={k=>setPeHead(k||"")}
+                  options={[{key:"",label:t("fin_pe.head_none")},...(peHeads||[]).map(h=>({key:String(h.id),label:h.name,sub:h.type||""}))]}
+                  placeholder={t("fin_pe.head_ph")}/>
+              </div>
+              <span style={{fontSize:11,color:T.t4}}>{t("fin_pe.head_hint")}</span>
             </div>
           )}
           {peMat&&(
