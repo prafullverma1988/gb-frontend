@@ -17988,7 +17988,7 @@ const dict = {
   "entry_edit.f_litres": "Litre",
   "entry_edit.f_rate": "Rate (₹/L)",
   "entry_edit.f_fuel_type": "Fuel",
-  "entry_edit.f_slip_no": "Parchi no.",
+  "entry_edit.f_slip_no": "Slip no.",
   "entry_edit.f_meter": "Meter reading",
   "entry_edit.f_filled_at": "Kab bhara",
   "entry_edit.f_note": "Note",
