@@ -4104,73 +4104,220 @@ const DateRange = ({ from, to, onRange }) => (
 // ══════════════════════════════════════════════════════════════════
 // LEDGER DRAWER
 // ══════════════════════════════════════════════════════════════════
+// Barrel ledger (29 Nov 2026) — material ledger jaisa daayein se khulne wala
+// panna: upar bacha diesel + value, Aaya / Gaya / Bacha ke dabbe, aur table me
+// In | Out | Rate | Balance (litre ke saath ₹). Rate = drum ka average (₹ ÷ L);
+// diesel drum me mil jaata hai, isliye nikla litre usi average par jaata hai.
+// Server har row par balance_value / avg_rate deta hai; purana server ho to
+// yahin wahi jod (fill +rakam, issue −rakam, adjust +rakam).
+const LED_COLS = "88px minmax(0,1fr) 96px 96px 74px 112px";
 function LedgerModal({ store, onClose, onChanged }) {
   const openEntry = useOpenEntry();
   const [data, setData] = useState(null);
   // Dipstick reading par request ka modal + bhejne ke baad ledger dobara.
   const [ask, setAsk] = useState(null);
   const [tick, setTick] = useState(0);
+  const [tab, setTab] = useState("all");
+  const [sortNew, setSortNew] = useState(true);
   useEffect(() => {
     if (!store) { setData(null); return; }
     api.get(`/fuel/stores/${store.id}/ledger`)
       .then((r) => setData(r?.success ? r.data : null))
       .catch(() => setData(null));
   }, [store, tick]);
+  useEffect(() => { if (store) { setTab("all"); setSortNew(true); } }, [store]);
+  useEffect(() => {
+    if (!store) return undefined;
+    const k = (e) => { if (e.key === "Escape" && !ask) onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [store, ask, onClose]);
 
+  // Har row: in / out litre + rakam, aur chalta ₹ (server na de to yahin).
+  const rows = useMemo(() => {
+    if (!data) return [];
+    let val = 0;
+    return data.rows.map((r) => {
+      const L = Number(r.litres) || 0, A = Math.abs(Number(r.amount) || 0);
+      let inL = null, inA = null, outL = null, outA = null;
+      if (r.kind === "purchase") { inL = L; inA = A; val += A; }
+      else if (r.kind === "issue") { outL = L; outA = A; val -= A; }
+      else if (r.kind === "adjust") { if (L >= 0) { inL = L; inA = A; val += A; } else { outL = -L; outA = A; val -= A; } }
+      else if (r.kind === "opening") val = Number(r.balance_value) || 0;
+      const bv = r.balance_value != null ? Number(r.balance_value) : Math.round(val * 100) / 100;
+      const bl = Number(r.balance_l) || 0;
+      return { ...r, inL, inA, outL, outA, bv, avg: r.avg_rate != null ? Number(r.avg_rate) : (bl > 0.1 ? bv / bl : 0) };
+    });
+  }, [data]);
+  const tot = useMemo(() => rows.reduce((s, r) => ({
+    inL: s.inL + (r.inL || 0), inA: s.inA + (r.inA || 0), outL: s.outL + (r.outL || 0), outA: s.outA + (r.outA || 0),
+  }), { inL: 0, inA: 0, outL: 0, outA: 0 }), [rows]);
+  const counts = useMemo(() => ({
+    all: rows.length,
+    in: rows.filter((r) => r.inL != null).length,
+    out: rows.filter((r) => r.outL != null).length,
+    dip: rows.filter((r) => r.kind === "check" || r.kind === "shift" || r.kind === "adjust").length,
+  }), [rows]);
+  const shown = useMemo(() => {
+    const f = rows.filter((r) => tab === "all" ? true : tab === "in" ? r.inL != null : tab === "out" ? r.outL != null
+      : (r.kind === "check" || r.kind === "shift" || r.kind === "adjust"));
+    return sortNew ? [...f].reverse() : f;
+  }, [rows, tab, sortNew]);
+
+  if (!store) return null;
+  const st = data && data.state;
+  const capTxt = store.capacity_l ? t("fuel_led.capacity", { cap: fmtN(store.capacity_l) }) : "";
+  const KIND = {
+    purchase: { c: T.grn, l: t("fuel_led.k_in") }, issue: { c: T.red, l: t("fuel_led.k_out") },
+    adjust: { c: T.ind, l: t("fuel.dip_adjust_row") }, check: { c: T.amb, l: t("fuel.dipstick") },
+    shift: { c: T.ind, l: t("fuel.shift") }, opening: { c: T.slt, l: t("fuel_led.k_opening") },
+  };
+  const Num = ({ l, a, c }) => (l == null ? <span style={{ color: T.b2, textAlign: "right" }}>—</span> : (
+    <span style={{ textAlign: "right", minWidth: 0 }}>
+      <span style={{ display: "block", fontSize: 12.5, fontWeight: 800, color: c }}>{fmtL(l)}</span>
+      <span style={{ display: "block", fontSize: 10, color: T.t3 }}>{a ? "₹" + fmtN(Math.round(a)) : "—"}</span>
+    </span>));
   return (
     <>
-    <Modal open={!!store} onClose={onClose} width={860}
-      title={store ? `${store.name} — ledger` : ""}
-      sub={data ? `${fmtL(data.state.litres)} @ ₹${fmtN(data.state.avg_rate)}/L · value ${fmtC(data.state.value)}` : t("common.loading")}>
-      {!data && <Empty>{t("common.loading")}</Empty>}
-      {data && data.rows.length === 0 && <Empty>{t("fuel.is_barrel_me_abhi_koi_aana")}</Empty>}
-      {data && data.rows.length > 0 && (
-        <div style={{ border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
-          <Row head cols="110px 90px 1.4fr 90px 90px 100px">
-            <span>{t("fuel.kab")}</span><span>{t("fuel.kya")}</span><span>{t("fuel.kaun")}</span><span>{t("fuel.litres")}</span><span>{t("common.rate")}</span><span style={{ textAlign: "right" }}>{t("common.balance")}</span>
-          </Row>
-          {data.rows.map((r, i) => {
-            const measured = r.kind === "check" || r.kind === "shift";
-            const adjust = r.kind === "adjust";
-            const fromTo = r.kind === "shift"
-              ? `${r.from_project_name || r.from_warehouse_name || (r.from_project_id ? t("fuel.project_delete_ho_chuka") : t("fuel.warehouse_set_nahi"))} → ${r.to_project_name || r.to_warehouse_name || "—"}`
-              : "";
-            return (
-            <div key={i}>
-            <Row cols="110px 90px 1.4fr 90px 90px 100px"
-              onClick={(r.kind === "purchase" || r.kind === "issue") ? () => openEntry({ kind: r.kind, id: r.id }) : undefined}>
-              <span style={{ fontSize: 11, color: T.t3 }}>{fmtDT(r.at)}</span>
-              <span>{r.kind === "purchase" ? <Pill label={t("fuel.aaya")} c={T.grn} bg={T.grnL} />
-                : r.kind === "issue" ? <Pill label={t("fuel.gaya")} c={T.slt} bg={T.sltL} />
-                : r.kind === "shift" ? <Pill label={t("fuel.shift")} c={T.ind} bg={T.indL} />
-                : adjust ? <Pill label={t("fuel.dip_adjust_row")} c={T.ind} bg={T.indL} />
-                : <Pill label={t("fuel.dipstick")} c={T.amb} bg={T.ambL} />}</span>
-              <span style={{ fontSize: 11.5, color: T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                title={r.kind === "shift" ? fromTo : adjust ? (r.request_note || undefined) : undefined}>
-                {r.kind === "shift"
-                  ? t("fuel.shift_row_detail", { fromTo, physical: fmtL(r.physical_l), book: fmtL(r.book_l) })
-                  : r.kind === "check"
-                  ? `naapa ${fmtL(r.physical_l)} · kitaab ${fmtL(r.book_l)}`
-                  : adjust
-                  ? t("fuel.dip_adjust_kaun", { physical: fmtL(r.physical_l), name: r.by_name || "—" })
-                  : (r.party_name || "—")}
-              </span>
-              <span style={{ fontSize: 12, fontWeight: measured ? 400 : 600, color: measured ? (Number(r.litres) === 0 ? T.t3 : T.amb) : adjust ? T.ind : T.t1 }}>
-                {measured || adjust ? signedL(r.litres) : fmtL(r.litres)}
-              </span>
-              {/* Adjust sirf litre ka hai — rate/paisa dikhana galat sandesh deta */}
-              <span style={{ fontSize: 11.5, color: T.t3 }}>{r.rate != null && !adjust ? `₹${fmtN(r.rate)}` : "—"}</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: T.t1, textAlign: "right" }}>{fmtL(r.balance_l)}</span>
-            </Row>
-            {measured && <DipActions row={r} onAsk={(kind, d) => setAsk({ kind, d })} />}
+      <BackClose onClose={onClose}/>
+      <style>{`@keyframes fuelLedIn{from{transform:translateX(100%)}to{transform:none}}`}</style>
+      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 9998, backdropFilter: "blur(2px)" }}/>
+      <div role="dialog" aria-label={t("fuel_led.aria", { name: store.name })}
+        style={{ position: "fixed", top: 0, right: 0, height: "100vh", width: "min(820px,100vw)", background: T.surface, zIndex: 9999,
+          display: "flex", flexDirection: "column", boxShadow: "-12px 0 40px rgba(0,0,0,0.18)", animation: "fuelLedIn .25s ease" }}>
+        {/* Header */}
+        <div style={{ background: T.sb, padding: "14px 20px", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{store.name}</div>
+            <div style={{ fontSize: 10.5, color: "rgba(255,255,255,0.55)", fontWeight: 600, letterSpacing: ".3px", textTransform: "uppercase", marginTop: 2 }}>
+              {t("fuel_led.sub")}{capTxt ? " · " + capTxt : ""}{store.project_name ? " · " + store.project_name : ""}
             </div>
-            );
-          })}
+          </div>
+          <button onClick={onClose} aria-label={t("common.close")}
+            style={{ width: 30, height: 30, borderRadius: 8, border: "1px solid rgba(255,255,255,0.15)", background: "rgba(255,255,255,0.07)", color: "#fff", fontSize: 16, cursor: "pointer", flexShrink: 0 }}>×</button>
         </div>
-      )}
-    </Modal>
-    <DipRequestModal ask={ask} storeName={store && store.name} onClose={() => setAsk(null)}
-      onDone={() => { setAsk(null); setTick((x) => x + 1); onChanged && onChanged(); }} />
+        <div style={{ height: 3, background: T.ind, flexShrink: 0 }}/>
+
+        {!data && <div style={{ padding: 40, textAlign: "center", color: T.t4, fontSize: 12.5 }}>{t("common.loading")}</div>}
+        {data && (
+          <>
+            {/* Hero — bacha diesel + uski value */}
+            <div style={{ padding: "16px 20px 10px", textAlign: "center", flexShrink: 0 }}>
+              <div style={{ fontSize: 10.5, color: T.t3, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".6px" }}>{t("fuel_led.hero")}</div>
+              <div style={{ fontSize: 38, fontWeight: 800, color: Number(st.litres) < 0 ? T.red : T.t1, lineHeight: 1.05, marginTop: 3 }}>
+                {fmtN(st.litres)}<span style={{ fontSize: 15, fontWeight: 600, color: T.t4, marginLeft: 5 }}>L</span>
+              </div>
+              <div style={{ fontSize: 12, color: T.t3, marginTop: 4 }}>
+                {t("fuel_led.hero_val", { value: "₹" + fmtN(Math.round(Number(st.value) || 0)), rate: fmtN(st.avg_rate) })}
+              </div>
+            </div>
+            {/* Aaya / Gaya / Bacha / Avg */}
+            <div style={{ margin: "0 20px 12px", display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", border: `1px solid ${T.b1}`, borderRadius: 12, overflow: "hidden", flexShrink: 0 }}>
+              {[[t("fuel_led.s_in"), fmtL(tot.inL), "₹" + fmtN(Math.round(tot.inA)), T.grn],
+                [t("fuel_led.s_out"), fmtL(tot.outL), "₹" + fmtN(Math.round(tot.outA)), T.red],
+                [t("fuel_led.s_bal"), fmtL(st.litres), "₹" + fmtN(Math.round(Number(st.value) || 0)), T.t1],
+                [t("fuel_led.s_avg"), "₹" + fmtN(st.avg_rate), t("fuel_led.per_l"), T.ind]].map(([l, v, s, c], i) => (
+                <div key={i} style={{ padding: "9px 8px", textAlign: "center", borderLeft: i ? `1px solid ${T.b1}` : "none", background: T.surfaceB, minWidth: 0 }}>
+                  <div style={{ fontSize: 9.5, color: T.t4, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".3px" }}>{l}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: c, marginTop: 2, whiteSpace: "nowrap" }}>{v}</div>
+                  <div style={{ fontSize: 10.5, color: T.t3, whiteSpace: "nowrap" }}>{s}</div>
+                </div>
+              ))}
+            </div>
+            {/* Tabs + sort */}
+            <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "8px 14px", borderBottom: `1px solid ${T.b1}`, flexShrink: 0, flexWrap: "wrap" }}>
+              {[["all", t("fuel_led.t_all")], ["in", t("fuel_led.t_in")], ["out", t("fuel_led.t_out")], ["dip", t("fuel_led.t_dip")]].map(([id, l]) => (
+                <button key={id} type="button" onClick={() => setTab(id)} aria-pressed={tab === id}
+                  style={{ padding: "6px 13px", borderRadius: 7, border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700,
+                    background: tab === id ? T.blu : "transparent", color: tab === id ? "#fff" : T.t3 }}>
+                  {l} <span style={{ opacity: 0.7, fontSize: 10.5 }}>{counts[id]}</span>
+                </button>
+              ))}
+              <div style={{ flex: 1 }}/>
+              <button type="button" onClick={() => setSortNew((s) => !s)}
+                style={{ padding: "5px 10px", borderRadius: 6, border: `1px solid ${T.b1}`, background: T.surfaceB, color: T.t2, fontSize: 10.5, fontWeight: 600, cursor: "pointer" }}>
+                {sortNew ? t("fuel_led.newest") : t("fuel_led.oldest")}
+              </button>
+            </div>
+            {/* Table */}
+            <div style={{ flex: 1, overflow: "auto" }}>
+              <div style={{ minWidth: 640 }}>
+                <div style={{ display: "grid", gridTemplateColumns: LED_COLS, gap: 6, padding: "7px 16px", background: "#1E293B", position: "sticky", top: 0, zIndex: 1 }}>
+                  {[[t("fuel_led.c_date"), 0], [t("fuel_led.c_details"), 0], [t("fuel_led.c_in"), 1], [t("fuel_led.c_out"), 1], [t("fuel_led.c_rate"), 1], [t("fuel_led.c_bal"), 1]].map(([h, r], i) => (
+                    <div key={i} style={{ fontSize: 9, fontWeight: 700, color: "rgba(255,255,255,.55)", textTransform: "uppercase", letterSpacing: ".4px", textAlign: r ? "right" : "left" }}>{h}</div>
+                  ))}
+                </div>
+                {shown.length === 0 && (
+                  <div style={{ padding: 36, textAlign: "center", color: T.t4, fontSize: 12.5 }}>
+                    {rows.length === 0 ? t("fuel.is_barrel_me_abhi_koi_aana") : t("fuel_led.empty_tab")}
+                  </div>
+                )}
+                {shown.map((r, i) => {
+                  const k = KIND[r.kind] || KIND.check;
+                  const measured = r.kind === "check" || r.kind === "shift";
+                  const adjust = r.kind === "adjust";
+                  const click = (r.kind === "purchase" || r.kind === "issue") ? () => openEntry({ kind: r.kind, id: r.id }) : undefined;
+                  const fromTo = r.kind === "shift"
+                    ? `${r.from_project_name || r.from_warehouse_name || (r.from_project_id ? t("fuel.project_delete_ho_chuka") : t("fuel.warehouse_set_nahi"))} → ${r.to_project_name || r.to_warehouse_name || "—"}`
+                    : "";
+                  const main = r.kind === "shift" ? fromTo
+                    : r.kind === "check" ? t("fuel_led.check_main", { physical: fmtL(r.physical_l), book: fmtL(r.book_l) })
+                    : adjust ? t("fuel.dip_adjust_kaun", { physical: fmtL(r.physical_l), name: r.by_name || "—" })
+                    : r.kind === "opening" ? t("fuel_led.opening_main")
+                    : (r.party_name || "—");
+                  const sub = [k.l, r.slip_no ? t("fuel_led.slip", { no: r.slip_no }) : "", measured && Number(r.litres) ? t("fuel_led.farq", { l: signedL(r.litres) }) : "",
+                    r.kind !== "opening" && !adjust ? r.by_name : ""].filter(Boolean).join(" · ");
+                  return (
+                    <div key={r.kind + ":" + (r.id || i)}>
+                      <div onClick={click} role={click ? "button" : undefined} tabIndex={click ? 0 : undefined}
+                        onKeyDown={click ? (e) => { if (e.key === "Enter") click(); } : undefined}
+                        style={{ display: "grid", gridTemplateColumns: LED_COLS, gap: 6, padding: "8px 16px", borderBottom: `1px solid ${T.b1}`, alignItems: "center",
+                          borderLeft: `3px solid ${k.c}`, cursor: click ? "pointer" : "default", background: i % 2 ? T.surfaceB : T.surface }}>
+                        <div style={{ fontSize: 10.5, color: T.t3, lineHeight: 1.35 }}>{fmtDT(r.at)}</div>
+                        <div style={{ minWidth: 0 }}>
+                          <div title={main} style={{ fontSize: 12, fontWeight: 600, color: T.t1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{main}</div>
+                          <div style={{ fontSize: 10, color: T.t4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            <span style={{ color: k.c, fontWeight: 700 }}>{sub.split(" · ")[0]}</span>{sub.includes(" · ") ? " · " + sub.split(" · ").slice(1).join(" · ") : ""}
+                          </div>
+                        </div>
+                        <Num l={r.inL} a={r.inA} c={T.grn}/>
+                        <Num l={r.outL} a={r.outA} c={T.red}/>
+                        {/* Adjust sirf litre ka hai — rate dikhana galat sandesh deta */}
+                        <span style={{ fontSize: 11.5, color: T.t2, textAlign: "right" }}>{r.rate != null && !adjust && (r.inL != null || r.outL != null) ? "₹" + fmtN(r.rate) : "—"}</span>
+                        <span style={{ textAlign: "right" }}>
+                          <span style={{ display: "block", fontSize: 12.5, fontWeight: 800, color: Number(r.balance_l) < 0 ? T.red : T.t1 }}>{fmtL(r.balance_l)}</span>
+                          <span style={{ display: "block", fontSize: 10, color: T.t3 }} title={t("fuel_led.avg_tip", { rate: fmtN(r.avg) })}>₹{fmtN(Math.round(r.bv))}</span>
+                        </span>
+                      </div>
+                      {measured && <div style={{ padding: "0 16px 6px", borderLeft: `3px solid ${k.c}`, background: i % 2 ? T.surfaceB : T.surface }}>
+                        <DipActions row={r} onAsk={(kind, d) => setAsk({ kind, d })} /></div>}
+                    </div>
+                  );
+                })}
+                {rows.length > 0 && (
+                  <div style={{ display: "grid", gridTemplateColumns: LED_COLS, gap: 6, padding: "9px 16px", background: "#0F172A", position: "sticky", bottom: 0 }}>
+                    <div style={{ gridColumn: "1 / 3", fontSize: 9.5, fontWeight: 700, color: "rgba(255,255,255,.55)", textTransform: "uppercase", letterSpacing: ".4px", alignSelf: "center" }}>{t("fuel_led.total")}</div>
+                    {[[tot.inL, tot.inA, "#4ADE80"], [tot.outL, tot.outA, "#F87171"]].map(([l, a, c], i) => (
+                      <span key={i} style={{ textAlign: "right" }}>
+                        <span style={{ display: "block", fontSize: 12.5, fontWeight: 800, color: c }}>{fmtL(l)}</span>
+                        <span style={{ display: "block", fontSize: 10, color: "rgba(255,255,255,.6)" }}>₹{fmtN(Math.round(a))}</span>
+                      </span>
+                    ))}
+                    <span style={{ fontSize: 11.5, color: "rgba(255,255,255,.75)", textAlign: "right", alignSelf: "center" }}>₹{fmtN(st.avg_rate)}</span>
+                    <span style={{ textAlign: "right" }}>
+                      <span style={{ display: "block", fontSize: 12.5, fontWeight: 800, color: "#fff" }}>{fmtL(st.litres)}</span>
+                      <span style={{ display: "block", fontSize: 10, color: "rgba(255,255,255,.6)" }}>₹{fmtN(Math.round(Number(st.value) || 0))}</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div style={{ padding: "7px 16px", fontSize: 10.5, color: T.t4, borderTop: `1px solid ${T.b1}`, flexShrink: 0 }}>{t("fuel_led.rate_note")}</div>
+          </>
+        )}
+      </div>
+      <DipRequestModal ask={ask} storeName={store && store.name} onClose={() => setAsk(null)}
+        onDone={() => { setAsk(null); setTick((x) => x + 1); onChanged && onChanged(); }} />
     </>
   );
 }
