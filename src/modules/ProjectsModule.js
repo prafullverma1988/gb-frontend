@@ -4690,7 +4690,7 @@ function TodoPhotoPick({urls,onAdd,onRemove,uploading,onUploading,mode}){
   );
 }
 
-function TodoDrawer({todos,loading,onClose,onSelectProject}){
+export function TodoDrawer({todos,loading,onClose,onSelectProject}){
   const [filter,setFilter]=useState("Pending"); // Pending | Done | All | Work
   const [localTodos,setLocalTodos]=useState(todos);
   const [expandedId,setExpandedId]=useState(null);
@@ -4707,10 +4707,17 @@ function TodoDrawer({todos,loading,onClose,onSelectProject}){
   const [photos,setPhotos]=useState({});
   const [uploading,setUploading]=useState({});
   const [pol,setPol]=useState({});          // Photo Settings — todo / work ka mode
-  const [works,setWorks]=useState(null);     // meeting se mila Work (GET /work-items?scope=mine)
+  const [works,setWorks]=useState(null);     // Work (GET /work-items?scope=mine|given)
+  // "Mujhe mila" | "Maine diya" (29 Nov 2026, Prafull: "diya hua kaam bhi dikhao") —
+  // backend scope=given pehle se tha, web sirf mine dikhata tha; phone jaisa.
+  const [workScope,setWorkScope]=useState("mine");
   const [workMsg,setWorkMsg]=useState({});
   useEffect(()=>{ setLocalTodos(todos); },[todos]);
-  const loadWorks=()=>api.get("/work-items?scope=mine").then(r=>setWorks(r&&r.success&&Array.isArray(r.data)?r.data:[])).catch(()=>setWorks([]));
+  const loadWorks=(sc)=>{
+    const s=typeof sc==="string"?sc:workScope;
+    return api.get("/work-items?scope="+s).then(r=>setWorks(r&&r.success&&Array.isArray(r.data)?r.data:[])).catch(()=>setWorks([]));
+  };
+  const pickScope=sc=>{ if(sc===workScope) return; setWorkScope(sc); setWorks(null); loadWorks(sc); };
   useEffect(()=>{
     api.get("/projects").then(r=>{
       if(r && r.success && Array.isArray(r.data)) setProjects(r.data);
@@ -4907,9 +4914,17 @@ function TodoDrawer({todos,loading,onClose,onSelectProject}){
 
       {/* Content */}
       <div style={{flex:1,overflow:"auto",padding:"10px 14px"}}>
-        {filter==="Work"?(
-          works===null?<div style={{textAlign:"center",padding:"40px 0",color:"#94A3B8",fontSize:13}}>{t("common.loading")}</div>
-          :works.length===0?<div style={{textAlign:"center",padding:"40px 0",color:"#94A3B8",fontSize:13}}>{t("projects.wk_none")}</div>
+        {filter==="Work"?(<>
+          <div style={{display:"flex",gap:6,marginBottom:10}}>
+            {[["mine","projects.wk_scope_mine"],["given","projects.wk_scope_given"]].map(([sc,k])=>(
+              <button key={sc} onClick={()=>pickScope(sc)}
+                style={{padding:"5px 12px",borderRadius:14,border:workScope===sc?"1.5px solid #4B45C4":"1px solid #E2E8F0",background:workScope===sc?"#EEF0FB":"white",color:workScope===sc?"#4B45C4":"#475569",fontSize:11.5,fontWeight:700,cursor:"pointer"}}>
+                {t(k)}
+              </button>
+            ))}
+          </div>
+          {works===null?<div style={{textAlign:"center",padding:"40px 0",color:"#94A3B8",fontSize:13}}>{t("common.loading")}</div>
+          :works.length===0?<div style={{textAlign:"center",padding:"40px 0",color:"#94A3B8",fontSize:13}}>{t(workScope==="given"?"projects.wk_none_given":"projects.wk_none")}</div>
           :works.map(w=>{
             const k="w:"+w.id;
             return(
@@ -4920,7 +4935,10 @@ function TodoDrawer({todos,loading,onClose,onSelectProject}){
                     <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4,fontSize:10.5,color:"#64748B"}}>
                       {w.source==="meeting"&&<span style={{fontWeight:600,color:"#4B45C4",background:"#EEF0FB",padding:"1px 7px",borderRadius:10}}>{t("projects.wk_meeting_se")}</span>}
                       {w.project_name&&<span>{w.project_name}</span>}
-                      {w.assigned_by_name&&<span>· {t("projects.wk_by",{name:w.assigned_by_name})}</span>}
+                      {workScope==="given"
+                        ?(w.assigned_name&&<span>· {t("projects.wk_to",{name:w.assigned_name})}</span>)
+                        :(w.assigned_by_name&&<span>· {t("projects.wk_by",{name:w.assigned_by_name})}</span>)}
+                      {workScope==="given"&&w.done&&w.done_by_name&&<span>· {t("projects.wk_done_by",{name:w.done_by_name})}</span>}
                       {w.due_date&&<span>· {t("projects.due_fmtdate",{fmtDate:fmtDate(w.due_date)})}</span>}
                       {w.overdue&&<span style={{color:"#DC2626",fontWeight:700}}>· {t("projects.wk_overdue")}</span>}
                     </div>
@@ -4937,8 +4955,8 @@ function TodoDrawer({todos,loading,onClose,onSelectProject}){
                 </div>
               </div>
             );
-          })
-        ):loading?<div style={{textAlign:"center",padding:"40px 0",color:"#94A3B8",fontSize:13}}>{t("common.loading")}</div>
+          })}
+        </>):loading?<div style={{textAlign:"center",padding:"40px 0",color:"#94A3B8",fontSize:13}}>{t("common.loading")}</div>
         :filtered.length===0?<div style={{textAlign:"center",padding:"40px 0",color:"#94A3B8",fontSize:13}}>{t("projects.no_todos_found")}</div>
         :filtered.map(item=>{
           const pr=priC[item.priority]||priC["Medium"];
