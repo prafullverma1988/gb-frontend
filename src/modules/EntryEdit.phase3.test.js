@@ -81,7 +81,6 @@ test("momFullBody: poori MOM + badle khaane (title kabhi khaali nahi)", () => {
   const b = momFullBody(MOM, MOM.actionItems, { venue: "Head office" });
   expect(b).toEqual({ title: "Site review", type: "Site Review", site: "Bhilai Road", project_id: 116, venue: "Head office", date: "2026-11-27",
     time: "10:30", conductedBy: "Prafull", attendees: ["Ramesh", "Suresh"], agenda: "Slab", discussion: [{ point: "Shuttering" }],
-    actionItems: [{ task: "Cement mangao", assignee: "Ramesh", dueDate: "2026-11-30", status: "Pending", priority: "High" }],
     nextMeeting: { date: "2026-12-04", time: "10:00", agenda: "Review" }, notes: "", status: "Finalized" });
 });
 

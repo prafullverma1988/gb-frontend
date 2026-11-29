@@ -173,7 +173,8 @@ export function momFullBody(mom,actions,over={}){
     venue:mom.venue||"", date:mom.date||null, time:mom.time||"", conductedBy:mom.conductedBy||"",
     attendees:Array.isArray(mom.attendees)?mom.attendees:[], agenda:mom.agenda||"",
     discussion:Array.isArray(mom.discussion)?mom.discussion:[],
-    actionItems:(actions||mom.actionItems||[]).map(a=>({task:a.task||"",assignee:a.assignee||"",dueDate:a.dueDate||"",status:a.status||"Pending",priority:a.priority||"Medium"})),
+    // actionItems jaan-boojh kar NAHI: server list milte hi saare action hata kar
+    // naye id se dobara daalta hai — status / link toot-te. Na bhejo to waise hi rehte (app jaisa).
     nextMeeting:mom.nextMeeting||null, notes:mom.notes||"", status:mom.status||"Finalized",
     ...over,
   };
