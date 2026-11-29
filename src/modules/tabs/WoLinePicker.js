@@ -5,7 +5,10 @@
 // (4th tareeka "Manual" = khaali line — NewWOModal khud jodta hai.)
 //
 // onAdd(groups) — groups = [{ title, items:[{ description, unit, qty, rate, source,
-//   work_category_id?, material_id?, estimate_item_id?, card_rate?, balance? }] }]
+//   work_category_id?, material_id?, estimate_item_id?, card_rate?, balance?, sched?, estSched? }] }]
+// Estimate ka stage wala kaam (29 Nov 2026): Plinth / Lintel / Slab … alag line nahi, EK kaam
+// (qty ek baar, rate card ka poora rate) + sched = estimate ka schedule (WoSchedule.js). Pehle har
+// stage alag line thi aur har ek par poora rate lagta tha — 4 stage = 4 guna WO.
 // Rate card se zyada rate / BOQ se zyada qty par server approval maangta hai
 // (gb-backend utils/subconRates.js) — yahan sirf dikhate hain.
 
@@ -14,11 +17,20 @@ import api from "../../config/api";
 import { T } from "../shared/tokens";
 import { t } from "../../i18n";
 import { BackClose } from "../../utils/backNav";
+import { schedText } from "./WoSchedule";
 
 const num = (v) => Number(v) || 0;
 const r3 = (n) => Math.round(num(n) * 1000) / 1000;
 const inr = (n) => "₹" + num(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-const unitKey = (u) => String(u || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+// Server (utils/subconRates.unitKey) jaisa: "Square Feet" = "Sqft" = "SFT" …
+const UNIT_ALIAS = {
+  squarefeet: "sqft", squarefoot: "sqft", sqfeet: "sqft", sqfoot: "sqft", sft: "sqft",
+  squaremeter: "sqm", squaremetre: "sqm", sqmeter: "sqm", sqmetre: "sqm", sqmt: "sqm", m2: "sqm",
+  runningfeet: "rft", runningfoot: "rft", rfeet: "rft", runningmeter: "rmt", runningmetre: "rmt",
+  cubicfeet: "cft", cubicfoot: "cft", cuft: "cft", cubicmeter: "cum", cubicmetre: "cum", m3: "cum",
+  number: "nos", numbers: "nos", no: "nos", pcs: "nos", piece: "nos", pieces: "nos",
+};
+const unitKey = (u) => { const k = String(u || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return UNIT_ALIAS[k] || k; };
 
 const inp = { width: "100%", boxSizing: "border-box", padding: "6px 8px", borderRadius: 6, border: `1px solid ${T.b2}`, fontSize: 12.5, fontFamily: "inherit", background: T.surface, color: T.t1 };
 const th = { fontSize: 10, color: T.t4, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3, padding: "6px 8px", textAlign: "left", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, position: "sticky", top: 0 };
@@ -67,10 +79,14 @@ function EstimatePick({ projectId, catRates, onAdd }) {
       const items = g.lines.filter((l) => pick[l.id] !== undefined).map((l) => {
         const cr = g.work_category_id ? catRates.get(g.work_category_id) : null;
         const sameUnit = cr && unitKey(cr.unit) === unitKey(l.unit);
+        const st = l.stages || [];
+        const sched = st.length >= 2
+          ? { from: "estimate", parts: st.map((x) => ({ name: x.name, pct: x.pct, group: x.group || null, estimate_item_id: x.id })) } : null;
         return {
           description: l.name, unit: l.unit, qty: pick[l.id], rate: sameUnit && cr.rate != null ? String(cr.rate) : "",
           source: "estimate", estimate_item_id: l.id, work_category_id: g.work_category_id || null,
           card_rate: sameUnit && cr.rate != null ? cr.rate : null, balance: l.balance,
+          ...(sched ? { sched, estSched: sched } : {}),
         };
       });
       if (items.length) groups.push({ title: g.name || t("subcon.pick_sec_estimate"), items });
@@ -122,6 +138,8 @@ function EstimatePick({ projectId, catRates, onAdd }) {
                               {l.name}
                               {l.extra ? <span style={{ marginLeft: 6, fontSize: 10.5, color: T.amb }}>{t("subcon.pick_extra")}</span> : null}
                               {l.parts_given ? <div style={{ fontSize: 10.5, color: T.t4 }}>{t("subcon.pick_parts_given")}</div> : null}
+                              {(l.stages || []).length >= 2 ? <div data-testid={"pick-sched-" + l.id} style={{ fontSize: 10.5, color: T.t3, marginTop: 2 }}>{t("subcon.pick_sched", { list: schedText(l.stages) })}</div> : null}
+                              {l.stages_uneven ? <div style={{ fontSize: 10.5, color: T.amb, marginTop: 2 }}>{t("subcon.pick_stage_given", { list: l.stages.filter((x) => x.given > 0).map((x) => x.name + " " + r3(x.given)).join(", ") })}</div> : null}
                             </td>
                             <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{r3(l.qty)} {l.unit}</td>
                             <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", color: l.given > 0 ? T.t2 : T.t4 }}>{l.given > 0 ? r3(l.given) : "—"}</td>

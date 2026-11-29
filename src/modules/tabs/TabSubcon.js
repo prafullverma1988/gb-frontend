@@ -11,6 +11,7 @@ import { StageBillGrid, StageLinesPanel, HandoverModal, BackchargeList } from ".
 import { StatementView, ProjectStatementView, MeasureBillModal, BillMeasuresInline } from "./BillingV2";
 import WoLinePicker from "./WoLinePicker";
 import WoCopyPicker from "./WoCopyPicker";
+import { WoSchedModal, WoSchedChip, partsBody } from "./WoSchedule";
 
 function TabSubcon({ projectId, project }) {
   // Roles & Access (5 Oct 2026) — buttons usi Subcon tick se jo server
@@ -2358,6 +2359,33 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
     if (!form.sections.length) { addSection(); return; }
     addItem(form.sections.length - 1);
   };
+  // ── Payment schedule (29 Nov 2026, Prafull: "payment schedule us qnt ke anusar lage jaisa
+  // estimate me — har section ya category me alag ya fir ek saath") — WoSchedule.js. Line par
+  // sched = { from, parts }; server line ko hisson me todta hai. Copy ki line par nahi — uska schedule
+  // copy hi laata hai (milestone wala WO ho to schedule lagane se bill ka raasta toot-ta).
+  const schedable = (it) => !!String(it.description || "").trim() && !it.part_of && !(copyFrom && it.copy_item_id);
+  const [schedBox, setSchedBox] = useState(null);      // { label, lines }
+  const openSched = (scope) => {
+    const lines = [];
+    form.sections.forEach((sec, si) => {
+      if (scope.si !== undefined && scope.si !== si) return;
+      sec.items.forEach((it, ii) => {
+        if (scope.ii !== undefined && scope.ii !== ii) return;
+        if (!schedable(it)) return;
+        lines.push({ key: si + ":" + ii, label: it.description, section: sec.title, unit: it.unit, rate: it.rate, sched: it.sched || null, estSched: it.estSched || null });
+      });
+    });
+    if (!lines.length) { alert(t("subcon.ws_no_lines")); return; }
+    const sec = scope.si !== undefined ? form.sections[scope.si] : null;
+    const label = scope.ii !== undefined ? t("subcon.ws_scope_line", { name: lines[0].label })
+      : sec ? t("subcon.ws_scope_sec", { name: sec.title || "#" + (scope.si + 1) }) : t("subcon.ws_scope_all");
+    setSchedBox({ label, lines });
+  };
+  const applySched = (map) => {
+    setForm(p => ({ ...p, sections: p.sections.map((sec, si) => ({ ...sec,
+      items: sec.items.map((it, ii) => map.has(si + ":" + ii) ? { ...it, sched: map.get(si + ":" + ii) } : it) })) }));
+    setSchedBox(null);
+  };
   // ── Doosre WO se copy (23 Nov 2026) — format + payment schedule (WoCopyPicker) ──
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyFrom, setCopyFrom] = useState(null);       // { id, label, method }
@@ -2390,7 +2418,7 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
     setCopyOpen(false);
   };
   // Section ka "Area": sqft wali line ki aam qty; badlo to un sab line ki qty (jo usi area par thi).
-  const isSqft = (u) => /^(sq\.?\s*ft\.?|sqft|sft|sq\.?\s*feet)$/i.test(String(u || "").trim());
+  const isSqft = (u) => /^(sq\.?\s*ft\.?|sqft|sft|sq\.?\s*feet|square\s*f(ee|oo)t)$/i.test(String(u || "").trim());
   // Box tab tak dikhe jab tak section me Sqft line hai (khaali karne par bhi — likhte waqt gayab na ho).
   const qKey = (q) => String(q ?? "").trim();
   const areaOf = (sec) => {
@@ -2482,6 +2510,8 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
             part_of:          i.part_of || undefined,
             part_group:       i.part_group || undefined,
             copy_item_id:     copyFrom ? (i.copy_item_id || undefined) : undefined,
+            // Payment schedule (29 Nov 2026): server line ko inhi hisson me todta hai
+            parts:            i.part_of || (copyFrom && i.copy_item_id) ? undefined : partsBody(i.sched),
           })),
       })).filter(s=>s.items.length>0),
       approval_reason: apprReason.trim() || undefined,
@@ -3546,10 +3576,16 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
           {woType!=="package" && (<>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
             <div style={{fontSize:11,fontWeight:700,color:T.t2,textTransform:"uppercase",letterSpacing:".4px"}}>{t("subcon.sections_boq_items")}</div>
-            <button onClick={addSection}
-              style={{background:T.blu,color:"white",border:"none",borderRadius:5,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>
-             {t("common.add_section")}
-            </button>
+            <div style={{display:"flex",gap:6}}>
+              <button onClick={()=>openSched({})} data-testid="wo-sched-all" title={t("subcon.ws_btn_all_title")}
+                style={{background:T.indL,color:T.ind,border:"1px solid "+T.ind,borderRadius:5,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>
+               {t("subcon.ws_btn_all")}
+              </button>
+              <button onClick={addSection}
+                style={{background:T.blu,color:"white",border:"none",borderRadius:5,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>
+               {t("common.add_section")}
+              </button>
+            </div>
           </div>
           {/* Line jodne ke 4 tareeke */}
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:8,marginBottom:12}}>
@@ -3601,6 +3637,10 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                         style={{width:80,padding:"4px 6px",borderRadius:5,border:"1px solid rgba(255,255,255,0.25)",background:"rgba(255,255,255,0.12)",color:"white",fontSize:12,outline:"none",fontFamily:"inherit"}}/>
                     </label>
                   )}
+                  <button onClick={e=>{e.stopPropagation();openSched({si});}} data-testid={"wo-sched-sec-"+si} title={t("subcon.ws_btn_sec_title")}
+                    style={{background:"rgba(255,255,255,0.1)",border:"1px solid rgba(255,255,255,0.2)",color:"white",borderRadius:5,padding:"3px 8px",fontSize:10.5,fontWeight:600,cursor:"pointer",whiteSpace:"nowrap"}}>
+                    {t("subcon.ws_btn_sec")}
+                  </button>
                   <span style={{fontSize:11,fontWeight:700,color:"#4ADE80",minWidth:80,textAlign:"right"}}>{fmtC(secTotal)}</span>
                   {form.sections.length>1&&(
                     <button onClick={()=>removeSection(si)} style={{background:"none",border:"none",color:"rgba(255,255,255,0.4)",cursor:"pointer",fontSize:16,padding:0,lineHeight:1}}>×</button>
@@ -3617,9 +3657,10 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                     const fl = lineFlags(it);
                     // Rate card ka unit aaya ho tabhi lock (category / material par unit na bhara ho to likhne do).
                     const unitLocked = (it.source==="rate_card" || it.source==="item") && !!String(it.unit||"").trim();
+                    const schedOn = schedable(it);
                     return(
                       <React.Fragment key={ii}>
-                      <div style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 90px 84px 28px",gap:6,marginBottom:(it.source&&it.source!=="manual")||fl.length?2:6,alignItems:"center"}}>
+                      <div style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 90px 84px 28px",gap:6,marginBottom:(it.source&&it.source!=="manual")||fl.length||schedOn?2:6,alignItems:"center"}}>
                         <div style={{position:"relative"}}>
                           <input value={it.description} onChange={e=>updateItem(si,ii,"description",e.target.value)}
                             placeholder={t("estimate.item_description")}
@@ -3637,7 +3678,7 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                         <div style={{fontSize:11,fontWeight:700,color:T.grn,textAlign:"right"}}>{amt>0?fmtC(amt):""}</div>
                         <button onClick={()=>removeItem(si,ii)} style={{background:"none",border:"none",color:T.red,cursor:"pointer",fontSize:15,padding:0,lineHeight:1}}>×</button>
                       </div>
-                      {((it.source&&it.source!=="manual")||fl.length>0)&&(
+                      {((it.source&&it.source!=="manual")||fl.length>0||schedOn)&&(
                         <div style={{display:"flex",flexWrap:"wrap",gap:"2px 10px",fontSize:10.5,margin:"0 0 7px 2px"}}>
                           {SRC_LABEL[it.source]&&<span style={{color:T.ind,fontWeight:600}}>{SRC_LABEL[it.source]}</span>}
                           {it.card_rate!=null&&it.card_rate!==""&&<span style={{color:T.t3}}>{t("subcon.line_card_rate",{rate:fmtC(it.card_rate)})}</span>}
@@ -3647,6 +3688,8 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                               {x.kind==="rate"?t("subcon.line_rate_upar"):t("subcon.line_qty_upar")}
                             </span>
                           ))}
+                          {schedOn&&<WoSchedChip sched={it.sched} rate={it.rate} unit={it.unit} testId={"wo-sched-line-"+si+"-"+ii}
+                            onEdit={()=>openSched({si,ii})} onRemove={()=>updateItem(si,ii,"sched",null)}/>}
                         </div>
                       )}
                       </React.Fragment>
@@ -3675,6 +3718,7 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
           {/* Grand Total */}
           <div style={{textAlign:"right",fontSize:14,fontWeight:800,color:T.grn,padding:"6px 0"}}>{t("subcon.grand_total_fmtc", { fmtC: fmtC(grandTotal) })}</div>
           {picker&&<WoLinePicker mode={picker} projectId={projectId} onAdd={addGroups} onClose={()=>setPicker(null)}/>}
+          {schedBox&&<WoSchedModal lines={schedBox.lines} scopeLabel={schedBox.label} onApply={applySched} onClose={()=>setSchedBox(null)}/>}
           {copyOpen&&<WoCopyPicker currentProjectId={projectId} onPick={applyCopy} onClose={()=>setCopyOpen(false)}/>}
           </>)}
         </div>
@@ -5260,3 +5304,5 @@ function BillMatLines({ lines, note, fmtC }) {
 }
 
 export default TabSubcon;
+// Test ke liye (WoSchedule.form.test.js) — naya WO form akela
+export { NewWOModal };
