@@ -4,6 +4,7 @@ import api from "../config/api";
 import apiCache from "../utils/apiCache";
 import DangerDelete from "./shared/DangerDelete";
 import { can, canAny } from "../utils/perms";
+import { fetchEditMode, editUi, saveWithEditRule } from "../utils/entryEdit";
 import { Credit } from "../components/Credit";
 import useDebounce from "../utils/useDebounce";
 import SearchSelect from "../components/SearchSelect";
@@ -4547,6 +4548,82 @@ function IssuesDrawer({issues, loading, filter, setFilter, onClose, onIssueClose
 
 // ── TODO DRAWER ─────────────────────────────────────────────────
 // ── To-Do / Work poora karte waqt ki photo (29 Oct 2026) ──────────
+// ── Kaam (work item) badlo (Entry Edit Phase 3, 29 Nov 2026) ──────
+// Title / byora / tareekh / priority. Kaam dene wala samay ke andar seedha,
+// baad me manzoori se; MOM / To Do / Tasks Edit tick = seedha. "✏" dabane par
+// server se poochho (GET /entry-edit/mode). Kisko diya — yahan se nahi.
+const WI_PRI=["High","Medium","Low"];
+export function WorkItemEdit({w,onSaved}){
+  const [open,setOpen]=useState(false);
+  const [ee,setEe]=useState(null);
+  const [loaded,setLoaded]=useState(false);
+  const [f,setF]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
+  const me=(()=>{ try{ return JSON.parse(localStorage.getItem("gb_user")||"{}")||{}; }catch(e){ return {}; } })();
+  const mayTry=canAny(["MOM","To Do","Tasks"],"edit")||["admin","super_admin"].includes(me.role)||(w.assigned_by!=null&&String(w.assigned_by)===String(me.id));
+  const orig=()=>({title:w.title||"",description:w.description||"",due_date:w.due_date?String(w.due_date).slice(0,10):"",priority:w.priority||"Medium"});
+  useEffect(()=>{
+    if(!open) return undefined;
+    let dead=false;
+    setLoaded(false); setErr(""); setF(orig());
+    fetchEditMode("work_item",w.id).then(m=>{ if(!dead){ setEe(m); setLoaded(true); } });
+    return ()=>{ dead=true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[open,w.id]);
+  if(!mayTry||w.done) return null;
+  if(!open) return <button data-testid={"wi-edit-"+w.id} onClick={()=>setOpen(true)} title={t("entry_edit.work_title")}
+    style={{marginTop:6,padding:0,background:"none",border:"none",color:"#4B45C4",fontSize:11,fontWeight:700,cursor:"pointer"}}>✏ {t("entry_edit.btn_edit")}</button>;
+  const ui=ee?editUi(ee,t("common.save")):{show:can("MOM","edit")||can("To Do","edit")||can("Tasks","edit"),disabled:false,label:t("common.save"),hint:"",warn:"",note:""};
+  const editable=loaded&&ui.show&&!ui.disabled;
+  const save=async()=>{
+    if(busy||!f) return;
+    const o=orig(),body={};
+    for(const k of Object.keys(o)){ const v=String(f[k]??"").trim(); if(v!==String(o[k]).trim()) body[k]=v; }
+    if(body.title!==undefined&&!body.title){ setErr(t("entry_edit.title_required")); return; }
+    if(!Object.keys(body).length){ setErr(t("entry_edit.no_change")); return; }
+    setBusy(true); setErr("");
+    const r=await saveWithEditRule(b=>api.put("/work-items/"+w.id,b),body);
+    setBusy(false);
+    if(r.cancelled) return;
+    if(!r.success){ setErr(r.message||t("entry_edit.save_failed")); return; }
+    if(r.pending){ if(window.toast?.success) window.toast.success(r.message||t("entry_edit.sent")); else alert(r.message||t("entry_edit.sent")); }
+    else { if(window.toast?.success) window.toast.success(t("entry_edit.saved")); onSaved&&onSaved(); }
+    setOpen(false);
+  };
+  const inp={width:"100%",padding:"7px 9px",borderRadius:6,border:"1.5px solid #E2E8F0",fontSize:12,outline:"none",boxSizing:"border-box",fontFamily:"inherit",color:"#1E293B",background:"white"};
+  const lbl={fontSize:9.5,fontWeight:700,color:"#64748B",display:"block",marginBottom:3,textTransform:"uppercase"};
+  return (
+    <div data-testid={"wi-edit-form-"+w.id} style={{marginTop:8,padding:"10px 11px",background:"#F8FAFC",border:"1px solid #E2E8F0",borderRadius:7}}>
+      {!loaded&&<div style={{fontSize:11,color:"#94A3B8"}}>{t("common.loading")}</div>}
+      {loaded&&(ui.hint||ui.note)&&<div style={{fontSize:11,lineHeight:1.45,marginBottom:7,color:ui.disabled||!ui.show?"#B45309":"#64748B",fontWeight:ui.disabled?700:400}}>{ui.hint||ui.note}</div>}
+      {loaded&&ui.warn&&<div style={{fontSize:11,color:"#B45309",fontWeight:700,marginBottom:7}}>⚠ {t("entry_edit.admin_lock",{lock:ui.warn})}</div>}
+      {loaded&&ui.show&&f&&(<>
+        <label style={lbl}>{t("common.title")}</label>
+        <input value={f.title} disabled={!editable} onChange={e=>{const v=e.target.value;setF(p=>({...p,title:v}));}} style={{...inp,marginBottom:7}}/>
+        <label style={lbl}>{t("common.description")}</label>
+        <textarea value={f.description} rows={2} disabled={!editable} onChange={e=>{const v=e.target.value;setF(p=>({...p,description:v}));}} style={{...inp,resize:"vertical",marginBottom:7}}/>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+          <div><label style={lbl}>{t("common.due_date")}</label>
+            <input type="date" value={f.due_date} disabled={!editable} onChange={e=>{const v=e.target.value;setF(p=>({...p,due_date:v}));}} style={inp}/></div>
+          <div><label style={lbl}>{t("common.priority")}</label>
+            <PickSelect value={f.priority} disabled={!editable} onChange={e=>{const v=e.target.value;setF(p=>({...p,priority:v}));}} style={inp}>
+              {WI_PRI.map(p=><option key={p} value={p}>{p}</option>)}
+            </PickSelect></div>
+        </div>
+      </>)}
+      {err&&<div style={{fontSize:11,color:"#DC2626",fontWeight:600,marginTop:6}}>{err}</div>}
+      <div style={{display:"flex",gap:8,justifyContent:"flex-end",marginTop:8}}>
+        <button onClick={()=>{ if(!busy) setOpen(false); }} style={{padding:"5px 11px",borderRadius:6,border:"1px solid #E2E8F0",background:"white",color:"#64748B",fontSize:11,fontWeight:600,cursor:"pointer"}}>{t("common.cancel")}</button>
+        {loaded&&ui.show&&<button onClick={save} disabled={!editable||busy}
+          style={{padding:"5px 13px",borderRadius:6,border:"none",background:!editable||busy?"#94A3B8":"#4B45C4",color:"white",fontSize:11,fontWeight:700,cursor:!editable||busy?"not-allowed":"pointer"}}>
+          {busy?t("common.saving"):(ee&&ee.mode==="request"?t("entry_edit.send_approval"):t("common.save"))}
+        </button>}
+      </div>
+    </div>
+  );
+}
+
 // Photo Settings → "To-Do poora karne par photo" / "Work poora karne par photo".
 // Cloudinary par chadhti hai (uploadManager), URL tick ke saath server ko.
 function TodoPhotoPick({urls,onAdd,onRemove,uploading,onUploading,mode}){
@@ -4822,6 +4899,7 @@ function TodoDrawer({todos,loading,onClose,onSelectProject}){
                     {(w.photo_urls||[]).length>0&&<div style={{display:"flex",gap:6,marginTop:6}}>{w.photo_urls.map(u=><img key={u} src={cld(u,"thumb")} alt="" style={{width:44,height:44,objectFit:"cover",borderRadius:6,border:"1px solid #E2E8F0"}}/>)}</div>}
                     {!w.done&&<TodoPhotoPick urls={photos[k]||[]} onAdd={u=>addPhoto(k,u)} onRemove={u=>delPhoto(k,u)} uploading={uploading[k]||0} onUploading={d=>bump(k,d)} mode={modeOf("work")}/>}
                     {workMsg[k]&&<div style={{fontSize:11,color:"#DC2626",marginTop:5}}>{workMsg[k]}</div>}
+                    <WorkItemEdit w={w} onSaved={loadWorks}/>
                   </div>
                   <button onClick={()=>workDone(w,!w.done)}
                     style={{padding:"6px 12px",borderRadius:6,border:w.done?"1px solid #E2E8F0":"none",background:w.done?"white":"#15803D",color:w.done?"#475569":"white",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>

@@ -8,6 +8,7 @@ import { t } from "../../i18n";
 import { can, canAny, canEntry } from "../../utils/perms";
 import uploadManager from "../../utils/uploadManager";
 import { fileInputProps } from "../../utils/photoPolicy";
+import { fetchEditMode, editUi, saveWithEditRule } from "../../utils/entryEdit";
 
 // Route keys as the backend stores them (routes/equipment.js PAYMENT_ROUTES).
 // "site_exp" used to fall through unlabelled and render as raw text.
@@ -89,6 +90,8 @@ function TabEquipment({ projectId }) {
     sector: "", remark: "",
   };
   const [logForm, setLogForm] = useState(emptyLog);
+  // Entry Edit (Phase 3) — log ki line dabao to badlo (UsageEditModal)
+  const [editUsage, setEditUsage] = useState(null);
   const [logSaving, setLogSaving] = useState(false);
   const [logErr, setLogErr] = useState("");
   const updLog = (k, v) => setLogForm(p => ({ ...p, [k]: v }));
@@ -521,8 +524,9 @@ function TabEquipment({ projectId }) {
                   const route = u.finance_confirmed_route || u.suggested_route || "—";
                   const routeLabel = ROUTE_LABEL[route] || route;
                   return (
-                    <div key={u.id} style={{ display: "grid", gridTemplateColumns: "100px 1.6fr 1fr 90px 80px 100px 1.1fr 1fr",
-                      padding: "10px 15px", borderBottom: `1px solid ${T.b1}`, alignItems: "center", gap: 6 }}>
+                    <div key={u.id} data-testid={"usage-row-" + u.id} onClick={() => setEditUsage(u)} title={t("entry_edit.usage_title")}
+                      style={{ display: "grid", gridTemplateColumns: "100px 1.6fr 1fr 90px 80px 100px 1.1fr 1fr",
+                      padding: "10px 15px", borderBottom: `1px solid ${T.b1}`, alignItems: "center", gap: 6, cursor: "pointer" }}>
                       <span style={{ fontSize: 11.5, color: T.t2 }}>{fmtD(u.usage_date)}</span>
                       <div>
                         <div style={{ fontSize: 12.5, fontWeight: 600, color: T.t1 }}>{u.equipment_name || "—"}</div>
@@ -994,6 +998,8 @@ function TabEquipment({ projectId }) {
         )}
       </Panel>
 
+      {editUsage && <UsageEditModal usage={editUsage} onClose={() => setEditUsage(null)} onSaved={loadUsage} />}
+
       {/* ── Log Usage Modal ───────────────────────────────────────── */}
       {showLogModal && (
         <div style={{ position: "fixed", inset: 0, zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => setShowLogModal(false)}>
@@ -1131,6 +1137,120 @@ function TabEquipment({ projectId }) {
       )}
     </div>
       )}
+    </div>
+  );
+}
+
+// ── Machine log badlo (Entry Edit Phase 3, 29 Nov 2026) ───────────
+// Line dabane par khulta hai; server batata hai (GET /entry-edit/mode):
+// Equipment Edit / admin = seedha, daalne wala samay ke andar seedha, baad me
+// manzoori se; Finance confirm ke baad sirf admin. Jawab na mile to Equipment
+// Edit tick. Rate sirf Edit tick / admin ko (server bhi wahi dekhta hai).
+const RUN_OPTS = ["ran", "idle", "breakdown"];
+const ueInp = { width: "100%", padding: "9px 11px", borderRadius: 7, border: `1.5px solid ${T.b1}`,
+  fontSize: 13, outline: "none", fontFamily: "inherit", color: T.t1, background: T.surface, boxSizing: "border-box" };
+const ueLbl = { fontSize: 10, color: T.t4, marginBottom: 4, fontWeight: 600 };
+const ueNum = (v) => (v == null || v === "" ? "" : String(Number(v)));
+const ueOrig = (u) => ({
+  usage_date: u.usage_date ? String(u.usage_date).slice(0, 10) : "",
+  hours_or_days: ueNum(u.hours_or_days), meter_start: ueNum(u.meter_start), meter_end: ueNum(u.meter_end),
+  rate_used: ueNum(u.rate_used), operator_name: u.operator_name || "", sector: u.sector || "", remark: u.remark || "",
+  run_status: u.run_status || "", idle_reason: u.idle_reason || "",
+});
+const UE_NUMS = ["hours_or_days", "meter_start", "meter_end", "rate_used"];
+export function UsageEditModal({ usage, onClose, onSaved }) {
+  const [ee, setEe] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  const [f, setF] = useState(() => ueOrig(usage));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let dead = false;
+    setLoaded(false);
+    fetchEditMode("machine_log", usage.id).then((m) => { if (!dead) { setEe(m); setLoaded(true); } });
+    return () => { dead = true; };
+  }, [usage.id]);
+  const ui = ee ? editUi(ee, t("entry_edit.btn_edit"))
+    : { show: can("Equipment", "edit"), disabled: false, label: t("entry_edit.btn_edit"), hint: "", warn: "", note: "" };
+  const canRate = can("Equipment", "edit") || !!(ee && ee.why === "admin");
+  const editable = loaded && ui.show && !ui.disabled;
+  const upd = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const save = async () => {
+    if (busy) return;
+    setErr("");
+    const o = ueOrig(usage), body = {};
+    for (const k of Object.keys(o)) {
+      if (k === "rate_used" && !canRate) continue;
+      const v = String(f[k] ?? "").trim();
+      if (v === String(o[k]).trim()) continue;
+      body[k] = UE_NUMS.includes(k) ? (v === "" ? "" : Number(v)) : v;
+    }
+    if (body.usage_date !== undefined && !body.usage_date) { setErr(t("entry_edit.date_required")); return; }
+    if (!Object.keys(body).length) { setErr(t("entry_edit.no_change")); return; }
+    setBusy(true);
+    const r = await saveWithEditRule((b) => api.put(`/equipment/usage/${usage.id}`, b), body);
+    setBusy(false);
+    if (r.cancelled) return;
+    if (!r.success) { setErr(r.message || t("entry_edit.save_failed")); return; }
+    const toast = window.toast;
+    if (r.pending) { if (toast?.success) toast.success(r.message || t("entry_edit.sent")); else window.alert(r.message || t("entry_edit.sent")); }
+    else { if (toast?.success) toast.success(t("entry_edit.saved")); if (onSaved) onSaved(); }
+    onClose();
+  };
+  const field = (k, label, opts = {}) => (
+    <div style={{ gridColumn: opts.span ? "span 2" : undefined }}>
+      <div style={ueLbl}>{label}</div>
+      <input type={opts.type || "text"} value={f[k]} disabled={!editable} inputMode={opts.num ? "decimal" : undefined} style={ueInp}
+        onChange={(e) => upd(k, opts.num ? e.target.value.replace(/[^0-9.]/g, "") : e.target.value)} />
+    </div>
+  );
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={onClose}>
+      <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.4)" }} />
+      <div data-testid="usage-edit" onClick={(e) => e.stopPropagation()}
+        style={{ position: "relative", width: 620, maxWidth: "94vw", maxHeight: "92vh", background: T.surface, borderRadius: 12, boxShadow: "0 12px 40px rgba(0,0,0,0.18)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <div style={{ padding: "14px 20px", borderBottom: `1px solid ${T.b1}` }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: T.t1 }}>{t("entry_edit.usage_title")}</div>
+          <div style={{ fontSize: 11.5, color: T.t3, marginTop: 2 }}>{[usage.equipment_name, usage.usage_date ? String(usage.usage_date).slice(0, 10) : ""].filter(Boolean).join(" · ")}</div>
+        </div>
+        <div style={{ padding: "14px 20px", overflowY: "auto", flex: 1 }}>
+          {!loaded && <div style={{ fontSize: 12, color: T.t4, marginBottom: 10 }}>{t("common.loading")}</div>}
+          {loaded && (ui.hint || ui.note) && (
+            <div data-testid="usage-edit-note" style={{ fontSize: 11.5, lineHeight: 1.45, marginBottom: 10, color: ui.disabled || !ui.show ? T.amb : T.t3, fontWeight: ui.disabled ? 700 : 400 }}>{ui.hint || ui.note}</div>
+          )}
+          {loaded && ui.warn && (
+            <div style={{ padding: "7px 10px", background: T.ambL, borderRadius: 6, fontSize: 11.5, color: T.amb, fontWeight: 600, marginBottom: 10 }}>⚠ {t("entry_edit.admin_lock", { lock: ui.warn })}</div>
+          )}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            {field("usage_date", t("equipment.usage_date"), { type: "date" })}
+            {field("hours_or_days", t("entry_edit.f_hours_days"), { num: true })}
+            {field("meter_start", t("entry_edit.f_meter_start"), { num: true })}
+            {field("meter_end", t("entry_edit.f_meter_end"), { num: true })}
+            {canRate && field("rate_used", t("equipment.rate_used"), { num: true })}
+            {field("operator_name", t("equipment.operator_name"))}
+            <div>
+              <div style={ueLbl}>{t("entry_edit.f_run_status")}</div>
+              <PickSelect value={f.run_status} disabled={!editable} style={ueInp} onChange={(e) => upd("run_status", e.target.value)}>
+                <option value="">—</option>
+                {RUN_OPTS.map((s) => <option key={s} value={s}>{t("entry_edit.run_" + s)}</option>)}
+              </PickSelect>
+            </div>
+            {(f.run_status === "idle" || f.run_status === "breakdown") && field("idle_reason", t("entry_edit.f_idle_reason"))}
+            {field("sector", t("common.sector"))}
+            {field("remark", t("common.remark"), { span: true })}
+          </div>
+          {err && <div style={{ marginTop: 10, padding: "8px 10px", background: T.redL, color: T.red, borderRadius: 6, fontSize: 11.5, fontWeight: 600 }}>{err}</div>}
+        </div>
+        <div style={{ padding: "12px 20px", borderTop: `1px solid ${T.b1}`, display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button onClick={onClose} disabled={busy} style={{ padding: "8px 14px", borderRadius: 7, border: `1px solid ${T.b1}`, background: T.surface, color: T.t2, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{t("common.close")}</button>
+          {loaded && ui.show && (
+            <button onClick={save} disabled={!editable || busy}
+              style={{ padding: "8px 16px", borderRadius: 7, border: "none", background: !editable || busy ? T.b1 : T.blu, color: !editable || busy ? T.t4 : "#fff", fontSize: 12.5, fontWeight: 700, cursor: !editable || busy ? "not-allowed" : "pointer", fontFamily: "inherit" }}>
+              {busy ? t("common.saving") : (ee && ee.mode === "request" ? t("entry_edit.send_approval") : t("common.save"))}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

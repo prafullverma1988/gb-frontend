@@ -17,6 +17,7 @@ import { cld } from "../../utils/cloudinary";
 import { GrnPhotoTiles } from "../../components/grn/GrnPhotoBox";
 import { can, canAny, canEntry, currentUser, can as canPerm, canEntry as canPermEntry } from "../../utils/perms";
 import { CustodyLinePick, askCustodyApproval } from "./MaterialCustodyTab";
+import { fetchEditMode, editUi, saveWithEditRule } from "../../utils/entryEdit";
 
 // Tasks ka CSV/Excel import — common sudhaar screen (components/ImportFileModal),
 // jaanch server par (POST /tasks/import/rows). Column NAAM se pehchane jaate hain,
@@ -3690,6 +3691,75 @@ async function runTaskDelete(task, { hasKids } = {}) {
   return true;
 }
 
+// ── Issue ka title / byora / priority badlo (Entry Edit Phase 3, 29 Nov 2026) ──
+// Issue khulte hi server se poochho (GET /entry-edit/mode?entity=task_issue&id=<issue>):
+// Tasks Edit / admin = seedha, issue uthane wala samay ke andar seedha, baad me
+// manzoori se. Status ka badlav neeche wale buttons se (Tasks Edit) — yahan nahi.
+// Server jawab na de to Tasks Edit tick.
+function TaskIssueEdit({taskId,issue,priorities,onSaved}){
+  const [ee,setEe]=useState(null);
+  const [rev,setRev]=useState(0);
+  const [f,setF]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
+  useEffect(()=>{
+    let dead=false;
+    fetchEditMode("task_issue",issue.id).then(m=>{ if(!dead) setEe(m); });
+    return ()=>{ dead=true; };
+  },[issue.id,rev]);
+  const ui=ee?editUi(ee,t("entry_edit.btn_edit")):{show:can("Tasks","edit"),disabled:false,label:t("entry_edit.btn_edit"),hint:"",warn:"",note:""};
+  const orig=()=>({title:issue.title||"",description:issue.description||"",priority:issue.priority||"Medium"});
+  const save=async()=>{
+    if(busy||!f) return;
+    const o=orig(),body={};
+    for(const k of Object.keys(o)){ const v=String(f[k]??"").trim(); if(v!==String(o[k]).trim()) body[k]=v; }
+    if(body.title!==undefined&&!body.title){ setErr(t("entry_edit.title_required")); return; }
+    if(!Object.keys(body).length){ setErr(t("entry_edit.no_change")); return; }
+    setBusy(true); setErr("");
+    const r=await saveWithEditRule(b=>api.put("/tasks/"+taskId+"/issues/"+issue.id,b),body);
+    setBusy(false);
+    if(r.cancelled) return;
+    if(!r.success){ setErr(r.message||t("entry_edit.save_failed")); return; }
+    const toast=window.toast;
+    if(r.pending){ if(toast?.success) toast.success(r.message||t("entry_edit.sent")); else window.alert(r.message||t("entry_edit.sent")); }
+    else { if(toast?.success) toast.success(t("entry_edit.saved")); onSaved&&onSaved(body); }
+    setF(null); setRev(x=>x+1);
+  };
+  const inp={width:"100%",padding:"7px 10px",borderRadius:7,border:"1.5px solid #E2E8F0",fontSize:12.5,outline:"none",boxSizing:"border-box",fontFamily:"inherit",color:"#1E293B",background:"white"};
+  const lbl={fontSize:10,fontWeight:700,color:"#64748B",display:"block",marginBottom:4,textTransform:"uppercase"};
+  if(!f) return (ui.show||ui.hint||ui.note)?(
+    <div data-testid="issue-edit-bar" style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",margin:"9px 0"}}>
+      <div style={{flex:"1 1 160px",fontSize:11,lineHeight:1.45,color:ui.disabled?"#B45309":"#64748B",fontWeight:ui.disabled?700:400}}>{ui.hint||ui.note}</div>
+      {ui.show&&<button onClick={()=>{ setErr(""); setF(orig()); }} disabled={ui.disabled}
+        style={{padding:"5px 12px",borderRadius:20,border:"1.5px solid "+(ui.disabled?"#E2E8F0":"#2563EB"),background:"white",color:ui.disabled?"#94A3B8":"#2563EB",fontSize:11,fontWeight:700,cursor:ui.disabled?"not-allowed":"pointer"}}>{ui.label}</button>}
+    </div>
+  ):null;
+  return (
+    <div data-testid="issue-edit-form" style={{margin:"9px 0",padding:"10px 12px",background:"#F8FAFC",border:"1px solid #E2E8F0",borderRadius:8}}>
+      {ui.hint&&<div style={{fontSize:11,color:"#64748B",marginBottom:8}}>{ui.hint}</div>}
+      {ui.warn&&<div style={{fontSize:11,color:"#B45309",fontWeight:700,marginBottom:8}}>⚠ {t("entry_edit.admin_lock",{lock:ui.warn})}</div>}
+      <label style={lbl}>{t("common.title")}</label>
+      <input value={f.title} onChange={e=>{const v=e.target.value;setF(p=>({...p,title:v}));}} style={{...inp,marginBottom:8}}/>
+      <label style={lbl}>{t("common.description")}</label>
+      <textarea value={f.description} rows={2} onChange={e=>{const v=e.target.value;setF(p=>({...p,description:v}));}} style={{...inp,resize:"vertical",marginBottom:8}}/>
+      <label style={lbl}>{t("common.priority")}</label>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+        {priorities.map(p=>(
+          <button key={p} type="button" onClick={()=>setF(x=>({...x,priority:p}))}
+            style={{padding:"5px 11px",borderRadius:20,border:"1.5px solid "+(f.priority===p?"#2563EB":"#E2E8F0"),background:f.priority===p?"#EFF6FF":"white",color:f.priority===p?"#2563EB":"#64748B",fontSize:11,fontWeight:f.priority===p?700:400,cursor:"pointer"}}>{p}</button>
+        ))}
+      </div>
+      {err&&<div style={{fontSize:11,color:"#DC2626",fontWeight:600,marginTop:8}}>{err}</div>}
+      <div style={{display:"flex",gap:8,justifyContent:"flex-end",marginTop:10}}>
+        <button type="button" onClick={()=>{ if(!busy){ setF(null); setErr(""); } }} style={{padding:"6px 12px",borderRadius:7,border:"1px solid #E2E8F0",background:"white",color:"#64748B",fontSize:11.5,fontWeight:600,cursor:"pointer"}}>{t("common.cancel")}</button>
+        <button type="button" onClick={save} disabled={busy} style={{padding:"6px 14px",borderRadius:7,border:"none",background:busy?"#94A3B8":"#2563EB",color:"white",fontSize:11.5,fontWeight:700,cursor:busy?"not-allowed":"pointer"}}>
+          {busy?t("common.saving"):(ee&&ee.mode==="request"?t("entry_edit.send_approval"):t("common.save"))}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function TaskIssueChat({issueId}){
   const [comments,setComments]=useState([]);
   const [text,setText]=useState("");
@@ -4918,6 +4988,8 @@ function PTTaskDetail({task,allTasks,onClose,onUpdate,projectId,isMobile,canDele
                       </div>
                     )}
                     {issue.photo_url&&<img src={cld(issue.photo_url, "card")} style={{width:"100%",borderRadius:8,marginBottom:10,cursor:"zoom-in",maxHeight:180,objectFit:"cover"}} onClick={()=>setFullPhoto({photo_url:issue.photo_url})}/>}
+                    <TaskIssueEdit taskId={task.id} issue={issue} priorities={PRIORITIES}
+                      onSaved={b=>setIssues(p=>p.map(x=>x.id===issue.id?{...x,...b}:x))}/>
                     <TaskIssueChat issueId={issue.id}/>
                     {canTaskEdit&&<div style={{marginBottom:9}}>
                       <div style={{fontSize:10,fontWeight:600,color:"#94A3B8",marginBottom:6,textTransform:"uppercase",letterSpacing:".4px"}}>{t("tasks.change_status")}</div>

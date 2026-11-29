@@ -35,6 +35,8 @@ import { challanUnits, destParam, fmtKg, kgIn, kgPerUnit, loadWeighments, loadLi
 import { loadOrderedLines, loadPoLines } from "./grnData";
 import { cld } from "../../utils/cloudinary";
 import { darjRowSuffix } from "../../utils/darjTime";
+import { canAny, canEntry } from "../../utils/perms";
+import { fetchEditMode, editUi, saveWithEditRule } from "../../utils/entryEdit";
 
 const inp = { width: "100%", padding: "7px 9px", borderRadius: 6, border: "1.5px solid " + T.b1, fontSize: 12.5, outline: "none", boxSizing: "border-box", fontFamily: "inherit" };
 const lbl = { fontSize: 9.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", display: "block", marginBottom: 3 };
@@ -115,6 +117,81 @@ function PhotoPick({ label, url, onUrl, onRead, reading }) {
     </div>
   );
 }
+
+// ── Slip sudhaaro (Entry Edit Phase 3, 29 Nov 2026) ─────────────────
+// Gadi no. / challan no. / note. "Sudhaaro" dabane par server se poochho
+// (GET /entry-edit/mode): Edit tick / admin seedha, apni slip samay ke andar
+// seedha, baad me manzoori se. Jawab na mile to purana niyam (server tay karega).
+// Cancel hui slip par ye dikhta hi nahi.
+export function SlipFix({ w, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [ee, setEe] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const mayTry = canAny(MODS_FIX, "edit") || canEntry(MODS_FIX);
+  const orig = () => ({ vehicle_no: w.vehicle_no || "", challan_no: w.challan_no || "", note: w.note || "" });
+  useEffect(() => {
+    if (!open) return undefined;
+    let dead = false;
+    setLoaded(false); setErr(""); setF(orig());
+    fetchEditMode("weighment", w.id).then((m) => { if (!dead) { setEe(m); setLoaded(true); } });
+    return () => { dead = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, w.id]);
+  if (!mayTry || w.status === "Cancelled") return null;
+  if (!open) return (
+    <button type="button" data-testid={"slip-fix-" + w.id} onClick={() => setOpen(true)}
+      style={{ marginTop: 6, padding: 0, background: "none", border: "none", color: T.blu, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+      ✏ {t("entry_edit.slip_btn")}
+    </button>
+  );
+  const ui = ee ? editUi(ee, t("common.save")) : { show: true, disabled: false, label: t("common.save"), hint: "", warn: "", note: "" };
+  const editable = loaded && ui.show && !ui.disabled;
+  const save = async () => {
+    if (busy || !f) return;
+    const o = orig(), body = {};
+    for (const k of Object.keys(o)) { const v = String(f[k] ?? "").trim(); if (v !== String(o[k]).trim()) body[k] = k === "vehicle_no" ? v.toUpperCase() : v; }
+    if (!Object.keys(body).length) { setErr(t("entry_edit.no_change")); return; }
+    setBusy(true); setErr("");
+    const r = await saveWithEditRule((b) => api.patch(`/weighments/${w.id}`, b), body);
+    setBusy(false);
+    if (r.cancelled) return;
+    if (!r.success) { setErr(r.message || t("entry_edit.save_failed")); return; }
+    const toast = window.toast;
+    if (r.pending) { if (toast?.success) toast.success(r.message || t("entry_edit.sent")); else window.alert(r.message || t("entry_edit.sent")); }
+    else { if (toast?.success) toast.success(t("entry_edit.saved")); if (onSaved) onSaved(); }
+    setOpen(false);
+  };
+  return (
+    <div data-testid={"slip-fix-form-" + w.id} style={{ marginTop: 8, padding: "10px 12px", background: T.surfaceB, border: "1px solid " + T.b1, borderRadius: 7 }}>
+      {!loaded && <div style={{ fontSize: 11.5, color: T.t4 }}>{t("common.loading")}</div>}
+      {loaded && (ui.hint || ui.note) && <div style={{ fontSize: 11.5, lineHeight: 1.45, marginBottom: 8, color: ui.disabled || !ui.show ? T.amb : T.t3, fontWeight: ui.disabled ? 700 : 400 }}>{ui.hint || ui.note}</div>}
+      {loaded && ui.warn && <div style={{ fontSize: 11.5, color: T.amb, fontWeight: 700, marginBottom: 8 }}>⚠ {t("entry_edit.admin_lock", { lock: ui.warn })}</div>}
+      {loaded && ui.show && f && (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div><label style={lbl}>{t("weigh.vehicle_no")}</label>
+            <input value={f.vehicle_no} disabled={!editable} onChange={(e) => { const v = e.target.value.toUpperCase(); setF((p) => ({ ...p, vehicle_no: v })); }} style={inp} /></div>
+          <div><label style={lbl}>{t("weigh.challan_no")}</label>
+            <input value={f.challan_no} disabled={!editable} onChange={(e) => { const v = e.target.value; setF((p) => ({ ...p, challan_no: v })); }} style={inp} /></div>
+          <div style={{ gridColumn: "span 2" }}><label style={lbl}>{t("entry_edit.f_note")}</label>
+            <input value={f.note} disabled={!editable} onChange={(e) => { const v = e.target.value; setF((p) => ({ ...p, note: v })); }} style={inp} /></div>
+        </div>
+      )}
+      {err && <div style={{ fontSize: 11.5, color: T.red, fontWeight: 600, marginTop: 6 }}>{err}</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <button type="button" onClick={() => setOpen(false)} disabled={busy} style={btn(T.surface, T.t2, T.b1)}>{t("common.cancel")}</button>
+        {loaded && ui.show && (
+          <button type="button" onClick={save} disabled={!editable || busy} style={btn(!editable || busy ? "#9CA3AF" : T.blu, "#fff")}>
+            {busy ? t("common.saving") : (ee && ee.mode === "request" ? t("entry_edit.send_approval") : t("common.save"))}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+const MODS_FIX = ["Procurement", "Material", "Warehouse"];
 
 async function readSlip(url) {
   try {
@@ -489,6 +566,7 @@ export default function WeighbridgePanel({ dest, onChanged }) {
               : <span key={i} style={{ fontSize: 9.5, fontWeight: 700, color: T.red, background: T.redL, border: "1px solid " + T.redM, padding: "1px 7px", borderRadius: 8 }}>⚠ {f.s}</span>)}
           </div>
         )}
+        {w.status !== "Cancelled" && <SlipFix w={w} onSaved={reload} />}
       </>
     );
   };
@@ -898,6 +976,7 @@ export default function WeighbridgePanel({ dest, onChanged }) {
                 <span style={{ fontSize: 10, fontWeight: 700, color: T.amb, background: T.ambL, padding: "1px 8px", borderRadius: 10 }}>{t("weigh.gone_to_load")}</span>
               </div>
               {tareSummary(w, true)}
+              <SlipFix w={w} onSaved={reload} />
               {secondFor === w.id ? secondForm(w) : cancelFor === w.id ? cancelBox() : (
                 <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                   <button type="button" onClick={() => openSecond(w.id)} style={btn(T.blu, "#fff")}>{t("weigh.loaded_arrived")}</button>

@@ -6,6 +6,7 @@ import ExportMenu from "../components/DataExport";
 import { t } from "../i18n";
 import { companyNameHtml } from "../utils/companyName";
 import { can } from "../utils/perms";
+import { fetchEditMode, editUi, saveWithEditRule } from "../utils/entryEdit";
 
 // ── ICONS ──────────────────────────────────────────────────────
 const Ic=({d,size=18,color="currentColor",sw=1.8,fill="none"})=>(
@@ -163,11 +164,64 @@ function MOMCard({mom,onOpen,onUpdate}){
   );
 }
 
+// ── MOM badlo (Entry Edit Phase 3, 29 Nov 2026) ────────────────
+// Server ka PUT /mom/:id POORI MOM maangta hai (adhoori body title khaali karke
+// 500 deti hai) — isliye abhi ki MOM + badle khaane, action items bhi saath.
+export function momFullBody(mom,actions,over={}){
+  return {
+    title:mom.title||"", type:mom.type||"", site:mom.site||"", project_id:mom.project_id||null,
+    venue:mom.venue||"", date:mom.date||null, time:mom.time||"", conductedBy:mom.conductedBy||"",
+    attendees:Array.isArray(mom.attendees)?mom.attendees:[], agenda:mom.agenda||"",
+    discussion:Array.isArray(mom.discussion)?mom.discussion:[],
+    actionItems:(actions||mom.actionItems||[]).map(a=>({task:a.task||"",assignee:a.assignee||"",dueDate:a.dueDate||"",status:a.status||"Pending",priority:a.priority||"Medium"})),
+    nextMeeting:mom.nextMeeting||null, notes:mom.notes||"", status:mom.status||"Finalized",
+    ...over,
+  };
+}
+const MOM_EDIT_KEYS=["title","date","time","venue","agenda","notes"];
+
 // ── MOM DETAIL DRAWER ──────────────────────────────────────────
 function MOMDetailDrawer({mom,onClose,onUpdate}){
   const [activeTab,setActiveTab]=useState("details");
   const [editingAction,setEditingAction]=useState(null);
   const [actions,setActions]=useState(mom.actionItems);
+  // Entry Edit: MOM Edit / admin = seedha; MOM banane wala samay ke andar seedha,
+  // baad me manzoori se. Server jawab na de to MOM Edit tick.
+  const [ee,setEe]=useState(null);
+  const [eeRev,setEeRev]=useState(0);
+  const [mf,setMf]=useState(null);          // null = dekhna; object = form
+  const [mfBusy,setMfBusy]=useState(false);
+  const [mfErr,setMfErr]=useState("");
+  useEffect(()=>{
+    if(!mom._id) return undefined;
+    let dead=false;
+    fetchEditMode("mom",mom._id).then(m=>{ if(!dead) setEe(m); });
+    return ()=>{ dead=true; };
+  },[mom._id,eeRev]);
+  const eeUi=ee?editUi(ee,t("entry_edit.btn_edit")):{show:can("MOM","edit"),disabled:false,label:t("entry_edit.btn_edit"),hint:"",warn:"",note:""};
+  const mfOrig=()=>Object.fromEntries(MOM_EDIT_KEYS.map(k=>[k,k==="date"?String(mom.date||"").slice(0,10):String(mom[k]??"")]));
+  const openMomEdit=()=>{ setMfErr(""); setMf(mfOrig()); setActiveTab("details"); };
+  const saveMomEdit=async()=>{
+    if(!mf||mfBusy) return;
+    const o=mfOrig(),over={};
+    MOM_EDIT_KEYS.forEach(k=>{ const v=k==="agenda"||k==="notes"?String(mf[k]??""):String(mf[k]??"").trim(); if(v!==o[k]) over[k]=v; });
+    if(over.title!==undefined&&!over.title.trim()){ setMfErr(t("entry_edit.title_required")); return; }
+    if(!Object.keys(over).length){ setMfErr(t("entry_edit.no_change")); return; }
+    setMfBusy(true); setMfErr("");
+    const r=await saveWithEditRule(b=>api.put("/mom/"+mom._id,b),momFullBody(mom,actions,over));
+    setMfBusy(false);
+    if(r.cancelled) return;
+    if(!r.success){ setMfErr(r.message||t("entry_edit.save_failed")); return; }
+    if(r.pending){ if(window.toast?.success) window.toast.success(r.message||t("entry_edit.sent")); else alert(r.message||t("entry_edit.sent")); }
+    else {
+      if(window.toast?.success) window.toast.success(t("entry_edit.saved"));
+      onUpdate(mom.id,over);
+      // PUT action items dobara banata hai (naye id) — taaza MOM laao.
+      const fr=await api.get("/mom/"+mom._id).catch(()=>null);
+      if(fr&&fr.success&&fr.data){ setActions(fr.data.actionItems||[]); onUpdate(mom.id,fr.data); }
+    }
+    setMf(null); setEeRev(x=>x+1);
+  };
 
   const updateActionStatus=(id,status)=>{
     api.patch(`/mom/${mom._id}/actions/${id}`,{status}).catch(()=>{});
@@ -252,6 +306,10 @@ function MOMDetailDrawer({mom,onClose,onUpdate}){
             </div>
           </div>
           <div style={{display:"flex",gap:5,flexShrink:0}}>
+            {eeUi.show&&!mf&&<button onClick={openMomEdit} disabled={eeUi.disabled} title={eeUi.hint||undefined}
+              style={{display:"flex",alignItems:"center",gap:4,padding:"6px 10px",borderRadius:6,background:"rgba(255,255,255,0.12)",border:"1px solid rgba(255,255,255,0.2)",color:eeUi.disabled?"rgba(255,255,255,0.45)":"white",fontSize:11.5,fontWeight:600,cursor:eeUi.disabled?"not-allowed":"pointer"}}>
+              ✏ {eeUi.label}
+            </button>}
             {/* Print = MOM ka Export tick (5 Oct 2026). WhatsApp share View par hi. */}
             {can("MOM","export")&&<button onClick={printMOM} style={{display:"flex",alignItems:"center",gap:4,padding:"6px 10px",borderRadius:6,background:"rgba(255,255,255,0.12)",border:"1px solid rgba(255,255,255,0.2)",color:"white",fontSize:11.5,fontWeight:600,cursor:"pointer"}}>
               <IcPrint size={12} color="white"/> {t("mom.print")}
@@ -282,8 +340,45 @@ function MOMDetailDrawer({mom,onClose,onUpdate}){
 
       <div style={{flex:1,overflowY:"auto",padding:"14px 16px"}}>
 
+        {/* MOM badlo — line + form (Entry Edit) */}
+        {activeTab==="details"&&!mf&&(eeUi.hint||eeUi.note)&&(
+          <div data-testid="mom-edit-note" style={{fontSize:11.5,lineHeight:1.45,marginBottom:10,color:eeUi.disabled?T.amb:T.t3,fontWeight:eeUi.disabled?700:400}}>{eeUi.hint||eeUi.note}</div>
+        )}
+        {activeTab==="details"&&mf&&(
+          <div data-testid="mom-edit-form" style={{padding:"12px 14px",background:T.surface,border:`1px solid ${T.b1}`,borderLeft:`3px solid ${T.blu}`,borderRadius:8,marginBottom:14}}>
+            <div style={{fontSize:12.5,fontWeight:700,color:T.t1,marginBottom:4}}>{t("entry_edit.mom_title")}</div>
+            {eeUi.hint&&<div style={{fontSize:11.5,color:T.t3,marginBottom:8}}>{eeUi.hint}</div>}
+            {eeUi.warn&&<div style={{fontSize:11.5,color:T.amb,fontWeight:700,marginBottom:8}}>⚠ {t("entry_edit.admin_lock",{lock:eeUi.warn})}</div>}
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+              {[{k:"title",l:t("common.title"),span:2},{k:"date",l:t("common.date"),type:"date"},{k:"time",l:t("mom.time"),type:"time"},{k:"venue",l:t("mom.venue"),span:2}].map(f=>(
+                <div key={f.k} style={{gridColumn:f.span?"span 2":undefined}}>
+                  <label style={{fontSize:9.5,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",display:"block",marginBottom:3}}>{f.l}</label>
+                  <input type={f.type||"text"} value={mf[f.k]} onChange={e=>{const v=e.target.value;setMf(p=>({...p,[f.k]:v}));}}
+                    style={{width:"100%",padding:"8px 10px",borderRadius:7,border:`1.5px solid ${T.b1}`,fontSize:12.5,color:T.t1,background:T.surface,outline:"none",boxSizing:"border-box",fontFamily:"inherit"}}/>
+                </div>
+              ))}
+              {[{k:"agenda",l:t("mom.agenda")},{k:"notes",l:t("common.notes")}].map(f=>(
+                <div key={f.k} style={{gridColumn:"span 2"}}>
+                  <label style={{fontSize:9.5,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",display:"block",marginBottom:3}}>{f.l}</label>
+                  <textarea value={mf[f.k]} rows={3} onChange={e=>{const v=e.target.value;setMf(p=>({...p,[f.k]:v}));}}
+                    style={{width:"100%",padding:"8px 10px",borderRadius:7,border:`1.5px solid ${T.b1}`,fontSize:12.5,color:T.t1,background:T.surface,outline:"none",boxSizing:"border-box",fontFamily:"inherit",resize:"vertical"}}/>
+                </div>
+              ))}
+            </div>
+            {mfErr&&<div style={{marginTop:8,padding:"7px 10px",background:T.redL,border:`1px solid ${T.redM}`,borderRadius:6,fontSize:11.5,color:T.red,fontWeight:600}}>{mfErr}</div>}
+            <div style={{display:"flex",gap:8,justifyContent:"flex-end",marginTop:12}}>
+              <button onClick={()=>{ if(!mfBusy){ setMf(null); setMfErr(""); } }}
+                style={{padding:"8px 14px",borderRadius:7,background:T.surface,border:`1px solid ${T.b1}`,color:T.t3,fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{t("common.cancel")}</button>
+              <button onClick={saveMomEdit} disabled={mfBusy}
+                style={{padding:"8px 16px",borderRadius:7,background:mfBusy?T.b2:T.blu,border:"none",color:"white",fontSize:12,fontWeight:700,cursor:mfBusy?"not-allowed":"pointer",fontFamily:"inherit"}}>
+                {mfBusy?t("common.saving"):(ee&&ee.mode==="request"?t("entry_edit.send_approval"):t("common.save"))}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* DETAILS TAB */}
-        {activeTab==="details"&&(
+        {activeTab==="details"&&!mf&&(
           <div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:9,marginBottom:14}}>
               {[{l:t("common.date"),v:fmtDate(mom.date)},{l:t("mom.time"),v:mom.time},{l:t("mom.venue"),v:mom.venue},{l:t("mom.site_project"),v:mom.site},{l:t("mom.conducted_by"),v:mom.conductedBy},{l:t("mom.meeting_type"),v:mom.type}].map(({l,v})=>(
@@ -1827,3 +1922,5 @@ function MOMModule({projectId=null,projectName="",embedded=false}={}){
 export default MOMModule;
 // Test ke liye (MOMModule.meeting.test.js) — Meeting Mode akela.
 export { MeetingModeModal };
+// Test ke liye (EntryEdit.phase3.test.js) — MOM badlo.
+export { MOMDetailDrawer };
