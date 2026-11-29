@@ -40,6 +40,11 @@ function RmcDashboard({ dash, onGo, onOpenChallan, onOpenOrder }) {
             sub={t("rmc.review_split", { m: N(rv.marshall), t: N(rv.temp) })} color={T.red} icon={IcChk}
             onClick={() => onGo(N(rv.marshall) > 0 ? "cube" : "challans")} />
         )}
+        {/* Server ye ginti sirf Admin / RMC Approve ko bhejta hai. */}
+        {N(rv.mix) > 0 && (
+          <StatCard label={t("rmc.mix_pending_card")} value={N(rv.mix)} sub={t("rmc.mix_pending_card_sub")}
+            color={T.amb} icon={IcChk} onClick={() => onGo("challans")} />
+        )}
       </div>
 
       {/* Phase 1 me sirf jama hota hai — screen par kahin bill ka waada nahi. */}

@@ -14,6 +14,64 @@ import { ChallanForm, AcceptForm } from "./RmcChallanForms";
 
 const STATUSES = ["in_transit", "accepted", "partial", "rejected", "cancelled"];
 
+// Is challan me design se alag maal — ye panel server tabhi bhejta hai jab
+// dekhne wala Admin / RMC Approve wala ho (ya challan usi ne banaya ho).
+function MixAdjustPanel({ d, unit, onChanged }) {
+  const toast = useToast();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const lines = (d.materials || []).filter((m) => m.adjust_kg_per_unit != null && N(m.adjust_kg_per_unit) !== 0);
+  if (!d.mix_review || !lines.length) return null;
+  const close = async () => {
+    if (!note.trim()) { setErr(t("rmc.review_note_needed")); return; }
+    setErr(""); setBusy(true);
+    const r = await rpost(`/dispatches/${d.id}/mix-review`, { note: note.trim() });
+    setBusy(false);
+    if (!r || !r.success) { setErr((r && r.message) || t("rmc.save_failed")); return; }
+    toast.success(r.message || t("rmc.done"));
+    setNote(""); onChanged();
+  };
+  return (
+    <Panel title={t("rmc.mix_adjust_title")} style={{ marginBottom: 14 }}>
+      <Scroll minWidth={520}>
+        <Row cols="1fr 100px 100px 110px" head>
+          <span>{t("rmc.material")}</span>
+          <span style={{ textAlign: "right" }}>{t("rmc.mix_col_design", { unit })}</span>
+          <span style={{ textAlign: "right" }}>{t("rmc.mix_col_change", { unit })}</span>
+          <span style={{ textAlign: "right" }}>{t("rmc.mix_col_now", { unit })}</span>
+        </Row>
+        {lines.map((m) => (
+          <Row key={m.id} cols="1fr 100px 100px 110px">
+            <span style={{ color: T.t1, fontWeight: 600 }}>{m.material_name}</span>
+            <span style={{ textAlign: "right", color: T.t3 }}>{fmtN(m.design_kg_per_unit)}</span>
+            <span style={{ textAlign: "right", fontWeight: 700, color: T.amb }}>{N(m.adjust_kg_per_unit) > 0 ? "+" : ""}{fmtN(m.adjust_kg_per_unit)}</span>
+            <span style={{ textAlign: "right", fontWeight: 700 }}>{fmtN(N(m.design_kg_per_unit) + N(m.adjust_kg_per_unit))}</span>
+          </Row>
+        ))}
+      </Scroll>
+      <div style={{ padding: 14 }}>
+        {d.mix_adjust_reason && <div style={{ fontSize: 12, color: T.t2, marginBottom: 10 }}>{t("rmc.mix_reason_line", { reason: d.mix_adjust_reason })}</div>}
+        {d.mix_review === "cleared" && (
+          <Notice>{t("rmc.review_done_by", { by: d.mix_reviewed_by_name || "—", at: fmtDT(d.mix_reviewed_at) })}
+            {d.mix_review_note ? " — " + d.mix_review_note : ""}</Notice>
+        )}
+        {d.mix_review === "pending" && (d.can_review_mix ? (
+          <>
+            <Field label={t("rmc.review_note")}>
+              <input style={inp} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("rmc.mix_review_note_ph")} />
+            </Field>
+            <div style={{ marginTop: 10 }}>
+              <Btn c={T.grn} onClick={close} disabled={busy || !note.trim()}>{busy ? t("rmc.saving") : t("rmc.review_clear_btn")}</Btn>
+            </div>
+            <ErrBox>{err}</ErrBox>
+          </>
+        ) : <Notice tone="warn">{t("rmc.mix_waiting")}</Notice>)}
+      </div>
+    </Panel>
+  );
+}
+
 // ── Challan ka detail ─────────────────────────────────────────────
 function ChallanDrawer({ id, meta, canCreate, canDelete, onClose, onChanged, onAccept }) {
   const toast = useToast();
@@ -140,6 +198,8 @@ function ChallanDrawer({ id, meta, canCreate, canDelete, onClose, onChanged, onA
             </Panel>
           )}
 
+          <MixAdjustPanel d={d} unit={unit} onChanged={() => { load(); onChanged(); }} />
+
           {/* Paisa. Vendor ka rate/transport sirf jama hota hai — bill Phase 2. */}
           <Panel title={t("rmc.money")} style={{ marginBottom: 14 }}>
             <div style={{ padding: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12 }}>
@@ -210,7 +270,7 @@ function ChallanDrawer({ id, meta, canCreate, canDelete, onClose, onChanged, onA
 
 // ── Tab ───────────────────────────────────────────────────────────
 function RmcChallans({ meta, canCreate, canDelete, refreshKey, onRefresh, openId, onOpenDone, onGoSetup }) {
-  const [fl, setFl] = useState({ project_id: "", plant_id: "", status: "", from: "", to: "", temp_review: "" });
+  const [fl, setFl] = useState({ project_id: "", plant_id: "", status: "", from: "", to: "", temp_review: "", mix_review: "" });
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [detailId, setDetailId] = useState(null);
@@ -269,6 +329,16 @@ function RmcChallans({ meta, canCreate, canDelete, refreshKey, onRefresh, openId
             </PickSelect>
           </Field>
         )}
+        {meta.mix_admin && (
+          <Field label={t("rmc.mix_changed")}>
+            <PickSelect style={{ ...inpSm, width: 150 }} value={fl.mix_review} onChange={(e) => setFl({ ...fl, mix_review: e.target.value })}>
+              <option value="">{t("common.all")}</option>
+              <option value="any">{t("rmc.mix_filter_any")}</option>
+              <option value="pending">{t("rmc.rv_pending")}</option>
+              <option value="cleared">{t("rmc.rv_cleared")}</option>
+            </PickSelect>
+          </Field>
+        )}
         <span style={{ flex: 1 }} />
         {canCreate && <Btn ghost icon={IcTruck} onClick={() => openForm("site")}>{t("rmc.enter_vendor_challan")}</Btn>}
         {canCreate && <Btn icon={IcAdd} onClick={() => openForm("plant")}>{t("rmc.make_challan")}</Btn>}
@@ -305,6 +375,8 @@ function RmcChallans({ meta, canCreate, canDelete, refreshKey, onRefresh, openId
                   <span style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>
                     <DispatchPill s={x.status} />
                     {x.temp_review === "pending" && <span style={{ fontSize: 9.5, fontWeight: 700, color: T.amb }}>{t("rmc.temp_needs_pm")}</span>}
+                    {x.mix_review && <span style={{ fontSize: 9.5, fontWeight: 700, color: x.mix_review === "pending" ? T.amb : T.t4 }}>
+                      {x.mix_review === "pending" ? t("rmc.mix_changed_pending") : t("rmc.mix_changed")}</span>}
                   </span>
                 </Row>
               ))}

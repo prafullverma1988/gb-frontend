@@ -6,7 +6,7 @@ import SearchSelect from "../../components/SearchSelect";
 import { useToast } from "../../components/Toast";
 import { t } from "../../i18n";
 import {
-  T, N, cum, rget, rpost, dataOf, inp, Field, Grid, Btn, Modal, ErrBox, Notice, PhotosField,
+  T, N, cum, rget, rpost, dataOf, inp, Field, Grid, Btn, Modal, ErrBox, Notice, PhotosField, Row,
   contractById, plantById, showsMaterial, showsTransport, defaultSide, nowLocal, supplyLabel, rejectReasonLabel,
   unitOf, isBitumen, designFor, gradesFor, plantUnit, fmtN,
 } from "./rmcShared";
@@ -18,6 +18,71 @@ const numOrNull = (x) => (x === "" || x == null ? null : Number(x));
 // Backend ke do messages ka seedha rasta hai — aadmi warna phansa reh jaata hai.
 const wantsLead = (m) => /lead|लीड/i.test(String(m || ""));
 const wantsStore = (m) => /store|स्टोर/i.test(String(m || ""));
+const mk = (s) => String(s || "").trim().toLowerCase();
+
+// ── Is challan me maal badla ──────────────────────────────────────
+// Ek lot me design se alag maal (jaise cement −50 kg/cum). Design nahi
+// badalta; server isi challan ka stock aur cost badle hue maal se lagata hai,
+// aur badlav sirf Admin / RMC Approve walon ko dikhata hai.
+function MixAdjustBox({ design, qty, unit, adj, setAdj, reason, setReason, open, setOpen }) {
+  const items = (design && design.items) || [];
+  if (!items.length) return null;
+  if (!open) {
+    return (
+      <div style={{ marginTop: 12 }}>
+        <Btn size="sm" ghost onClick={() => setOpen(true)}>{t("rmc.mix_adjust_open")}</Btn>
+      </div>
+    );
+  }
+  const q = N(qty);
+  return (
+    <div style={{ marginTop: 14, border: `1.5px solid ${T.b1}`, borderRadius: 10, overflow: "hidden" }}>
+      <div style={{ padding: "10px 14px", display: "flex", alignItems: "center", gap: 8, borderBottom: `1px solid ${T.b1}` }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: T.t1 }}>{t("rmc.mix_adjust_title")}</div>
+          <div style={{ fontSize: 11.5, color: T.t3, marginTop: 2 }}>{t("rmc.mix_adjust_hint")}</div>
+        </div>
+        <Btn size="sm" ghost onClick={() => { setAdj({}); setReason(""); setOpen(false); }}>{t("rmc.mix_reset")}</Btn>
+      </div>
+      <Row cols="1fr 90px 110px 100px 110px" head>
+        <span>{t("rmc.material")}</span>
+        <span style={{ textAlign: "right" }}>{t("rmc.mix_col_design", { unit })}</span>
+        <span style={{ textAlign: "right" }}>{t("rmc.mix_col_change", { unit })}</span>
+        <span style={{ textAlign: "right" }}>{t("rmc.mix_col_now", { unit })}</span>
+        <span style={{ textAlign: "right" }}>{t("rmc.mix_col_total")}</span>
+      </Row>
+      {items.map((it) => {
+        const k = mk(it.material_name);
+        const raw = adj[k] == null ? "" : adj[k];
+        const d = raw === "" || raw === "-" ? 0 : N(raw);
+        const now = N(it.qty_kg) + d;
+        const bad = now < -0.0005;
+        const per = N(it.kg_per_unit) || 1;
+        return (
+          <Row key={k} cols="1fr 90px 110px 100px 110px">
+            <span style={{ color: T.t1, fontWeight: 600 }}>{it.material_name}</span>
+            <span style={{ textAlign: "right", color: T.t3 }}>{fmtN(it.qty_kg)}</span>
+            <span style={{ textAlign: "right" }}>
+              <input style={{ ...inp, padding: "6px 8px", textAlign: "right", borderColor: bad ? T.red : undefined }}
+                type="number" step="0.1" value={raw} placeholder="0"
+                onChange={(e) => setAdj((x) => ({ ...x, [k]: e.target.value }))} />
+            </span>
+            <span style={{ textAlign: "right", fontWeight: 700, color: bad ? T.red : d ? T.amb : T.t2 }}>{fmtN(now)}</span>
+            <span style={{ textAlign: "right", color: T.t2 }}>
+              {q > 0 && !bad ? `${fmtN((now * q) / per)} ${it.unit || "kg"}` : "—"}
+            </span>
+          </Row>
+        );
+      })}
+      <div style={{ padding: 14 }}>
+        <Field label={t("rmc.mix_reason")}>
+          <input style={inp} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("rmc.mix_reason_ph")} />
+        </Field>
+        <div style={{ marginTop: 10 }}><Notice tone="warn">{t("rmc.mix_private_note")}</Notice></div>
+      </div>
+    </div>
+  );
+}
 
 // ── Challan banao ─────────────────────────────────────────────────
 export function ChallanForm({ open, meta, preset, onClose, onSaved, onGoSetup }) {
@@ -29,11 +94,15 @@ export function ChallanForm({ open, meta, preset, onClose, onSaved, onGoSetup })
   const [orders, setOrders] = useState([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [adj, setAdj] = useState({});
+  const [adjReason, setAdjReason] = useState("");
+  const [adjOpen, setAdjOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setV({ ...blank, batch_at: nowLocal(), ...(preset || {}) });
     setErr("");
+    setAdj({}); setAdjReason(""); setAdjOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -60,6 +129,17 @@ export function ChallanForm({ open, meta, preset, onClose, onSaved, onGoSetup })
   const unit = gDesign ? unitOf(gDesign) : plantUnit(meta, plant);
   const gradeList = gradesFor(meta, plant ? (bit ? "bitumen" : "concrete") : null);
   const tempNum = v.temp_dispatch_c === "" ? null : N(v.temp_dispatch_c);
+  // Maal ka badlav: jo design chuna (ya grade ka chalta design). Vendor ke
+  // plant ka mix hamare haath me nahi — wahan ye hissa hi nahi.
+  const useDesign = (v.design_id && (meta.designs || []).find((d) => String(d.id) === String(v.design_id))) || gDesign;
+  const canAdjust = !!plant && plant.owner !== "vendor" && !!useDesign && (useDesign.items || []).length > 0;
+  const adjList = canAdjust
+    ? (useDesign.items || []).map((it) => ({ material_name: it.material_name, base: N(it.qty_kg), kg: N(adj[mk(it.material_name)]) }))
+      .filter((a) => a.kg !== 0)
+    : [];
+  const adjBad = adjList.find((a) => a.base + a.kg < -0.0005);
+  // Grade / design / plant badla to purana badlav bekaar — saaf.
+  useEffect(() => { setAdj({}); setAdjReason(""); setAdjOpen(false); }, [v.grade, v.design_id, v.plant_id]);
 
   // Plant chunte hi side apne aap tay — vendor ka plant = site wali screen.
   const pickPlant = (id) => {
@@ -76,6 +156,8 @@ export function ChallanForm({ open, meta, preset, onClose, onSaved, onGoSetup })
   };
 
   const save = async () => {
+    if (adjBad) { setErr(t("rmc.mix_below_zero", { name: adjBad.material_name })); return; }
+    if (adjList.length && !adjReason.trim()) { setErr(t("rmc.mix_reason_needed")); return; }
     setErr(""); setBusy(true);
     const r = await rpost("/dispatches", {
       order_id: v.order_id || null, project_id: v.project_id || null, plant_id: v.plant_id || null,
@@ -85,6 +167,8 @@ export function ChallanForm({ open, meta, preset, onClose, onSaved, onGoSetup })
       entered_side: v.entered_side, vendor_challan_no: isSite ? (v.vendor_challan_no || null) : null,
       batch_at: v.batch_at || null, photo_urls: v.photo_urls, remark: v.remark || null,
       temp_dispatch_c: bit ? numOrNull(v.temp_dispatch_c) : null,
+      mix_adjust: adjList.map((a) => ({ material_name: a.material_name, kg: a.kg })),
+      mix_adjust_reason: adjList.length ? adjReason.trim() : null,
     });
     setBusy(false);
     if (!r || !r.success) { setErr((r && r.message) || t("rmc.save_failed")); return; }
@@ -188,6 +272,11 @@ export function ChallanForm({ open, meta, preset, onClose, onSaved, onGoSetup })
         </Field>
         <PhotosField value={v.photo_urls} onChange={(u) => upd("photo_urls", u)} label={t("rmc.challan_photos")} />
       </Grid>
+
+      {canAdjust && (
+        <MixAdjustBox design={useDesign} qty={v.qty_cum} unit={unit} adj={adj} setAdj={setAdj}
+          reason={adjReason} setReason={setAdjReason} open={adjOpen} setOpen={setAdjOpen} />
+      )}
 
       {matShown
         ? <div style={{ marginTop: 14 }}><Notice>{t("rmc.stock_will_drop")}</Notice></div>
