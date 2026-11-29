@@ -18085,6 +18085,7 @@ const dict = {
   "fuel_led.empty_tab": "No entries in this tab",
   "fuel_led.total": "Total",
   "fuel_led.rate_note": "Rate = barrel average (₹ value ÷ litres). Diesel mixes in the barrel, so fuel drawn out goes at the average rate.",
+  "fuel.rate_confirm_q": "Is this rate really correct? OK = save with this rate, Cancel = go back and fix it.",
 };
 
 export default dict;

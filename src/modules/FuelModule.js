@@ -76,6 +76,16 @@ const nowLocal = () => {
 };
 // <input type="datetime-local"> gives "YYYY-MM-DDTHH:mm"; MySQL wants a space.
 const toSqlDateTime = (v) => (v ? String(v).replace("T", " ") + ":00" : null);
+// Kharid ka rate asaadharan (server 409 RATE_UNUSUAL, 29 Nov 2026 — Ratna me
+// ₹101.32 ki jagah ₹10,132 gaya tha): sandesh dikhao, "sahi hai" par
+// confirm_rate ke saath dobara. Mana kiya to wahi jawab (form par galti dikhe).
+async function withRateConfirm(send, body) {
+  const r = await send(body);
+  if (r && r.code === "RATE_UNUSUAL" && window.confirm((r.message || "") + "\n\n" + t("fuel.rate_confirm_q"))) {
+    return send({ ...body, confirm_rate: true });
+  }
+  return r;
+}
 // Darj time (26 Oct 2026) — entry kab save hui (created_at, IST). Is file ka apna chhota helper.
 const DarjTag = ({ at, biz }) => { const s = darjRowSuffix(at, biz); return s ? <span style={{ color: T.t4, fontWeight: 400 }}>{s}</span> : null; };
 const fmtDT = (d) => {
@@ -435,7 +445,7 @@ function FuelEntryDrawer({ entry, onClose, onChanged }) {
     }
     if (!Object.keys(body).length) { setEfErr(t("entry_edit.no_change")); return; }
     setEfBusy(true); setEfErr("");
-    const r = await saveWithEditRule((b) => api.put(`/fuel/purchases/${d.id}`, b), body);
+    const r = await saveWithEditRule((b) => withRateConfirm((x) => api.put(`/fuel/purchases/${d.id}`, x), b), body);
     setEfBusy(false);
     if (r.cancelled) return;
     if (!r.success) { setEfErr(r.message || t("entry_edit.save_failed")); return; }
@@ -929,7 +939,7 @@ function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors, projec
           note: f.note || null,
         });
       } else {
-        res = await api.post("/fuel/purchases", {
+        res = await withRateConfirm((x) => api.post("/fuel/purchases", x), {
           destination: path === "pump_store" ? "store" : "equipment",
           store_id: path === "pump_store" ? parseInt(f.store_id, 10) : null,
           equipment_id: path === "pump_machine" ? parseInt(f.equipment_id, 10) : null,

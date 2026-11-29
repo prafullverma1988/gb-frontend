@@ -18087,6 +18087,7 @@ const dict = {
   "fuel_led.empty_tab": "Is tab me koi entry nahi",
   "fuel_led.total": "Kul",
   "fuel_led.rate_note": "Rate = barrel ka average (₹ value ÷ litre). Diesel barrel me mil jaata hai, isliye nikla diesel average rate par jaata hai.",
+  "fuel.rate_confirm_q": "Kya ye rate sach me sahi hai? OK = isi rate se save, Cancel = wapas jaakar theek karo.",
 };
 
 export default dict;
