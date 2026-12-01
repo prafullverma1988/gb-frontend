@@ -4479,6 +4479,10 @@ function FinanceModule(){
       note:t.note||null,
       // Kis cheez ke liye — Library → Expense Heads (party payment par bhi)
       expenseHead:t.expense_head_name||null,
+      // Site kharcha / Petty Cash me material (2 Dec 2026): "Material Purchase" + stock GRN
+      displayType:t.display_type||null,
+      stockGrn:t.stock_grn||null,
+      stockInStore:!!t.stock_in_store,
       // Company Expense (21 Oct 2026) — kisne bhara + kis office / store ka
       expenseMode:t.expense_mode||null,
       location:t.location_name||null,
@@ -4601,7 +4605,7 @@ function FinanceModule(){
   // ka jod (GET /transactions?with_total=1 — chip = type/unpaid, khoj = q, Khaata
   // Ledger wala khoj niyam); tiles GET /transactions/totals se; Cash/Day Book
   // apne daur ke liye GET /finance/cashbook se; Billed Material apne tab par.
-  const TXN_CHIP_QS={"Payment In":"type=receipt","Payment Out":"type=payment","Material":"type=material_purchase",
+  const TXN_CHIP_QS={"Payment In":"type=receipt","Payment Out":"type=payment","Material":"type=material_purchase,material_buy",
     "Site Expense":"type=site_expense","Sub-Con":"type=subcon_expense","Party Payment":"type=party_payment",
     "Settlement":"type=settle_in,settle_out","Unpaid":"unpaid=1"};
   const txnQs=(chip,q)=>[TXN_CHIP_QS[chip]||"",q?`q=${encodeURIComponent(q)}`:""].filter(Boolean).join("&");
@@ -6058,7 +6062,10 @@ Status: ${ledgerRow.status||"unpaid"}`;
                 // instead of 5000). txnPageRows is already sorted descending
                 // by ds in the memo above.
                 return txnPageRows.map((txn,i)=>{
-                  const meta=TYPE_META[txn.type]||{label:txn.type||"Transaction",color:T.t3,bg:T.b1,dir:txn.dr?"out":"in"};
+                  // Site kharcha jisme material ki line — dukaan se turant chukaaya material
+                  const meta=txn.displayType==="wallet_material"&&txn.txnType==="site_expense"
+                    ?{...TYPE_META["Material Purchase"],label:t("fin_mb.label")}
+                    :(TYPE_META[txn.type]||{label:txn.type||"Transaction",color:T.t3,bg:T.b1,dir:txn.dr?"out":"in"});
                   // Bank Transfer: source account = DR (red), to_account = CR (green)
                   const isBTrow=meta.dir==="transfer";
                   const btIsSource=isBTrow&&!txn.to_account_name; // source leg has no to_account
@@ -6093,6 +6100,7 @@ Status: ${ledgerRow.status||"unpaid"}`;
                       <span style={{display:"inline-flex",flexDirection:"column",minWidth:0,maxWidth:"100%"}}>
                         <span style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11.5,fontWeight:500,color:T.t2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:"100%"}}><span style={{width:6,height:6,borderRadius:"50%",background:meta.color,flexShrink:0}}/>{meta.label}</span>
                         {txn.expenseHead&&<span style={{fontSize:10,color:T.t4,paddingLeft:12,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}} title={txn.expenseHead}>{txn.expenseHead}</span>}
+                        {txn.stockGrn&&<span style={{fontSize:10,color:T.blu,paddingLeft:12,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}} title={t("fin_mb.stock_tip")}>{t("fin_mb.stock_line",{grn:txn.stockGrn})}</span>}
                       </span>
                       {/* 3. Party */}
                       <span style={{fontSize:12,color:T.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontWeight:500}}>{partyLabel}</span>

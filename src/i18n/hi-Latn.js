@@ -18130,6 +18130,12 @@ const dict = {
   "projects.setup_stage_part": "Bina stage wali line hai",
   "projects.setup_wo": "Subcon WO",
   "projects.setup_chip_title": "{name} kholo",
+  "fin_mb.label": "Material kharida (chukaaya)",
+  "fin_mb.stock_line": "Stock {grn}",
+  "fin_mb.stock_tip": "Material isi GRN se stock me gaya",
+  "fin_mb.stock_tile": "Stock",
+  "fin_mb.stock_val_proj": "{grn} · project ka stock",
+  "fin_mb.stock_val_store": "{grn} · company Store",
 };
 
 export default dict;

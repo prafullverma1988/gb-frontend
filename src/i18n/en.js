@@ -18128,6 +18128,12 @@ const dict = {
   "projects.setup_stage_part": "Has lines without a stage",
   "projects.setup_wo": "Subcon WO",
   "projects.setup_chip_title": "Open {name}",
+  "fin_mb.label": "Material purchase (paid)",
+  "fin_mb.stock_line": "Stock {grn}",
+  "fin_mb.stock_tip": "Material went into stock with this receipt",
+  "fin_mb.stock_tile": "Stock",
+  "fin_mb.stock_val_proj": "{grn} · project stock",
+  "fin_mb.stock_val_store": "{grn} · company Store",
 };
 
 export default dict;

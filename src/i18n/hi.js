@@ -18127,6 +18127,12 @@ const dict = {
   "projects.setup_stage_part": "बिना स्टेज वाली लाइन है",
   "projects.setup_wo": "Subcon WO",
   "projects.setup_chip_title": "{name} खोलो",
+  "fin_mb.label": "मटेरियल खरीदा (चुकाया)",
+  "fin_mb.stock_line": "स्टॉक {grn}",
+  "fin_mb.stock_tip": "मटेरियल इसी GRN से स्टॉक में गया",
+  "fin_mb.stock_tile": "स्टॉक",
+  "fin_mb.stock_val_proj": "{grn} · प्रोजेक्ट का स्टॉक",
+  "fin_mb.stock_val_store": "{grn} · कंपनी स्टोर",
 };
 
 export default dict;
