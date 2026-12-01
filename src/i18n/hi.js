@@ -18118,6 +18118,15 @@ const dict = {
   "subcon.ws_btn_all_title": "सारी लाइन पर शेड्यूल — लाइब्रेरी से हर काम का अपना, या एक साथ",
   "subcon.ws_btn_sec": "📅 शेड्यूल",
   "subcon.ws_btn_sec_title": "इस सेक्शन की सारी लाइन पर शेड्यूल",
+  "projects.setup_all": "सेटअप: सब",
+  "projects.setup_title": "किस प्रोजेक्ट में Estimate / Budget / Task / Subcon WO / Stage Ledger बना है — या नहीं बना",
+  "projects.setup_yes": "{name} बना है",
+  "projects.setup_no": "{name} नहीं बना",
+  "projects.setup_stage_yes": "लाइन स्टेज से जुड़ी है",
+  "projects.setup_stage_no": "कोई लाइन स्टेज से नहीं जुड़ी",
+  "projects.setup_stage_part": "बिना स्टेज वाली लाइन है",
+  "projects.setup_wo": "Subcon WO",
+  "projects.setup_chip_title": "{name} खोलो",
 };
 
 export default dict;

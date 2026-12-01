@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { setupMatch, setupOptions, SetupChips } from "./projectSetup";
 import PickSelect from "../components/PickSelect";
 import api from "../config/api";
 import apiCache from "../utils/apiCache";
@@ -3698,6 +3699,10 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
   // Ek tender par kai site hoti hain (Sendh, Jhanjh, Riko…) aur bill tender
   // par bante hain — isliye "is tender ki saari site" ek nazar me chahiye.
   const [filterTender,setFilterTender]=useState("All");   // tender_id (string) ya "All"
+  // Setup filter (1 Dec 2026, projectSetup.js): kis project me Estimate / Budget / Task / Subcon WO /
+  // Stage Ledger bana hai ya nahi — "estimate:no" jaisa. setup = server ki ginti (null = abhi nahi aayi).
+  const [filterSetup,setFilterSetup]=useState("All");
+  const [setup,setSetup]=useState(null);
   const [hideCompleted,setHideCompleted]=useState(true);
   const [sortBy,setSortBy]=useState("Default");
   const [page,setPage]=useState(1); const PER_PAGE=20;
@@ -3810,8 +3815,15 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
       setLoading(false);
     }
   };
+  const loadSetup=()=>{
+    const c=apiCache.get("project-setup");
+    if(c){ setSetup(c); return; }
+    api.get("/projects/setup-status").then(r=>{
+      if(r&&r.success&&r.data){ apiCache.set("project-setup",r.data,60000); setSetup(r.data); }
+    }).catch(()=>{});
+  };
   useEffect(()=>{
-    fetchProjects().then(()=>{ loadApprovalCounts(); });
+    fetchProjects().then(()=>{ loadApprovalCounts(); loadSetup(); });
     // Load todo count
     api.get("/projects/my-todo-count").then(r=>{
       if(r.success&&r.data) setTodoCount(r.data.count||0);
@@ -3870,6 +3882,7 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
     if(filterCity!=="All"&&p.city!==filterCity) return false;
     if(filterStatus!=="All"&&p.status!==filterStatus) return false;
     if(filterTender!=="All"&&String(p.tender_id||"")!==filterTender) return false;
+    if(setup&&!setupMatch(filterSetup,setup.projects[p.id])) return false;
     if(dSearch&&!p.name.toLowerCase().includes(dSearch.toLowerCase())&&!p.client.toLowerCase().includes(dSearch.toLowerCase())) return false;
     return true;
   }).sort((a,b)=>{
@@ -3883,7 +3896,9 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
   });
 
   // Reset page when filters change
-  useEffect(()=>{setPage(1);},[dSearch,filterCity,filterStatus,filterTender,hideCompleted,sortBy]);
+  useEffect(()=>{setPage(1);},[dSearch,filterCity,filterStatus,filterTender,filterSetup,hideCompleted,sortBy]);
+  const showSetup=filterSetup!=="All"&&!!setup;
+  const openTab=(p,tab)=>onSelectProject&&onSelectProject({...p,initialTab:tab});
 
   const totalPages=Math.ceil(filtered.length/PER_PAGE);
   const paginated=filtered.slice((page-1)*PER_PAGE, page*PER_PAGE);
@@ -4028,6 +4043,18 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
             style={{height:32,padding:"0 24px 0 9px",borderRadius:6,border:`1.5px solid ${filterTender!=="All"?T.ind:T.b1}`,background:filterTender!=="All"?T.indL:T.surfaceB,fontSize:12,color:filterTender!=="All"?T.ind:T.t2,outline:"none",cursor:"pointer",fontFamily:"inherit",fontWeight:filterTender!=="All"?600:400,minWidth:110,maxWidth:190,appearance:"none",WebkitAppearance:"none"}}>
             <option value="All">{t("projects.all_tenders")}</option>
             {tenderOpts.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </PickSelect>
+          <div style={{position:"absolute",right:6,top:"50%",transform:"translateY(-50%)",pointerEvents:"none"}}><IcDown size={11} color={T.t4}/></div>
+        </div>
+        )}
+
+        {/* Setup — kisme Estimate / Budget / Task / Subcon WO / Stage Ledger bana, kisme nahi */}
+        {!!(setup&&setup.keys.length)&&(
+        <div style={{position:"relative"}}>
+          <PickSelect value={filterSetup} onChange={e=>setFilterSetup(e.target.value)} title={t("projects.setup_title")} aria-label={t("projects.setup_title")}
+            style={{height:32,padding:"0 24px 0 9px",borderRadius:6,border:`1.5px solid ${filterSetup!=="All"?T.ind:T.b1}`,background:filterSetup!=="All"?T.indL:T.surfaceB,fontSize:12,color:filterSetup!=="All"?T.ind:T.t2,outline:"none",cursor:"pointer",fontFamily:"inherit",fontWeight:filterSetup!=="All"?600:400,minWidth:110,maxWidth:210,appearance:"none",WebkitAppearance:"none"}}>
+            <option value="All">{t("projects.setup_all")}</option>
+            {setupOptions(setup.keys)}
           </PickSelect>
           <div style={{position:"absolute",right:6,top:"50%",transform:"translateY(-50%)",pointerEvents:"none"}}><IcDown size={11} color={T.t4}/></div>
         </div>
@@ -4192,6 +4219,7 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
                     <span style={{fontSize:10.5,color:T.t3}}>{p.type}</span>
                     <span style={{fontSize:10.5,color:T.t3}}>{t("projects.pm")} <b style={{color:T.t2,fontWeight:600}}>{p.pm}</b></span>
                   </div>
+                  {showSetup&&<SetupChips keys={setup.keys} s={setup.projects[p.id]} onOpen={tab=>openTab(p,tab)}/>}
 
                   {/* Progress */}
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
@@ -4248,6 +4276,7 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
                       </span>
                     )}
                   </div>
+                  {showSetup&&<SetupChips keys={setup.keys} s={setup.projects[p.id]} onOpen={tab=>openTab(p,tab)}/>}
                 </div>
                 <span style={{fontSize:12,color:T.t2}}>{p.city}</span>
                 <span style={{fontSize:12,color:T.t2}}>{p.pm}</span>

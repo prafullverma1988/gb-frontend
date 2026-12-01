@@ -18119,6 +18119,15 @@ const dict = {
   "subcon.ws_btn_all_title": "Schedule for all lines — each work its own from the library, or one for all",
   "subcon.ws_btn_sec": "📅 Schedule",
   "subcon.ws_btn_sec_title": "Schedule for every line in this section",
+  "projects.setup_all": "Setup: all",
+  "projects.setup_title": "Which projects have an Estimate / Budget / Tasks / Subcon WO / Stage Ledger — or don't",
+  "projects.setup_yes": "Has {name}",
+  "projects.setup_no": "No {name}",
+  "projects.setup_stage_yes": "Lines linked to stages",
+  "projects.setup_stage_no": "No line linked to a stage",
+  "projects.setup_stage_part": "Has lines without a stage",
+  "projects.setup_wo": "Subcon WO",
+  "projects.setup_chip_title": "Open {name}",
 };
 
 export default dict;

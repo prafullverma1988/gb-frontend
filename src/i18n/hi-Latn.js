@@ -18121,6 +18121,15 @@ const dict = {
   "subcon.ws_btn_all_title": "Saari line par schedule — library se har kaam ka apna, ya ek saath",
   "subcon.ws_btn_sec": "📅 Schedule",
   "subcon.ws_btn_sec_title": "Is section ki saari line par schedule",
+  "projects.setup_all": "Setup: sab",
+  "projects.setup_title": "Kis project me Estimate / Budget / Task / Subcon WO / Stage Ledger bana hai — ya nahi bana",
+  "projects.setup_yes": "{name} bana hai",
+  "projects.setup_no": "{name} nahi bana",
+  "projects.setup_stage_yes": "Line stage se judi hai",
+  "projects.setup_stage_no": "Koi line stage se nahi judi",
+  "projects.setup_stage_part": "Bina stage wali line hai",
+  "projects.setup_wo": "Subcon WO",
+  "projects.setup_chip_title": "{name} kholo",
 };
 
 export default dict;
