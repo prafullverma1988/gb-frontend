@@ -736,6 +736,24 @@ function ChallanModule(){
   const rateRowCount=filtered.filter(totalSumFlows).length;
   const avgUnit=rateRowCount?totalAmt/rateRowCount:0;
 
+  // Neeche ki line me kul maatra + ausat rate (2 Dec 2026). Maatra unit-wise
+  // (bag aur kg jode nahi ja sakte); wahi row jo Total ₹ ki flow me aati hain —
+  // All view me sirf vendor a+b, taaki store se site ki aavajahi dobara na gine.
+  // Unbilled row bhi maatra me hain. Ausat = billed ₹ ÷ unhi billed line ki maatra.
+  const inQtyTotal = view === "all" ? isVendorBilled : (r) => (VIEW_RATE_FLOWS[view] || VIEW_RATE_FLOWS.vendor).has(r.flowType);
+  const unitTotals = Object.values(filtered.reduce((acc, r) => {
+    if (!inQtyTotal(r)) return acc;
+    const k = String(r.unit || "").trim().toLowerCase();
+    const o = acc[k] || (acc[k] = { unit: r.unit || "—", qty: 0, billedQty: 0, billedAmt: 0 });
+    o.qty += Number(r.qty) || 0;
+    if (totalSumFlows(r)) { o.billedQty += Number(r.qty) || 0; o.billedAmt += Number(r.total) || 0; }
+    return acc;
+  }, {})).sort((a, b) => b.qty - a.qty);
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const unitsShown = unitTotals.slice(0, 3);
+  const unitsTitle = unitTotals.map(u => `${fmtN(round2(u.qty))} ${u.unit}`
+    + (u.billedQty > 0 ? ` · ${fmtRs(round2(u.billedAmt / u.billedQty))}/${u.unit}` : "")).join("\n");
+
   const dlExcel=()=>{
     const viewLabel = view==="all"?"All Flows (a+b+c+d)":view==="vendor"?"Vendor Purchases (a+b)":view==="project"?"Project Receipts (a+c)":"Store Flow (b+c+d)";
     const xRows=[
@@ -985,8 +1003,33 @@ function ChallanModule(){
             rate is unknown until bill posts). For Project view, also
             counts only direct (a) flows because (c) is qty-only. */}
         <div style={{display:"grid",gridTemplateColumns:"75px 115px 90px 95px 100px 1fr 90px 80px 85px 90px 75px",
-          padding:"9px 14px",background:T.surfaceB,borderTop:`2px solid ${T.b2}`,gap:7}}>
-          <span style={{fontSize:12,fontWeight:700,color:T.t1,gridColumn:"1/10"}}>{t("reports.total_filtered_entries_view", { filtered: filtered.length, view: view==="all"?"All Flows":view==="vendor"?"Vendor Purchases":view==="project"?"Project Receipts":"Store Flow" })}</span>
+          padding:"9px 14px",background:T.surfaceB,borderTop:`2px solid ${T.b2}`,gap:7,alignItems:"end"}}>
+          <span style={{fontSize:12,fontWeight:700,color:T.t1,gridColumn:"1/8"}}>{t("reports.total_filtered_entries_view", { filtered: filtered.length, view: view==="all"?"All Flows":view==="vendor"?"Vendor Purchases":view==="project"?"Project Receipts":"Store Flow" })}</span>
+          {/* Kul maatra — unit-wise, sabse badi pehle; 3 se zyada unit ho to "+n aur" (poori soochi title me) */}
+          <div title={unitsTitle}>
+            <div style={{fontSize:8.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".3px"}}>{t("reports.total_qty")}</div>
+            {unitsShown.length === 0 ? <span style={{fontSize:12,color:T.t4}}>—</span> : unitsShown.map((u, i) => (
+              <div key={i} style={{lineHeight:1.25}}>
+                <span style={{fontSize:12,fontWeight:800,color:T.t1}}>{fmtN(round2(u.qty))}</span>
+                <span style={{fontSize:9.5,color:T.t4,marginLeft:3}}>{u.unit}</span>
+              </div>
+            ))}
+            {unitTotals.length > 3 && <div style={{fontSize:9.5,color:T.t4}}>{t("reports.plus_n_more_units", { n: unitTotals.length - 3 })}</div>}
+          </div>
+          {/* Ausat rate — har unit ke saamne, sirf billed line se */}
+          <div title={t("reports.avg_rate_hint")} style={{textAlign:"right"}}>
+            <div style={{fontSize:8.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".3px"}}>{t("reports.avg_rate")}</div>
+            {unitsShown.length === 0 ? <span style={{fontSize:12,color:T.t4}}>—</span> : unitsShown.map((u, i) => (
+              <div key={i} style={{lineHeight:1.25,whiteSpace:"nowrap"}}>
+                {u.billedQty > 0
+                  ? <><span style={{fontSize:12,fontWeight:700,color:T.t2}}>{fmtRs(round2(u.billedAmt / u.billedQty))}</span>
+                      <span style={{fontSize:9.5,color:T.t4}}>{"/" + u.unit}</span></>
+                  : <span style={{fontSize:12,color:T.t4}}>—</span>}
+              </div>
+            ))}
+            {/* maatra column ki "+n aur unit" line ke barabar khaali jagah — warna lines khisak jaati hain */}
+            {unitTotals.length > 3 && <div style={{fontSize:9.5}}>&nbsp;</div>}
+          </div>
           <span style={{fontSize:13,fontWeight:800,color:T.grn,textAlign:"right"}}>{fmtRs(totalAmt)}</span>
           <span style={{fontSize:10.5,color:T.t3}}>{view==="all"?t("reports.vendor_a_b_only"):view==="project"?t("reports.direct_only"):t("reports.billed_only")}</span>
         </div>
