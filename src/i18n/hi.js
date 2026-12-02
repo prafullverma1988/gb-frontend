@@ -8088,6 +8088,7 @@ const dict = {
   // ── reports ─────────────────────────────────────────────────
   "reports.adjust_date_range_or_clear_filters":                "डेट रेंज एडजस्ट करो या फ़िल्टर क्लियर करो",
   "reports.all_flows":                                         "सभी फ़्लो",
+  "reports.all_materials":                                    "सभी मटेरियल",
   "reports.all_vendors":                                       "सभी वेंडर",
   "reports.avg_per_billed":                                    "बिल्ड के हिसाब से औसत",
   "reports.billed_only":                                       "सिर्फ़ बिल्ड",

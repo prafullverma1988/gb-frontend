@@ -11,6 +11,7 @@ import ProjectPnl from "./reports/ProjectPnl";
 import AccountStatement from "./reports/AccountStatement";
 import CompanyExpenseReport from "./reports/CompanyExpenseReport";
 import { daysAgoISO } from "../utils/today";
+import { canonUnit } from "../components/grn/weigh";
 
 
 // Roles & Access (5 Oct 2026): Reports VIEW sirf module kholta hai; har report
@@ -520,6 +521,8 @@ function CashBookModule(){
 // ══════════════════════════════════════════════════════════════
 // MODULE 2 — MATERIAL CHALLAN REGISTER
 // ══════════════════════════════════════════════════════════════
+const matKey = (n) => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
+
 function ChallanModule(){
   // ── Live data: GRNs flattened to one row per material item ──
   // Source: /procurement/grns?exclude_auto=1 (real site receipts only,
@@ -658,6 +661,7 @@ function ChallanModule(){
   const [fSite,setFSite]=useState("All");
   const [fParty,setFParty]=useState("All");
   const [fHead,setFHead]=useState("All");
+  const [fMat,setFMat]=useState("All");
   const [fStatus,setFStatus]=useState("All");
   // (fFrom / fTo upar data-load ke saath hain — PERF-12)
   const [search,setSearch]=useState("");
@@ -698,6 +702,16 @@ function ChallanModule(){
   const SITES_LIVE   = useMemo(() => Array.from(new Set(rows.map(r => r.site).filter(s => s && s !== "—"))).sort(), [rows]);
   const VENDORS_LIVE = useMemo(() => Array.from(new Set(rows.map(r => r.vendor).filter(v => v && v !== "—"))).sort(), [rows]);
   const CATS_LIVE    = useMemo(() => Array.from(new Set(rows.map(r => r.category).filter(c => c && c !== "—"))).sort(), [rows]);
+  // Ek khaas material (2 Dec 2026): khoj "cement" White Cement / Cement Transport bhi
+  // laati hai, ye sirf chuna hua. Naam chhote-bade akshar / khaali jagah dekhe bina.
+  // Chuna hua material nayi tareekh me na ho to bhi list me rahe — warna dropdown
+  // "All Materials" dikhata aur filter chupchaap laga rehta.
+  const MATS_LIVE = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) { const k = matKey(r.material); if (k && !m.has(k)) m.set(k, r.material.trim()); }
+    if (fMat !== "All" && !m.has(matKey(fMat))) m.set(matKey(fMat), fMat);
+    return Array.from(m.values()).sort((a, b) => a.localeCompare(b));
+  }, [rows, fMat]);
 
   const filtered=useMemo(()=>{
     const allowedFlows = VIEW_FLOWS[view] || VIEW_FLOWS.vendor;
@@ -707,6 +721,7 @@ function ChallanModule(){
       if(fSite!=="All"&&r.site!==fSite) return false;
       if(fParty!=="All"&&r.vendor!==fParty) return false;
       if(fHead!=="All"&&r.category!==fHead) return false;
+      if(fMat!=="All"&&matKey(r.material)!==matKey(fMat)) return false;
       if(fStatus!=="All"&&r.status!==fStatus) return false;
       if(r.date<fFrom||r.date>fTo) return false;
       if(search){
@@ -718,7 +733,7 @@ function ChallanModule(){
       }
       return true;
     }).sort((a,b)=>a.date.localeCompare(b.date));
-  },[rows,view,fSite,fParty,fHead,fStatus,fFrom,fTo,search]);
+  },[rows,view,fSite,fParty,fHead,fMat,fStatus,fFrom,fTo,search]);
 
   // Totals respect view-aware rate visibility. A row whose rate is
   // hidden in the current view contributes 0 to the total (e.g., d
@@ -737,18 +752,22 @@ function ChallanModule(){
   const avgUnit=rateRowCount?totalAmt/rateRowCount:0;
 
   // Neeche ki line me kul maatra + ausat rate (2 Dec 2026). Maatra unit-wise
-  // (bag aur kg jode nahi ja sakte); wahi row jo Total ₹ ki flow me aati hain —
-  // All view me sirf vendor a+b, taaki store se site ki aavajahi dobara na gine.
+  // (bag aur kg jode nahi ja sakte; par Bag = bags, Nos = numbers EK hi unit hai —
+  // canonUnit, stock wala niyam; likhawat wo jo sabse zyada row me hai). Wahi row
+  // jo Total ₹ ki flow me aati hain — All view me sirf vendor a+b, taaki store se site ki aavajahi dobara na gine.
   // Unbilled row bhi maatra me hain. Ausat = billed ₹ ÷ unhi billed line ki maatra.
   const inQtyTotal = view === "all" ? isVendorBilled : (r) => (VIEW_RATE_FLOWS[view] || VIEW_RATE_FLOWS.vendor).has(r.flowType);
   const unitTotals = Object.values(filtered.reduce((acc, r) => {
     if (!inQtyTotal(r)) return acc;
-    const k = String(r.unit || "").trim().toLowerCase();
-    const o = acc[k] || (acc[k] = { unit: r.unit || "—", qty: 0, billedQty: 0, billedAmt: 0 });
+    const k = canonUnit(r.unit);
+    const o = acc[k] || (acc[k] = { names: {}, qty: 0, billedQty: 0, billedAmt: 0 });
+    const nm = String(r.unit || "").trim() || "—";
+    o.names[nm] = (o.names[nm] || 0) + 1;
     o.qty += Number(r.qty) || 0;
     if (totalSumFlows(r)) { o.billedQty += Number(r.qty) || 0; o.billedAmt += Number(r.total) || 0; }
     return acc;
-  }, {})).sort((a, b) => b.qty - a.qty);
+  }, {})).map(o => ({ ...o, unit: Object.entries(o.names).sort((a, b) => b[1] - a[1])[0][0] }))
+    .sort((a, b) => b.qty - a.qty);
   const round2 = (n) => Math.round(n * 100) / 100;
   const unitsShown = unitTotals.slice(0, 3);
   const unitsTitle = unitTotals.map(u => `${fmtN(round2(u.qty))} ${u.unit}`
@@ -908,6 +927,10 @@ function ChallanModule(){
             style={{...selStyle2,borderColor:fParty!=="All"?T.pur:T.b1,background:fParty!=="All"?T.purL:T.surface,color:fParty!=="All"?T.pur:T.t2}}>
             <option value="All">{t("reports.all_vendors")}</option>{VENDORS_LIVE.map(s=><option key={s}>{s}</option>)}
           </PickSelect>
+          <PickSelect value={fMat} onChange={e=>setFMat(e.target.value)}
+            style={{...selStyle2,borderColor:fMat!=="All"?T.grn:T.b1,background:fMat!=="All"?T.grnL:T.surface,color:fMat!=="All"?T.grn:T.t2}}>
+            <option value="All">{t("reports.all_materials")}</option>{MATS_LIVE.map(s=><option key={s}>{s}</option>)}
+          </PickSelect>
           <PickSelect value={fHead} onChange={e=>setFHead(e.target.value)}
             style={{...selStyle2,borderColor:fHead!=="All"?T.blu:T.b1,background:fHead!=="All"?T.bluL:T.surface,color:fHead!=="All"?T.blu:T.t2}}>
             <option value="All">{t("common.all_categories")}</option>{CATS_LIVE.map(h=><option key={h}>{h}</option>)}
@@ -923,8 +946,8 @@ function ChallanModule(){
               {s==="All"?t("common.all_status"):s}
             </button>
           ))}
-          {(fSite!=="All"||fParty!=="All"||fHead!=="All"||fStatus!=="All"||search)&&(
-            <button onClick={()=>{setFSite("All");setFParty("All");setFHead("All");setFStatus("All");setSearch("");}}
+          {(fSite!=="All"||fParty!=="All"||fMat!=="All"||fHead!=="All"||fStatus!=="All"||search)&&(
+            <button onClick={()=>{setFSite("All");setFParty("All");setFMat("All");setFHead("All");setFStatus("All");setSearch("");}}
               style={{padding:"4px 10px",borderRadius:20,background:T.redL,border:`1px solid ${T.redM}`,color:T.red,fontSize:11,fontWeight:600,cursor:"pointer"}}>
              {t("reports.clear_all")}
             </button>

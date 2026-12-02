@@ -8091,6 +8091,7 @@ const dict = {
   // ── reports ─────────────────────────────────────────────────
   "reports.adjust_date_range_or_clear_filters":                "Adjust date range or clear filters",
   "reports.all_flows":                                         "All Flows",
+  "reports.all_materials":                                    "All Materials",
   "reports.all_vendors":                                       "All Vendors",
   "reports.avg_per_billed":                                    "Avg. per Billed",
   "reports.billed_only":                                       "Billed only",
