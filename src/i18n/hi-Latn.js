@@ -18246,6 +18246,11 @@ const dict = {
   "fin_mb.stock_tile": "Stock",
   "fin_mb.stock_val_proj": "{grn} · project ka stock",
   "fin_mb.stock_val_store": "{grn} · company Store",
+  "entry_edit.f_subcon": "Subcon",
+  "entry_edit.f_machine_work": "Machine / kaam",
+  "entry_edit.subcon_required": "Subcon select karo",
+  "entry_edit.subcon_move_hint": "{amt} ki diesel katauti bhi purane subcon ke ledger se hatkar naye ke ledger me jaayegi",
+  "entry_edit.fuel_sub_title": "Subcon ko diesel — entry badlo",
 };
 
 export default dict;

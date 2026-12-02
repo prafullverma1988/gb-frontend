@@ -132,3 +132,44 @@ test("Voucher: badlav manzoori me — button band + line; cancelled par Edit nah
   await mount(<VoucherDrawer id={9} me={{ id: 1 }} onClose={() => {}} onChanged={() => {}} />);
   expect(btn("Edit karo")).toBeUndefined();
 });
+
+// Subcon ka naam badlo (3 Dec 2026) — pump se diya aur drum se diya, dono
+const SUBS = [{ id: 71, name: "RAM" }, { id: 72, name: "SHYAM" }];
+const pick = async (el, v) => { await act(async () => {
+  Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value").set.call(el, v);
+  el.dispatchEvent(new Event("change", { bubbles: true })); }); };
+const subEntry = (over) => ({ ...PUMP, subcon_party_id: 71, subcon_name: "RAM", equipment_text: "JCB", recovery: { id: 900, amount: 4500, adjusted: 0 }, ...over });
+const mockSub = (kind, id, d) => api.get.mockImplementation(async (url) => {
+  if (url === `/fuel/entries/${kind}/${id}`) return { success: true, data: d };
+  if (url.startsWith("/entry-edit/mode")) return { success: true, data: { mode: "direct", why: "admin", window: "2", lock: null, pending: null } };
+  return { success: true, data: [] };
+});
+
+test("Fuel: Pump → Subcon me subcon badla → sirf subcon_party_id, katauti ki line dikhe", async () => {
+  mockSub("purchase", 5, subEntry({ route: "pump_subcon" }));
+  api.put.mockResolvedValue({ success: true, data: { id: 5 } });
+  await mount(<FuelEntryDrawer entry={{ kind: "purchase", id: 5 }} onClose={() => {}} subcons={SUBS} />);
+  await click(btn("Edit karo"));
+  const form = document.querySelector("[data-testid='fuel-edit-form']");
+  expect(form.textContent).not.toContain("diesel katauti");
+  await pick([...form.querySelectorAll("select")].find((x) => x.value === "71"), "72");
+  expect(form.textContent).toContain("₹4,500 ki diesel katauti bhi purane subcon ke ledger se hatkar");
+  await click(btn("Save karo"));
+  expect(api.put.mock.calls).toEqual([["/fuel/purchases/5", { subcon_party_id: 72 }]]);
+});
+
+test("Fuel: Barrel → Subcon me Edit — subcon, machine, note; litre / rate nahi; list se bahar wala subcon bhi dikhe", async () => {
+  const entry = { kind: "issue", id: 8 };
+  mockSub("issue", 8, subEntry({ kind: "issue", id: 8, route: "store_subcon", subcon_party_id: 99, subcon_name: "PURANA" }));
+  api.put.mockResolvedValue({ success: true, data: { id: 8 } });
+  await mount(<FuelEntryDrawer entry={entry} onClose={() => {}} subcons={SUBS} />);
+  expect(api.get.mock.calls.some((c) => c[0] === "/entry-edit/mode?entity=fuel_issue&id=8")).toBe(true);
+  await click(btn("Edit karo"));
+  const form = document.querySelector("[data-testid='fuel-edit-form']");
+  expect(form.querySelectorAll("select").length).toBe(1);
+  expect(form.querySelector("select").selectedOptions[0].textContent).toBe("PURANA");
+  expect(form.querySelectorAll("input").length).toBe(1);
+  await pick(form.querySelector("select"), "71");
+  await click(btn("Save karo"));
+  expect(api.put.mock.calls).toEqual([["/fuel/subcon-issues/8", { subcon_party_id: 71 }]]);
+});

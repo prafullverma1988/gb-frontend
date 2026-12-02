@@ -18243,6 +18243,11 @@ const dict = {
   "fin_mb.stock_tile": "स्टॉक",
   "fin_mb.stock_val_proj": "{grn} · प्रोजेक्ट का स्टॉक",
   "fin_mb.stock_val_store": "{grn} · कंपनी स्टोर",
+  "entry_edit.f_subcon": "सबकॉन",
+  "entry_edit.f_machine_work": "मशीन / काम",
+  "entry_edit.subcon_required": "सबकॉन चुनें",
+  "entry_edit.subcon_move_hint": "{amt} की डीज़ल कटौती भी पुराने सबकॉन के लेजर से हटकर नए के लेजर में जाएगी",
+  "entry_edit.fuel_sub_title": "सबकॉन को डीज़ल — एंट्री बदलें",
 };
 
 export default dict;
