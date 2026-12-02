@@ -161,8 +161,11 @@ const BILLING = {
   pending: { get label() { return t("trip_tracking.bill_pending"); }, get hint() { return t("trip_tracking.bill_pending_hint"); }, c: T.amb, bg: T.ambL },
   own:     { get label() { return t("trip_tracking.bill_own"); },     c: T.slt, bg: T.sltL },
 };
-// Truck form me chunne layak (own nahi — apni gaadi Machinery se aati hai).
-const BILL_CHOICES = ["km", "trip", "monthly", "pending"];
+// Route ka tareeka — "Per trip", ya "Km se · 18 Nov se" (2 Dec 2026). Rate Machinery → Trips & Billing → Rate.
+const routeKindText = (r) => {
+  const k = r.bill_kind === "km" ? t("trip_tracking.rk_km") : t("trip_tracking.rk_trip");
+  return r.bill_kind_from && r.bill_kind_from !== "2000-01-01" ? k + " · " + t("triprate.d_se", { d: r.bill_kind_from.split("-").reverse().join("-") }) : k;
+};
 // Km kahan se aayi — GPS (raaste par napi), Route km (GPS bharosemand nahi,
 // lead km lagi — andaza), Manual (route ka naksha hi nahi), Badla gaya
 // (approver ne review me badli).
@@ -683,6 +686,7 @@ function RoutesTab({ projectId }) {
                   ? <div style={{ fontSize: 10.5, color: T.t4 }}>{r.default_task_name}</div>
                   : <div style={{ fontSize: 10.5, color: T.red, fontWeight: 700 }}>⚠ {t("trip_tracking.route_no_task_tag")}</div>}
                 {Number(r.stock_effect) === 0 && <div style={{ fontSize: 10.5, color: T.amb, fontWeight: 700 }}>{t("trip_tracking.stock_no_tag")}</div>}
+                {"bill_kind" in r && <div style={{ fontSize: 10.5, color: r.bill_kind ? T.ind : T.t4, fontWeight: 600 }}>{r.bill_kind ? t("trip_tracking.rk_tag", { kind: routeKindText(r) }) : t("trip_tracking.rk_tag_nahi")}</div>}
                 {/* Route kisne banaya (25 Oct 2026, Prafull) */}
                 {r.created_by_name && <div style={{ fontSize: 10.5, color: T.t4 }}>{t("trip_tracking.route_by", { name: r.created_by_name })}</div>}
                 {/* Route par ab rate nahi (4 Oct 2026) — paisa gaadi ke rate card se.
@@ -720,7 +724,10 @@ function RouteForm({ projectId, tasks, route, onCancel, onSaved }) {
     load_required: route && Number(route.load_required) === 0 ? "0" : "1",
     // Stock par asar? (26 Oct 2026) — naya route khud chune; purana jaisa tha.
     stock_effect: route ? (Number(route.stock_effect) === 0 ? "0" : "1") : "",
+    // Vendor ki gaadi ka paisa is route par kaise (2 Dec 2026) — naya route khud tay kare.
+    bill_kind: (route && route.bill_kind) || "",
   });
+  const kindLocked = !!(route && route.bill_kind);   // tay ho chuka → badalna Machinery → Rate me, tareekh ke saath
   const [saving, setSaving] = useState(false);
   // Route ka material (5 Oct 2026) — Library se; app ke loading form me pehle se bhara.
   const [mats, setMats] = useState([]);
@@ -788,6 +795,7 @@ function RouteForm({ projectId, tasks, route, onCancel, onSaved }) {
     // Task + Stock par asar zaroori (26 Oct 2026, Prafull)
     if (!f.default_task_id) { window.alert(t("trip_tracking.route_task_chuno")); return; }
     if (f.stock_effect === "") { window.alert(t("trip_tracking.stock_eff_chuno")); return; }
+    if (!route && !f.bill_kind) { window.alert(t("trip_tracking.rk_err")); return; }
     const stockOff = route && f.stock_effect === "0" && Number(route.stock_effect) !== 0;
     if (stockOff && Number(route.stock_trip_n) > 0 && !window.confirm(t("trip_tracking.stock_eff_off_q", { n: route.stock_trip_n }))) return;
     setSaving(true);
@@ -800,6 +808,7 @@ function RouteForm({ projectId, tasks, route, onCancel, onSaved }) {
       material_use: f.material_use || null,
       load_required: f.load_required === "0" ? 0 : 1,
       stock_effect: f.stock_effect === "0" ? 0 : 1,
+      ...(!kindLocked && f.bill_kind ? { bill_kind: f.bill_kind } : {}),
       load_lat: a ? a.lat : numf(f.load_lat), load_lng: a ? a.lng : numf(f.load_lng),
       unload_lat: b ? b.lat : numf(f.unload_lat), unload_lng: b ? b.lng : numf(f.unload_lng),
       load_radius: f.load_radius, unload_radius: f.load_radius,
@@ -852,6 +861,17 @@ function RouteForm({ projectId, tasks, route, onCancel, onSaved }) {
             <option value="0">{t("trip_tracking.stock_eff_no")}</option>
           </PickSelect>
           <div style={{ fontSize: 10.5, color: T.t4, marginTop: 3 }}>{t("trip_tracking.stock_eff_hint")}</div>
+        </div>
+        <div>
+          <div style={lblS}>{t("trip_tracking.rk_label")}</div>
+          {kindLocked
+            ? <div style={{ ...inp, background: T.surfaceB, fontWeight: 700 }}>{routeKindText(route)}</div>
+            : <PickSelect value={f.bill_kind} onChange={e => upd("bill_kind", e.target.value)} style={inp}>
+                <option value="">{t("trip_tracking.rk_pick")}</option>
+                <option value="trip">{t("trip_tracking.rk_trip")}</option>
+                <option value="km">{t("trip_tracking.rk_km")}</option>
+              </PickSelect>}
+          <div style={{ fontSize: 10.5, color: T.t4, marginTop: 3 }}>{kindLocked ? t("trip_tracking.rk_locked") : t("trip_tracking.rk_hint")}</div>
         </div>
       </div>
       {/* Route sirf jagah aur samay hai (4 Oct 2026) — paisa gaadi ke rate card se. */}
@@ -1024,8 +1044,6 @@ function TruckForm({ truck, parties, onCancel, onSaved }) {
   const editing = !!(truck && truck.id);
   const [reg, setReg] = useState(truck ? truck.registration_no || "" : "");
   const [vendorId, setVendorId] = useState(truck && truckVendorId(truck) != null ? truckVendorId(truck) : "");
-  // Nayi gaadi par billing khaali — km aur per-trip ka farak paisa badalta hai, aadmi khud chune.
-  const [billing, setBilling] = useState(truck && BILL_CHOICES.includes(truck.trip_billing) ? truck.trip_billing : "");
   const [capQty, setCapQty] = useState(truck && truck.capacity_qty != null ? String(Number(truck.capacity_qty)) : "");
   const [capUnit, setCapUnit] = useState(truck && truck.capacity_unit ? truck.capacity_unit : "");
   const [driver, setDriver] = useState("");
@@ -1037,11 +1055,10 @@ function TruckForm({ truck, parties, onCancel, onSaved }) {
     setTried(true);
     if (!reg.trim()) { window.alert(t("trip_tracking.registration_number_daalein")); return; }
     if (!vendorId) { window.alert(t("trip_tracking.vendor_select_karo")); return; }
-    if (!billing) { window.alert(t("trip_tracking.billing_select_karo")); return; }
     // Capacity zaroori (4 Oct 2026) — rate card isi se gaadi chunta hai.
     if (!cap.ok) { window.alert(t("trip_tracking.cap_zaroori")); return; }
     setSaving(true);
-    const body = { registration_no: reg.trim(), vendor_id: Number(vendorId), trip_billing: billing,
+    const body = { registration_no: reg.trim(), vendor_id: Number(vendorId), ...(editing ? {} : { trip_billing: "trip" }),
       capacity_qty: cap.qty, capacity_unit: cap.unit };
     const r = editing
       ? await api.put("/trips/trucks/" + truck.id, body)
@@ -1050,7 +1067,7 @@ function TruckForm({ truck, parties, onCancel, onSaved }) {
       : await api.post("/trips/trucks", { ...body, default_vendor_id: Number(vendorId), ownership: "rented", ...(driver.trim() ? { driver_name: driver.trim() } : {}) });
     setSaving(false);
     if (!r || r.success === false) { window.alert((r && r.message) || t("trip_tracking.truck_save_fail")); return; }
-    // Billing / vendor badalne se card gaadi ke tareeke / vendor ka nahi raha — server ne hata diya.
+    // Vendor badalne se purana card gaadi ka nahi raha — server ne hata diya.
     if (r.data && r.data.rate_card_cleared) window.alert(t("trip_tracking.card_hat_gaya"));
     onSaved();
   };
@@ -1058,17 +1075,11 @@ function TruckForm({ truck, parties, onCancel, onSaved }) {
   return (
     <div style={{ padding: "12px 15px", borderBottom: `1px solid ${T.b1}`, background: T.bluL + "55" }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: T.t1, marginBottom: 10 }}>{editing ? t("trip_tracking.edit_truck") : t("trip_tracking.add_truck")}</div>
-      <div style={{ display: "grid", gridTemplateColumns: editing ? "1.1fr 1.4fr 1.1fr 1.2fr" : "1.1fr 1.4fr 1.1fr 1.2fr 1.1fr", gap: 10, alignItems: "end" }}>
+      <div style={{ display: "grid", gridTemplateColumns: editing ? "1.1fr 1.4fr 1.2fr" : "1.1fr 1.4fr 1.2fr 1.1fr", gap: 10, alignItems: "end" }}>
         <div><div style={lblS}>{t("trip_tracking.registration_no")}</div><input value={reg} onChange={e => setReg(e.target.value)} placeholder={t("trip_tracking.cg04_ab_1234")} style={inp} /></div>
         <div><div style={lblS}>{t("trip_tracking.vendor_req")}</div>
           <PickSelect value={vendorId} onChange={e => setVendorId(e.target.value ? Number(e.target.value) : "")} style={inp}>
             <option value="">{t("trip_tracking.vendor_chuniye")}</option>{parties.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </PickSelect>
-        </div>
-        <div><div style={lblS}>{t("trip_tracking.billing_type")}</div>
-          <PickSelect value={billing} onChange={e => setBilling(e.target.value)} style={inp}>
-            <option value="">{t("trip_tracking.billing_select")}</option>
-            {BILL_CHOICES.map(k => <option key={k} value={k}>{BILLING[k].label}</option>)}
           </PickSelect>
         </div>
         <div><div style={lblS}>{t("trip_tracking.capacity_req")}</div>
@@ -1081,8 +1092,7 @@ function TruckForm({ truck, parties, onCancel, onSaved }) {
       {editing && truck.capacity && truck.capacity_qty == null && (
         <div style={{ fontSize: 11, color: T.t4, marginTop: 5 }}>{t("trip_tracking.cap_purana_likha", { text: truck.capacity })}</div>
       )}
-      {billing && <div style={{ fontSize: 11.5, color: T.t2, marginTop: 7 }}>{BILLING[billing].hint}</div>}
-      <div style={{ fontSize: 11, color: T.t4, marginTop: 4 }}>{t("trip_tracking.apni_gaadi_fleet_se")}</div>
+      <div style={{ fontSize: 11, color: T.t4, marginTop: 6 }}>{t("triprate.form_note")}</div>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 10 }}>
         <button onClick={onCancel} type="button" style={{ padding: "8px 14px", borderRadius: 7, border: `1px solid ${T.b1}`, background: T.surface, fontSize: 12, fontWeight: 600, color: T.t3, cursor: "pointer", fontFamily: "inherit" }}>{t("common.cancel")}</button>
         <button onClick={save} disabled={saving} type="button" style={{ padding: "8px 18px", borderRadius: 7, border: "none", background: saving ? T.b1 : T.blu, color: saving ? T.t4 : "white", fontSize: 12, fontWeight: 700, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit" }}>{saving ? t("common.saving_2") : (editing ? t("common.update") : t("common.add"))}</button>
@@ -1942,6 +1952,7 @@ const tbBillingMeta = (k) => ({
   monthly: { l: t("trip_tracking.bill_monthly"), c: T.amb, bg: T.ambL },
   pending: { l: t("trip_tracking.bill_pending"), c: T.amb, bg: T.ambL },
   own:     { l: t("trip_tracking.bill_own"),     c: T.t3,  bg: T.sltL },
+  vendor:  { l: t("tripbill.bill_vendor"),       c: T.ind, bg: T.indL },
   unset:   { l: t("tripbill.bill_unset"),        c: T.amb, bg: T.ambL },
 }[k == null ? "unset" : k] || null);
 const tbNormReg = (s) => String(s == null ? "" : s).replace(/[\s.-]/g, "").toUpperCase();

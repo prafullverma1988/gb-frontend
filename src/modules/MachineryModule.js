@@ -1802,6 +1802,9 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
         </div>
       )}
 
+      {/* Kiraye ki gaadi trip me chalti ho to — mahine wali (sirf ginti) ya trip ka bill (2 Dec 2026) */}
+      {!owned && <FleetTripPaisa machineId={m.id} parties={parties} onChanged={onChanged} />}
+
       <div style={{ display: "flex", gap: 2, borderBottom: `1.5px solid ${T.b1}`, marginBottom: 16, overflowX: "auto" }}>
         {TABS.map((x) => (
           <button key={x.id} type="button" onClick={() => setTab(x.id)}
@@ -2617,23 +2620,8 @@ function RemoveMachineModal({ open, onClose, machine, onRemoved }) {
 // vendor ka dabba → uski gaadiyan → trips / km / ₹. Nayi gaadi yahin se ya
 // Trip Tracking (web + app) se banti hai; apni gaadi Fleet se hi aati hai.
 //
-// Bill kaise banta hai (server ka trip_billing, purani gaadi ka bhi
-// "effective" roop aata hai): km = vendor ka rate card, trip = route ka
-// rate, monthly = mahine ka kiraya (trip sirf record), own = apni gaadi,
-// pending = "Rate baaki" (4 Oct 2026 — site par phone se judi gaadi, rate
-// office tay karega; card lagne tak trip RATE PENDING).
-const TRIP_BILLING = {
-  km:      { get l() { return t("machinery.tv_bill_km"); },      get hint() { return t("machinery.tv_bill_km_hint"); },      c: T.ind, bg: T.indL },
-  trip:    { get l() { return t("machinery.tv_bill_trip"); },    get hint() { return t("machinery.tv_bill_trip_hint"); },    c: T.blu, bg: T.bluL },
-  monthly: { get l() { return t("machinery.tv_bill_monthly"); }, get hint() { return t("machinery.tv_bill_monthly_hint"); }, c: T.amb, bg: T.ambL },
-  pending: { get l() { return t("machinery.tv_bill_pending"); }, get hint() { return t("machinery.tv_bill_pending_hint"); }, c: T.amb, bg: T.ambL },
-  own:     { get l() { return t("machinery.tv_bill_own"); },     c: T.slt, bg: T.sltL },
-  // "Tay nahi" (7 Oct 2026) — fleet ki kiraye ki gaadi jis par abhi koi tareeka nahi; card lagne par card ka tareeka.
-  unset:   { get l() { return t("tripbill.bill_unset"); },       get hint() { return t("tripbill.bill_unset_hint"); }, c: T.amb, bg: T.ambL },
-};
-// Form me chunne layak (own nahi — apni gaadi Fleet se aati hai).
-const TV_BILL_CHOICES = ["km", "trip", "monthly", "pending"];
-const billingMeta = (k) => TRIP_BILLING[k] || (k == null ? TRIP_BILLING.unset : TRIP_BILLING.trip);
+// Gaadi ka paisa kaise (vendor ki trip gaadi / mahine wali / faisla baaki) aur rate
+// kaunsa — neeche "TRIPS & BILLING — Gaadi · Rate · Bill · Report" (2 Dec 2026).
 // Trip ki gaadi ka vendor aksar "transporter" role me hota hai.
 const TRIP_VENDOR_ROLES = ["transporter", ...HIRE_VENDOR_ROLES];
 
@@ -2641,7 +2629,6 @@ function TripVehicleForm({ open, onClose, onSaved, vehicle, parties, cities, set
   const editing = !!(vehicle && vehicle.id);
   const [reg, setReg] = useState("");
   const [vendor, setVendor] = useState(null);
-  const [billing, setBilling] = useState("");
   const [capQty, setCapQty] = useState("");
   const [capUnit, setCapUnit] = useState("");
   const [driver, setDriver] = useState("");
@@ -2657,21 +2644,17 @@ function TripVehicleForm({ open, onClose, onSaved, vehicle, parties, cities, set
     setCapQty(vehicle && vehicle.capacity_qty != null ? String(Number(vehicle.capacity_qty)) : "");
     setCapUnit((vehicle && vehicle.capacity_unit) || "");
     setVendor(vehicle && vehicle.vendor_id ? String(vehicle.vendor_id) : null);
-    // Nayi gaadi par billing jaan-boojh kar khaali — km aur per-trip ka farak
-    // paisa badal deta hai, ye aadmi khud soch kar chune.
-    setBilling(vehicle && TV_BILL_CHOICES.includes(vehicle.trip_billing) ? vehicle.trip_billing : "");
     setDriver(""); setErr(""); setBusy(false);
   }, [open, vehicle]);
 
   const save = async () => {
     if (!reg.trim()) { setErr(t("machinery.tv_err_reg")); return; }
     if (!vendor) { setErr(t("machinery.tv_err_vendor")); return; }
-    if (!billing) { setErr(t("machinery.tv_err_billing")); return; }
     // Capacity zaroori (4 Oct 2026) — rate card isi se gaadi chunta hai.
     const cap = capCheck(capQty, capUnit);
     if (!cap.ok) { setErr(t("machinery.tv_err_capacity")); return; }
     setBusy(true); setErr("");
-    const body = { registration_no: reg.trim(), vendor_id: Number(vendor), trip_billing: billing,
+    const body = { registration_no: reg.trim(), vendor_id: Number(vendor), ...(editing ? {} : { trip_billing: "trip" }),
       capacity_qty: cap.qty, capacity_unit: cap.unit };
     const r = editing
       ? await api.put(`/trips/trucks/${vehicle.id}`, body)
@@ -2679,7 +2662,7 @@ function TripVehicleForm({ open, onClose, onSaved, vehicle, parties, cities, set
     setBusy(false);
     if (!r || r.success === false) { setErr(srvMsg(r)); return; }
     onClose();
-    // Billing / vendor badalne se card gaadi ka nahi raha — server ne hata diya.
+    // Vendor badalne se purana card gaadi ka nahi raha — server ne hata diya.
     if (r.data && r.data.rate_card_cleared) window.alert(t("machinery.tv_card_hat_gaya"));
     if (onSaved) onSaved();
   };
@@ -2703,24 +2686,7 @@ function TripVehicleForm({ open, onClose, onSaved, vehicle, parties, cities, set
           <CapInput qty={capQty} unit={capUnit} onQty={setCapQty} onUnit={setCapUnit} />
         </Field>
       </div>
-      <div style={{ height: 12 }} />
-      <Field label={t("machinery.tv_f_billing")}>
-        <div style={{ display: "grid", gap: 7 }}>
-          {TV_BILL_CHOICES.map((k) => {
-            const m = TRIP_BILLING[k];
-            const on = billing === k;
-            return (
-              <label key={k} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "9px 11px", borderRadius: 8, cursor: "pointer", border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface }}>
-                <input type="radio" name="tv_billing" checked={on} onChange={() => setBilling(k)} style={{ marginTop: 2, accentColor: T.ind }} />
-                <span>
-                  <span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{m.l}</span>
-                  <span style={{ display: "block", fontSize: 11, color: T.t3, marginTop: 1, lineHeight: 1.45 }}>{m.hint}</span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </Field>
+      {!editing && <div style={{ marginTop: 12, fontSize: 11.5, color: T.t3, lineHeight: 1.5 }}>{t("triprate.form_note")}</div>}
       {!editing && (
         <>
           <div style={{ height: 12 }} />
@@ -2738,16 +2704,6 @@ function TripVehicleForm({ open, onClose, onSaved, vehicle, parties, cities, set
     </Modal>
   );
 }
-
-// Khoj (4 Oct 2026): har shabd gaadi number (space / dash / dot ke bina),
-// naam, vendor, capacity ya rate card ke naam me — Trip Tracking jaisa.
-const matchTv = (v, vendorName, q) => {
-  const toks = String(q || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!toks.length) return true;
-  const hay = [v.name, v.registration_no, vendorName, capOf(v), v.rate_card_name].map((x) => String(x || "").toLowerCase());
-  const regs = [normReg(v.registration_no), normReg(v.name)];
-  return toks.every((tok) => hay.some((h) => h.includes(tok)) || (!!normReg(tok) && regs.some((x) => x.includes(normReg(tok)))));
-};
 
 // ══════════════════════════════════════════════════════════════════
 // RATE CARD — Trip vehicles ka "Rate card" hissa (4 Oct 2026)
@@ -2879,8 +2835,6 @@ const kiskaOf = (c, parties) => (c.vendor_id == null ? t("trip_tracking.rt_sab_v
   : c.vendor_name || ((parties || []).find((p) => String(p.id) === String(c.vendor_id)) || {}).name || "#" + c.vendor_id);
 // /trips/trucks ki row — naya server vendor_id, purana default_vendor_id.
 const truckVendorId = (r) => (r.vendor_id != null ? r.vendor_id : (r.default_vendor_id != null ? r.default_vendor_id : null));
-// "Rate tay karna baaki" wali gaadi: chalu card nahi aur billing Rate baaki / Km / Per trip / Tay nahi.
-const rateBaaki = (r) => !r.rate_card_id && ["pending", "km", "trip", "unset"].includes(r.trip_billing);
 const rcLbl = { fontSize: 10.5, color: T.t4, marginBottom: 4, fontWeight: 600 };
 const linkBtn = (c) => ({ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 11.5, fontWeight: 700, color: c });
 
@@ -2898,7 +2852,7 @@ function RupeeInput({ value, onChange, bad, autoFocus }) {
 // ── Card banao / badlo ───────────────────────────────────────────
 // Prafull: "entry aur report non-technical aadmi ke liye aasaan ho" — rows
 // waise hi bolti hain jaise vendor bolta hai, aur saath me chalta-phirta example.
-function RateCardEditor({ card, parties, onCancel, onSaved }) {
+function RateCardEditor({ card, parties, kmOnly, onCancel, onSaved }) {
   const editing = !!(card && card.id);
   const seed = card && card._seed ? card._seed : null;
   const from = editing ? card : seed;
@@ -3030,9 +2984,9 @@ function RateCardEditor({ card, parties, onCancel, onSaved }) {
       </div>
       <div style={{ fontSize: 11, color: T.t4, marginTop: 5 }}>{vendorId ? t("trip_tracking.rt_kiska_vendor_hint") : t("trip_tracking.rt_kiska_sab_hint")}</div>
 
-      <div style={secT}>{t("trip_tracking.rt_tareeka")}</div>
+      {!kmOnly && <div style={secT}>{t("trip_tracking.rt_tareeka")}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {["km", "trip"].map((k) => (
+        {(kmOnly ? [] : ["km", "trip"]).map((k) => (
           <label key={k} style={optCard(kind === k)}>
             <input type="radio" name="rt_kind" checked={kind === k} onChange={() => setKind(k)} style={{ marginTop: 2, accentColor: T.ind }} />
             <span>
@@ -3168,7 +3122,6 @@ function RateCardEditor({ card, parties, onCancel, onSaved }) {
 
       {tried && err && <div style={{ marginTop: 12, fontSize: 12, color: T.red, fontWeight: 600 }}>{err}</div>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", marginTop: 12 }}>
-        {!editing && <span style={{ fontSize: 11, color: T.t4, marginRight: "auto" }}>{t("trip_tracking.rt_save_ke_baad_gaadi")}</span>}
         <Btn ghost onClick={onCancel}>{t("common.cancel")}</Btn>
         <Btn onClick={save} disabled={saving}>{saving ? t("common.saving_2") : t("trip_tracking.rc_save")}</Btn>
       </div>
@@ -3176,157 +3129,6 @@ function RateCardEditor({ card, parties, onCancel, onSaved }) {
   );
 }
 
-// ── Gaadi select karo ─────────────────────────────────────────────
-// Card kis gaadi par lage. Sirf chalu trip gaadi; vendor wale card par sirf
-// usi vendor ki. Chhanni: vendor (Sab vendor card par), capacity (card ki
-// capacity pehle se chuni), khoj, aur "Sirf rate baaki gaadi" (amber dabbe se
-// aaye to pehle se on). Save se pehle server se poochte hain (preview) —
-// kaunsi gaadi kis card se aa rahi hai, kiska billing badlega (Mahina wali
-// gaadi bhi), kaunsi hat rahi hai — aur wahi dikha kar pakka. "Rate baaki"
-// gaadi ka card ke tareeke par aana to hona hi hai — wo akela poochne ki
-// wajah nahi, bas confirm khule to saath me likha aata hai.
-function VehiclePicker({ tpl, trucks, parties, onlyBaaki, onCancel, onSaved, cityOk, cityName }) {
-  const kindLbl = kindLabel(tpl.kind);
-  // Trip gaadi + fleet ki kiraye ki gaadi (7 Oct 2026) — Owned (apni) nahi.
-  const cands = (trucks || []).filter((r) => (r.is_trip_vehicle || (r.trip_billing && r.trip_billing !== "own")) && Number(r.is_active) !== 0
-    && (tpl.vendor_id == null || String(truckVendorId(r)) === String(tpl.vendor_id)))
-    .sort((a, b) => ((Number(b.rate_card_id) === Number(tpl.id)) - (Number(a.rate_card_id) === Number(tpl.id)))
-      || String(a.registration_no || a.name || "").localeCompare(String(b.registration_no || b.name || "")));
-  // Bina vendor wali gaadi par card nahi lagta (uska bill kisi ke naam nahi
-  // banta — server 400 deta hai): dikhti hai par tick band, saath me wajah.
-  const noVendor = (r) => truckVendorId(r) == null;
-  const [sel, setSel] = useState(() => new Set(cands.filter((r) => Number(r.rate_card_id) === Number(tpl.id) && !noVendor(r)).map((r) => r.id)));
-  const caps = [...new Set(cands.map(capOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const [fCap, setFCap] = useState(tpl.capacity && caps.includes(tpl.capacity) && !onlyBaaki ? tpl.capacity : "");
-  const [fVendor, setFVendor] = useState("");
-  const [fBaaki, setFBaaki] = useState(!!onlyBaaki);
-  const [q, setQ] = useState("");
-  const [busy, setBusy] = useState(false);
-  const vName = (r) => r.vendor_name || r.default_vendor_name || "";
-  const vendorOpts = tpl.vendor_id == null
-    ? [...new Map(cands.filter((r) => truckVendorId(r) != null).map((r) => [String(truckVendorId(r)), vName(r) || "#" + truckVendorId(r)])).entries()]
-      .sort((a, b) => a[1].localeCompare(b[1]))
-    : [];
-  const hasNoVendor = tpl.vendor_id == null && cands.some((r) => truckVendorId(r) == null);
-  const shown = cands.filter((r) => (!fCap || capOf(r) === fCap)
-    && (!fBaaki || rateBaaki(r))
-    && (!fVendor || (fVendor === "none" ? truckVendorId(r) == null : String(truckVendorId(r)) === fVendor))
-    && (!cityOk || cityOk(r))
-    && matchTv(r, vName(r), q));
-  const pickable = shown.filter((r) => !noVendor(r));
-  const allOn = pickable.length > 0 && pickable.every((r) => sel.has(r.id));
-  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const toggleAll = () => setSel((s) => { const n = new Set(s); pickable.forEach((r) => (allOn ? n.delete(r.id) : n.add(r.id))); return n; });
-  const regOf = (id) => { const r = (trucks || []).find((x) => x.id === id); return r ? (r.registration_no || r.name) : "#" + id; };
-
-  const save = async () => {
-    const ids = [...sel];
-    setBusy(true);
-    const p = await api.put(`/trips/rate-templates/${tpl.id}/vehicles?preview=1`, { vehicle_ids: ids });
-    if (!p || p.success === false) { setBusy(false); window.alert((p && p.message) || t("trip_tracking.save_fail")); return; }
-    const d = p.data || {};
-    const lines = [];
-    (d.moved_from || []).forEach((m) => lines.push(t("trip_tracking.gs_moved_line", { reg: regOf(m.vehicle_id), name: m.from_name || "—" })));
-    const bc = d.billing_changes || [];
-    const mon = bc.filter((b) => b.from === "monthly");
-    const otherB = bc.filter((b) => b.from !== "monthly" && b.from !== "pending");
-    if (mon.length) lines.push(t("trip_tracking.gs_monthly_line", { list: mon.map((b) => regOf(b.vehicle_id)).join(", "), kind: kindLbl }));
-    if (otherB.length) lines.push(t("trip_tracking.gs_billing_line", { n: otherB.length, kind: kindLbl }));
-    if (d.removed) lines.push(t("trip_tracking.gs_removed_line", { n: d.removed }));
-    // "Rate baaki" gaadi — card ke tareeke par aana to hona hi hai, par kitni
-    // RATE PENDING trip ka paisa banne wala hai ye save se PEHLE dikhe.
-    const pend = bc.filter((b) => b.from === "pending");
-    if (pend.length) {
-      const byV = d.trips_by_vehicle || {};
-      lines.push(t("trip_tracking.gs_pending_line", { n: pend.length, kind: kindLbl,
-        m: pend.reduce((a, b) => a + (Number(byV[b.vehicle_id]) || 0), 0) }));
-    }
-    if (lines.length && !window.confirm(t("trip_tracking.gs_confirm_title", { name: tpl.name }) + "\n\n" + lines.join("\n") + "\n\n" + t("trip_tracking.gs_confirm_q"))) {
-      setBusy(false); return;
-    }
-    const r = await api.put(`/trips/rate-templates/${tpl.id}/vehicles`, { vehicle_ids: ids });
-    setBusy(false);
-    if (!r || r.success === false) { window.alert((r && r.message) || t("trip_tracking.save_fail")); return; }
-    onSaved(r.data || {});
-  };
-
-  const fltS = { ...inp, width: "auto", padding: "7px 10px", fontSize: 12 };
-  return (
-    <div style={{ padding: "14px 15px", borderBottom: `1px solid ${T.b1}`, background: T.indL + "66" }}>
-      <div style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("trip_tracking.gs_title", { name: tpl.name })}</div>
-      <div style={{ fontSize: 11, color: T.t3, marginTop: 2, lineHeight: 1.5 }}>
-        {kiskaOf(tpl, parties)} · {kindLbl}{tpl.capacity ? " · " + tpl.capacity : ""}{cityName ? " · " + t("trip_tracking.tc_sirf_city", { city: cityName }) : ""} — {t("trip_tracking.gs_hint", { kind: kindLbl })}
-      </div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "10px 0 8px", flexWrap: "wrap" }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("machinery.tv_khoj_ph")}
-          style={{ ...fltS, flex: 1, minWidth: 200, borderColor: q ? T.ind : T.b1 }} />
-        {tpl.vendor_id == null && (vendorOpts.length > 0 || hasNoVendor) && (
-          <PickSelect value={fVendor} onChange={(e) => setFVendor(e.target.value)} style={{ ...fltS, borderColor: fVendor ? T.ind : T.b1 }}>
-            <option value="">{t("trip_tracking.rt_sab_vendor")}</option>
-            {vendorOpts.map(([id, nm]) => <option key={id} value={id}>{nm}</option>)}
-            {hasNoVendor && <option value="none">{t("machinery.tv_vendor_nahi")}</option>}
-          </PickSelect>
-        )}
-        {caps.length > 0 && (
-          <PickSelect value={fCap} onChange={(e) => setFCap(e.target.value)} style={{ ...fltS, borderColor: fCap ? T.ind : T.b1 }}>
-            <option value="">{t("machinery.tv_sab_capacity")}</option>
-            {caps.map((c) => <option key={c} value={c}>{c}</option>)}
-          </PickSelect>
-        )}
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: fBaaki ? T.amb : T.t2, fontWeight: fBaaki ? 700 : 500, cursor: "pointer" }}>
-          <input type="checkbox" checked={fBaaki} onChange={(e) => setFBaaki(e.target.checked)} style={{ accentColor: T.amb }} />
-          {t("trip_tracking.gs_sirf_baaki")}
-        </label>
-      </div>
-      <div style={{ border: `1px solid ${T.b1}`, borderRadius: 8, background: T.surface, maxHeight: 360, overflowY: "auto" }}>
-        {!trucks && <div style={{ padding: 18, textAlign: "center", fontSize: 12, color: T.t4 }}>{t("common.loading_2")}</div>}
-        {trucks && cands.length === 0 && <div style={{ padding: 18, textAlign: "center", fontSize: 12, color: T.t4 }}>{t("trip_tracking.gs_koi_gaadi_nahi")}</div>}
-        {trucks && cands.length > 0 && shown.length === 0 && <div style={{ padding: 18, textAlign: "center", fontSize: 12, color: T.t4 }}>{t("machinery.tv_khoj_me_nahi")}</div>}
-        {pickable.length > 0 && (
-          <label style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 12px", borderBottom: `1px solid ${T.b1}`, background: T.surfaceB, cursor: "pointer", position: "sticky", top: 0 }}>
-            <input type="checkbox" checked={allOn} onChange={toggleAll} style={{ accentColor: T.ind }} />
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: T.t2 }}>{t("trip_tracking.gs_sab_dikh_rahi", { n: pickable.length })}</span>
-          </label>
-        )}
-        {shown.map((r) => {
-          const on = sel.has(r.id);
-          const blocked = noVendor(r);
-          const elsewhere = r.rate_card_id && Number(r.rate_card_id) !== Number(tpl.id);
-          const bm = billingMeta(r.trip_billing);
-          return (
-            <label key={r.id} style={{ display: "grid", gridTemplateColumns: "22px minmax(110px,1.1fr) minmax(110px,1.2fr) 90px minmax(130px,1.4fr) 90px", alignItems: "center", gap: 8, padding: "9px 12px", borderBottom: `1px solid ${T.b1}`, borderLeft: `3px solid ${on && elsewhere ? T.amb : "transparent"}`, cursor: blocked ? "not-allowed" : "pointer", background: on ? T.indL + "88" : "transparent", opacity: blocked ? 0.6 : 1 }}>
-              <input type="checkbox" checked={on} disabled={blocked} onChange={() => toggle(r.id)} style={{ accentColor: T.ind }} />
-              <span style={{ fontSize: 13, fontWeight: 800, color: T.t1, letterSpacing: 0.3 }}>{r.registration_no || r.name}</span>
-              <span style={{ fontSize: 11.5, color: T.t3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vName(r) || t("machinery.tv_vendor_nahi")}</span>
-              <span style={{ fontSize: 11.5, color: capOf(r) ? T.t2 : T.t4 }}>{capOf(r) || "—"}</span>
-              <span style={{ fontSize: 11, color: blocked || elsewhere ? T.amb : T.t4, fontWeight: blocked || elsewhere ? 700 : 500 }}>
-                {blocked ? t("trip_tracking.gs_bina_vendor")
-                  : elsewhere ? (on ? t("trip_tracking.tc_se_aayegi", { name: r.rate_card_name || "—" }) : t("trip_tracking.gs_pehle_par", { name: r.rate_card_name || "—" }))
-                  : Number(r.rate_card_id) === Number(tpl.id) ? t("trip_tracking.gs_is_card_par") : ""}
-              </span>
-              <span><Pill label={bm.l} c={bm.c} bg={bm.bg} /></span>
-            </label>
-          );
-        })}
-      </div>
-      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", marginTop: 10 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: T.t2, marginRight: "auto", display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {t("trip_tracking.gs_n_select", { n: sel.size })}
-          {(() => {
-            const moving = cands.filter((r) => sel.has(r.id) && r.rate_card_id && Number(r.rate_card_id) !== Number(tpl.id)).length;
-            const leaving = cands.filter((r) => !sel.has(r.id) && Number(r.rate_card_id) === Number(tpl.id)).length;
-            return <>
-              {moving > 0 && <span style={{ color: T.amb }}>{t("trip_tracking.tc_aayengi", { n: moving })}</span>}
-              {leaving > 0 && <span style={{ color: T.red }}>{t("trip_tracking.tc_hategi", { n: leaving })}</span>}
-            </>;
-          })()}
-        </span>
-        <Btn ghost onClick={onCancel}>{t("common.cancel")}</Btn>
-        <Btn onClick={save} disabled={busy || !trucks}>{busy ? t("common.saving_2") : t("trip_tracking.gs_save")}</Btn>
-      </div>
-    </div>
-  );
-}
 
 // ── Card ka itihaas (4 Oct 2026) ─────────────────────────────────
 // GET /trips/rate-templates/:id/history — har save ki row (kisne, kab, kya).
@@ -3460,348 +3262,8 @@ function OverrideChip({ trip }) {
   return <span title={tip} style={{ display: "inline-flex", cursor: "help" }}><Pill label={t("trip_tracking.ro_chip")} c={T.blu} bg={T.bluL} /></span>;
 }
 
-// ── Gaadi-wise "Card lagao" ──────────────────────────────────────
-// Trip vehicles ki row par "Card nahi" ya card ka chip (ya amber dabbe ki
-// gaadi) dabao. Is gaadi ke laayak chalu card (Sab vendor ya isi vendor ka)
-// ya "Card hatao". Server: PATCH /trips/trucks/:id/rate-card { rate_card_id }
-// — sirf YE gaadi badalti hai (poori-list wala endpoint yahan galat tha:
-// screen ki purani list se beech me kisi aur ki lagayi gaadi chupchaap hat
-// jaati). Card chunte hi server se preview (?preview=1): pehle kis card par
-// thi, billing kya ho jaayega, aur kitni RATE PENDING trip ko paisa milega.
-function CardPickModal({ vehicle, cards, parties, onClose, onSaved }) {
-  const vid = vehicle.vendor_id == null ? null : Number(vehicle.vendor_id);
-  const all = (cards && cards.list) || [];
-  const fits = vid == null ? [] : all.filter((c) => c.vendor_id == null || Number(c.vendor_id) === vid);
-  const cur = vehicle.rate_card_id ? Number(vehicle.rate_card_id) : null;
-  const curCard = cur ? all.find((c) => Number(c.id) === cur) || null : null;
-  const [sel, setSel] = useState(cur ? String(cur) : "");      // card id | "hatao"
-  const [pv, setPv] = useState(null);                          // null | { busy } | { data } | { err }
-  const [busy, setBusy] = useState(false);
-  const target = sel && sel !== "hatao" ? fits.find((c) => String(c.id) === sel) || null : null;
-  const reg = vehicle.registration_no || vehicle.name || "#" + vehicle.id;
 
-  useEffect(() => {
-    setPv(null);
-    if (!target || Number(target.id) === cur) return undefined;
-    let alive = true;
-    setPv({ busy: true });
-    api.patch(`/trips/trucks/${vehicle.id}/rate-card?preview=1`, { rate_card_id: target.id })
-      .then((r) => { if (alive) setPv(r && r.success !== false ? { data: r.data || {} } : { err: srvMsg(r) }); })
-      .catch(() => { if (alive) setPv({ err: t("common.something_went_wrong") }); });
-    return () => { alive = false; };
-  }, [target, cur, vehicle.id]);
 
-  const changed = sel !== (cur ? String(cur) : "") && (sel === "hatao" ? !!curCard : !!target);
-  const save = async () => {
-    setBusy(true);
-    const r = await api.patch(`/trips/trucks/${vehicle.id}/rate-card`, { rate_card_id: sel === "hatao" ? null : target.id });
-    setBusy(false);
-    if (!r || r.success === false) { window.alert(srvMsg(r)); return; }
-    onSaved(sel === "hatao" ? t("machinery.cp_hataya", { reg })
-      : t("machinery.cp_saved", { reg, name: target.name, trips: (r.data && r.data.trips_updated) || 0 }));
-  };
-
-  const d = pv && pv.data;
-  // Server ka abhi ka sach: pehle kis card par thi (from), billing kya se kya.
-  const mv = d && d.from && target && Number(d.from.id) !== Number(target.id) ? d.from : null;
-  const bc = d && d.billing && d.billing.from !== d.billing.to ? d.billing : null;
-  const m = d ? Number(d.trips_to_price) || 0 : 0;
-  const optS = (on) => ({ display: "flex", gap: 10, alignItems: "flex-start", padding: "9px 11px", borderRadius: 8, cursor: "pointer",
-    border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface });
-  const bm = billingMeta(vehicle.trip_billing);
-
-  return (
-    <Modal open onClose={onClose} width={560} title={t("machinery.cp_title", { reg })}
-      sub={[vehicle.vendor_name || t("machinery.tv_vendor_nahi"), vehicle.capacity || t("machinery.tv_cap_nahi"), bm.l].join(" · ")}
-      footer={<><Btn ghost onClick={onClose}>{t("common.cancel")}</Btn>
-        <Btn onClick={save} disabled={busy || !changed || (!!target && !!pv && (pv.busy || !!pv.err))}>{busy ? t("common.saving") : t("trip_tracking.gs_save")}</Btn></>}>
-      {vid == null && <Notice>{t("trip_tracking.gs_bina_vendor")}</Notice>}
-      {vid != null && fits.length === 0 && <Notice>{t("machinery.cp_koi_card_nahi")}</Notice>}
-      <div style={{ display: "grid", gap: 7 }}>
-        {fits.map((c) => {
-          const on = sel === String(c.id);
-          return (
-            <label key={c.id} style={optS(on)}>
-              <input type="radio" name="cp_card" checked={on} onChange={() => setSel(String(c.id))} style={{ marginTop: 2, accentColor: T.ind }} />
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{c.name}</span>
-                  <Pill label={kindLabel(c.kind)} c={T.ind} bg={T.indL} />
-                  {c.capacity && <Pill label={c.capacity} c={T.t3} bg={T.sltL} />}
-                  {Number(c.id) === cur && <span style={{ fontSize: 10.5, color: T.grn, fontWeight: 700 }}>{t("machinery.cp_is_par")}</span>}
-                </span>
-                <span style={{ display: "block", fontSize: 11, color: T.t3, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>{kiskaOf(c, parties)} · {rateLine(c)}</span>
-              </span>
-            </label>
-          );
-        })}
-        {curCard && (
-          <label style={optS(sel === "hatao")}>
-            <input type="radio" name="cp_card" checked={sel === "hatao"} onChange={() => setSel("hatao")} style={{ marginTop: 2, accentColor: T.red }} />
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: T.red }}>{t("machinery.cp_card_hatao")}</span>
-          </label>
-        )}
-      </div>
-      {sel === "hatao" && curCard && (
-        <div style={{ marginTop: 12, fontSize: 12, color: T.t2, lineHeight: 1.55 }}>{t("machinery.cp_hatao_line", { name: curCard.name })}</div>
-      )}
-      {target && Number(target.id) !== cur && (
-        <div style={{ marginTop: 12, border: `1px solid ${T.b1}`, borderRadius: 8, padding: "9px 12px", fontSize: 12, color: T.t2, lineHeight: 1.7, background: T.surfaceB }}>
-          {pv && pv.busy && <div style={{ color: T.t4 }}>{t("common.loading_2")}</div>}
-          {pv && pv.err && <div style={{ color: T.red, fontWeight: 600 }}>{pv.err}</div>}
-          {d && (
-            <>
-              {mv && <div>{t("machinery.cp_moved_line", { name: mv.name || "—" })}</div>}
-              {bc && <div>{t("machinery.cp_billing_line", { from: billingMeta(bc.from).l, to: billingMeta(bc.to).l })}</div>}
-              {m > 0
-                ? <div style={{ fontWeight: 700, color: T.grn }}>{t("machinery.cp_trips_line", { m })}</div>
-                : <div style={{ color: T.t4 }}>{t("machinery.cp_no_trips")}</div>}
-            </>
-          )}
-        </div>
-      )}
-    </Modal>
-  );
-}
-
-// ── Rate card view (Trip vehicles → "Rate card") ─────────────────
-// 5 Oct 2026 (Prafull: "rate card click pe us card me jitni gaadi hai dikhe"):
-// upar har card ka ek chip (naam · capacity · rate · kitni gaadi), chuna hua
-// card neeche khulta hai — rate, Edit / + Gaadi jodo / Itihaas / Hatao, aur
-// USI card ki gaadiyan (number, vendor, capacity, chuni tareekh me trip + ₹),
-// har gaadi par "Card badlo" (CardPickModal — trip ke rate par asar ka
-// preview ke saath). Pehle sirf ek table thi jisme "1 vehicles" likha aata
-// tha aur dekhne ka koi raasta nahi tha ki kaunsi.
-function RateCardView({ cards, trucks, tvRows, parties, canRates, edit, onEdit, pick, onPick, flash, onFlash, onChanged, onGaadi, cityOk, cityName }) {
-  const [busyId, setBusyId] = useState(null);
-  const [showHist, setShowHist] = useState(false);
-  const list = (cards.list || []).map((c) => (c.kind === "trip" ? c : normCard(c)));
-  const legacy = (cards.legacy || []).map(normCard);
-  // Chuna hua card: picker/editor khula ho to wahi, warna user ka chuna, warna pehla.
-  const [selId, setSelId] = useState(null);
-  const pickId = pick && pick.tpl ? pick.tpl.id : null;
-  const editId = edit && edit.id ? edit.id : null;
-  const sel = list.find((c) => String(c.id) === String(pickId || editId || selId)) || list[0] || null;
-  useEffect(() => { setShowHist(false); }, [sel && sel.id]);
-
-  // Gaadi-wise trip / ₹ chuni tareekh ke (Gaadi wali list ka hi hisaab).
-  const tripStat = useMemo(() => {
-    const m = new Map();
-    (tvRows || []).forEach((g) => (g.vehicles || []).forEach((v) => {
-      if (v.vendor_changed) return;
-      m.set(String(v.id), { trips: Number(v.trips) || 0, amount: Number(v.amount) || 0, unbilled: Number(v.unbilled) || 0 });
-    }));
-    return m;
-  }, [tvRows]);
-  const onCard = (c) => (trucks || []).filter((r) => Number(r.is_active) !== 0 && Number(r.rate_card_id) === Number(c.id) && (!cityOk || cityOk(r)))
-    .sort((a, b) => String(a.registration_no || a.name || "").localeCompare(String(b.registration_no || b.name || "")));
-  const vName = (r) => r.vendor_name || r.default_vendor_name || t("machinery.tv_vendor_nahi");
-  const asVeh = (r) => ({
-    id: r.id, name: r.name, registration_no: r.registration_no, vendor_id: truckVendorId(r), vendor_name: r.vendor_name || r.default_vendor_name || null,
-    capacity: capOf(r), trip_billing: r.trip_billing, rate_card_id: r.rate_card_id || null, rate_card_name: r.rate_card_name || null,
-  });
-
-  const remove = async (c) => {
-    // Ginti har city ki (vehicles_total) — server sab city ki gaadi se card hatata hai.
-    const n = c.vehicles_total != null ? Number(c.vehicles_total) : Number(c.vehicles) || 0;
-    if (!window.confirm(t("trip_tracking.rt_hatao_confirm", { name: c.name, n }))) return;
-    setBusyId(c.id); onFlash("");
-    const r = await api.del("/trips/rate-templates/" + c.id);
-    setBusyId(null);
-    if (!r || r.success === false) { window.alert((r && r.message) || t("trip_tracking.action_fail")); return; }
-    setSelId(null);
-    onChanged();
-  };
-  const fromLegacy = (c) => onEdit({ _seed: { name: kiskaOf(c, parties), vendor_id: c.vendor_id, kind: "km",
-    method: c.method, rates: c.rates, onward_rate: c.onward_rate, round_mode: c.round_mode, note: c.note } });
-  const choose = (c) => { setSelId(c.id); onEdit(null); onPick(null); onFlash(""); };
-
-  const chipS = (on) => ({ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3, textAlign: "left", minWidth: 170, maxWidth: 260,
-    padding: "9px 12px", borderRadius: 9, cursor: "pointer", fontFamily: "inherit",
-    border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface });
-  const VCOLS = "minmax(120px,1.1fr) minmax(120px,1.3fr) 90px 92px 60px 92px 110px";
-  const cardTrucks = sel ? onCard(sel) : [];
-
-  return (
-    <div>
-      {flash && <div style={{ border: `1px solid ${T.grn}44`, background: T.grnL, borderRadius: 8, padding: "9px 13px", marginBottom: 12, fontSize: 12, color: T.grn, fontWeight: 600 }}>{flash}</div>}
-
-      {legacy.length > 0 && (
-        <div style={{ border: `1px solid ${T.b1}`, background: T.surface, borderRadius: 10, padding: "10px 13px", marginBottom: 12, fontSize: 12, color: T.t2, lineHeight: 1.55 }}>
-          <div style={{ fontWeight: 700, color: T.t1, marginBottom: 2 }}>{t("trip_tracking.rt_purane_card")}</div>
-          <div style={{ color: T.t3, marginBottom: 6 }}>{t("trip_tracking.rt_purane_card_hint")}</div>
-          {legacy.map((c) => (
-            <div key={c.vendor_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "5px 0", borderTop: `1px solid ${T.b1}`, flexWrap: "wrap" }}>
-              <span style={{ fontWeight: 700, color: T.t1, minWidth: 140 }}>{kiskaOf(c, parties)}</span>
-              <span style={{ flex: 1, fontSize: 11.5, color: T.t3, fontVariantNumeric: "tabular-nums" }}>{RC_METHOD[c.method].label} · {slabText(c)}</span>
-              {canRates && <Btn size="sm" ghost onClick={() => { onPick(null); fromLegacy(c); }}>{t("trip_tracking.rt_isi_se_banao")}</Btn>}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Card ke chip — dabao to neeche wahi card */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-        {list.map((c) => {
-          const on = sel && String(sel.id) === String(c.id);
-          const n = Number(c.vehicles) || 0;
-          return (
-            <button key={c.id} type="button" onClick={() => choose(c)} style={chipS(on)} aria-pressed={on}>
-              <span style={{ display: "flex", gap: 6, alignItems: "center", width: "100%" }}>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: on ? T.ind : T.t1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{c.name}</span>
-                <span style={{ fontSize: 10.5, fontWeight: 700, color: n ? T.t1 : T.t4, background: n ? T.surfaceB : "transparent", border: `1px solid ${T.b1}`, borderRadius: 8, padding: "0 6px", fontVariantNumeric: "tabular-nums" }}>{t("trip_tracking.n_gaadi", { n })}</span>
-              </span>
-              <span style={{ fontSize: 10.5, color: T.t3, fontVariantNumeric: "tabular-nums", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>
-                {[c.capacity, rateLine(c)].filter(Boolean).join(" · ")}
-              </span>
-            </button>
-          );
-        })}
-        {canRates && (
-          <Btn size="sm" icon={IcAdd} onClick={() => { onPick(null); onFlash(""); onEdit(edit && !edit.id && !edit._seed ? null : {}); }}>{t("trip_tracking.rc_new")}</Btn>
-        )}
-      </div>
-
-      {/* Naya card (ya purane se) — chip ke neeche apna editor */}
-      {edit && !edit.id && (
-        <Panel title={t("trip_tracking.rc_new")}>
-          <RateCardEditor key={edit._seed ? "s-" + edit._seed.vendor_id : "n"} card={edit} parties={parties}
-            onCancel={() => onEdit(null)}
-            onSaved={(saved, isNew) => {
-              onEdit(null); onChanged();
-              if (saved && saved.id) setSelId(saved.id);
-              // Naya card bana — ab uski gaadi select karo.
-              if (isNew && saved) onPick({ tpl: saved, baaki: false });
-            }} />
-        </Panel>
-      )}
-
-      {list.length === 0 && !edit && (
-        <Empty>{canRates ? t("trip_tracking.rt_empty_can") : t("trip_tracking.rc_empty")}</Empty>
-      )}
-
-      {sel && (
-        <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "hidden" }}>
-          {/* Card ka sir — naam, kiska, rate, kaam ke button */}
-          <div style={{ padding: "13px 15px", borderBottom: `1px solid ${T.b1}`, display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontSize: 15, fontWeight: 800, color: T.t1 }}>{sel.name}</span>
-                <Pill label={kindLabel(sel.kind)} c={T.ind} bg={T.indL} />
-                {sel.capacity && <Pill label={sel.capacity} c={T.t3} bg={T.sltL} />}
-              </div>
-              <div style={{ fontSize: 11.5, color: T.t3, marginTop: 3 }}>{kiskaOf(sel, parties)}</div>
-              <div style={{ fontSize: 12.5, color: T.t1, marginTop: 6, fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
-                {sel.kind === "trip" ? t("trip_tracking.rt_per_trip_amt", { amt: rs2(sel.trip_rate) }) : slabText(sel)}
-              </div>
-              {sel.kind !== "trip" && (
-                <div style={{ fontSize: 10.5, color: T.t4, marginTop: 1 }}>{RC_METHOD[sel.method].label} · {RC_ROUND[sel.round_mode].label} · {t("trip_tracking.rc_ex_10", { amt: rs2(rcAmount(sel, 10)) })}</div>
-              )}
-              {sel.note && <div style={{ fontSize: 10.5, color: T.t4, marginTop: 2 }}>{sel.note}</div>}
-            </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              {canRates && <Btn size="sm" icon={IcAdd} disabled={!trucks} onClick={() => { onEdit(null); onFlash(""); onPick({ tpl: sel, baaki: false }); }}>{t("trip_tracking.tc_gaadi_jodo")}</Btn>}
-              {canRates && <Btn size="sm" ghost onClick={() => { onPick(null); onFlash(""); onEdit(sel); }}>{t("trip_tracking.tc_rate_badlo")}</Btn>}
-              <button type="button" onClick={() => setShowHist((v) => !v)} style={linkBtn(T.t3)}>{showHist ? t("trip_tracking.tc_itihaas_band") : t("trip_tracking.tc_itihaas")}</button>
-              {canRates && <button type="button" disabled={busyId === sel.id} onClick={() => remove(sel)} style={linkBtn(T.red)}>{t("trip_tracking.tc_card_hatao")}</button>}
-            </div>
-          </div>
-
-          {edit && edit.id && String(edit.id) === String(sel.id) && (
-            <RateCardEditor key={"e-" + edit.id} card={edit} parties={parties}
-              onCancel={() => onEdit(null)}
-              onSaved={(saved) => {
-                onEdit(null); onChanged();
-                if (saved && saved.trips_updated) onFlash(t("trip_tracking.rt_saved_trips", { name: saved.name, n: saved.trips_updated }));
-              }} />
-          )}
-          {showHist && <div style={{ padding: "8px 15px", borderBottom: `1px solid ${T.b1}` }}><CardHistory tplId={sel.id} parties={parties} /></div>}
-
-          {/* Gaadi jodo — picker usi card ke andar */}
-          {pick && !trucks && <Empty>{t("common.loading_2")}</Empty>}
-          {pick && trucks && String(pick.tpl.id) === String(sel.id) && (
-            <VehiclePicker key={"p-" + pick.tpl.id + (pick.baaki ? "-b" : "")} tpl={pick.tpl} trucks={trucks} parties={parties} onlyBaaki={pick.baaki} cityOk={cityOk} cityName={cityName}
-              onCancel={() => onPick(null)}
-              onSaved={(res) => {
-                onFlash(t("trip_tracking.gs_saved", { name: pick.tpl.name, n: res.assigned || 0, trips: res.trips_updated || 0 }));
-                onPick(null); onChanged();
-              }} />
-          )}
-
-          {/* Is card ki gaadiyan */}
-          <div style={{ padding: "10px 15px 4px", fontSize: 11, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
-            {t("trip_tracking.tc_is_card_ki_gaadi", { n: cardTrucks.length })}{cityName ? " · " + cityName : ""}
-          </div>
-          {!trucks && <Empty>{t("common.loading_2")}</Empty>}
-          {trucks && cardTrucks.length === 0 && (
-            <div style={{ padding: "14px 15px 18px", fontSize: 12, color: T.t3 }}>
-              {t("trip_tracking.tc_koi_gaadi_nahi")}
-              {canRates && !pick && <> <button type="button" onClick={() => { onEdit(null); onFlash(""); onPick({ tpl: sel, baaki: false }); }} style={linkBtn(T.ind)}>{t("trip_tracking.tc_gaadi_jodo")}</button></>}
-            </div>
-          )}
-          {trucks && cardTrucks.length > 0 && (
-            <div style={{ overflowX: "auto", padding: "0 15px 12px" }}>
-              <div style={{ minWidth: 720 }}>
-                <div style={{ display: "grid", gridTemplateColumns: VCOLS, gap: 8, padding: "7px 8px", background: T.surfaceB, borderRadius: 6, border: `1px solid ${T.b1}` }}>
-                  {[t("machinery.tv_h_vehicle"), t("common.vendor"), t("trip_tracking.tc_h_capacity"), t("machinery.tv_h_billing"), t("machinery.tv_h_trips"), t("machinery.tv_h_amount"), ""].map((h, i) => (
-                    <span key={i} style={{ fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", textAlign: i === 4 || i === 5 ? "right" : "left" }}>{h}</span>
-                  ))}
-                </div>
-                {cardTrucks.map((r) => {
-                  const st = tripStat.get(String(r.id)) || { trips: 0, amount: 0 };
-                  const bm = billingMeta(r.trip_billing);
-                  return (
-                    <div key={r.id} style={{ display: "grid", gridTemplateColumns: VCOLS, gap: 8, padding: "8px 8px", borderBottom: `1px solid ${T.b1}`, alignItems: "center" }}>
-                      <span style={{ fontSize: 12, fontWeight: 800, color: T.t1, letterSpacing: 0.3 }}>{r.registration_no || r.name}</span>
-                      <span style={{ fontSize: 12, color: T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vName(r)}</span>
-                      <span style={{ fontSize: 11.5, color: capOf(r) ? T.t2 : T.t4 }}>{capOf(r) || "—"}</span>
-                      <span><Pill label={bm.l} c={bm.c} bg={bm.bg} /></span>
-                      <span style={{ fontSize: 12, textAlign: "right", fontVariantNumeric: "tabular-nums", color: T.t2 }}>{st.trips}</span>
-                      <span style={{ fontSize: 12, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, color: T.t1 }}>{r.trip_billing === "monthly" ? "—" : rupee(st.amount)}</span>
-                      <span style={{ textAlign: "right" }}>
-                        {canRates && <button type="button" onClick={() => onGaadi(asVeh(r))} style={linkBtn(T.ind)}>{t("trip_tracking.tc_card_badlo")}</button>}
-                      </span>
-                    </div>
-                  );
-                })}
-                <div style={{ fontSize: 10.5, color: T.t4, marginTop: 6 }}>{t("trip_tracking.tc_trips_note")}</div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── City patti (5 Oct 2026, Prafull: "trip vehicle me city wise filter") ──
-// Har city ka chip gaadi ki ginti ke saath; "Sab city" = koi chhanni nahi,
-// "City nahi" = jin gaadi par city nahi lagi. Gaadi aur Rate card dono view
-// me wahi chhanni (card ki gaadiyan aur "+ Gaadi jodo" list bhi).
-function CityBar({ opts, value, onChange }) {
-  // Chuni city ho to patti tab bhi dikhe (list me na ho to bhi "Sab city" se hata sako).
-  if (!opts || (!opts.list.length && !opts.none && !value)) return null;
-  const chip = (k, label, n) => {
-    const on = value === k;
-    return (
-      <button key={k || "all"} type="button" onClick={() => onChange(k)} aria-pressed={on}
-        style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit",
-          fontSize: 12, fontWeight: on ? 700 : 500, border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface, color: on ? T.ind : T.t2 }}>
-        {label}
-        <span style={{ fontSize: 10.5, fontWeight: 700, color: on ? T.ind : T.t4, fontVariantNumeric: "tabular-nums" }}>{n}</span>
-      </button>
-    );
-  };
-  const total = opts.list.reduce((a, c) => a + c.n, 0) + opts.none;
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
-      <span style={{ fontSize: 11, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", marginRight: 4 }}>{t("machinery.city")}</span>
-      {chip("", t("trip_tracking.tc_sab_city"), total)}
-      {opts.list.map((c) => chip(c.id, c.name, c.n))}
-      {opts.none > 0 && chip("none", t("trip_tracking.tc_city_nahi"), opts.none)}
-    </div>
-  );
-}
 
 // ════════════════════════════════════════════════════════════════
 // TRIP BILLING v2 — office screens (7 Oct 2026)
@@ -3977,6 +3439,15 @@ function tbReadLines(reads) {
 // ── Trip ki poori detail (GET /trips/:id/detail) ────────────────────
 // Saari photo bade, flag + review ki ek line ("Flagged: … · Approved: naam,
 // tareekh (note)"), km, ₹, bill. Rate badlo / bill kholna caller deta hai.
+// "₹600 per trip · vendor ka rate · 17 Nov 26 se" — trip ke saath likha hua rate (rate_card_snap).
+function tbRuleText(d) {
+  const p = d && d.rate_card_snap;
+  if (d && d.rate_override) return t("triprate.r_haath");
+  if (!p || typeof p !== "object") return d && d.amount != null && d.billing_snap === "trip" ? t("triprate.r_route") : "";
+  const what = p.kind === "trip" ? t("triprate.rs_per_trip", { amt: tbMoney(p.trip_rate) }) : t("triprate.km_card_se", { card: p.name || "" });
+  const r = p.rule || {};
+  return [what, r.by === "vehicle" ? t("triprate.r_gaadi") : r.by === "vendor" ? t("triprate.r_vendor") : t("triprate.r_card"), r.from_date ? trFrom(r.from_date) : ""].filter(Boolean).join(" · ");
+}
 function TbTripDetail({ id, onClose, onOverride, onBill }) {
   const [st, setSt] = useState({ loading: true });
   const [zoom, setZoom] = useState(null);
@@ -4047,6 +3518,7 @@ function TbTripDetail({ id, onClose, onOverride, onBill }) {
               {fld(t("tripbill.td_unload"), d.unload_at ? tbDT(d.unload_at) + (d.unload_by_name ? " · " + d.unload_by_name : "") : (d.status === "completed" ? t("trip_tracking.unload_nahi") : ""))}
               {fld(t("tripbill.td_km"), d.km_actual != null || d.km_billed != null ? t("tripbill.td_km_val", { actual: d.km_actual != null ? tbNum(d.km_actual) : "—", bill: d.km_billed != null ? tbNum(d.km_billed) : "—" }) + (srcL ? " · " + srcL : "") : "")}
               {fld(t("tripbill.td_amount"), tbMoney(d.amount))}
+              {fld(t("triprate.kaunsa_rate"), tbRuleText(d))}
               {d.bill_no && (
                 <div style={{ minWidth: 0 }}>
                   <div style={tbLbl}>{t("tripbill.td_bill")}</div>
@@ -4220,6 +3692,7 @@ const tbBillingMeta = (k) => ({
   monthly: { l: t("trip_tracking.bill_monthly"), c: T.amb, bg: T.ambL },
   pending: { l: t("trip_tracking.bill_pending"), c: T.amb, bg: T.ambL },
   own:     { l: t("trip_tracking.bill_own"),     c: T.t3,  bg: T.sltL },
+  vendor:  { l: t("tripbill.bill_vendor"),       c: T.ind, bg: T.indL },
   unset:   { l: t("tripbill.bill_unset"),        c: T.amb, bg: T.ambL },
 }[k == null ? "unset" : k] || null);
 const tbNormReg = (s) => String(s == null ? "" : s).replace(/[\s.-]/g, "").toUpperCase();
@@ -4393,145 +3866,6 @@ function TbVehiclePage({ vehicle, projectId, from: f0, to: t0, showBills, onClos
 // Vehicle page. Khoj chal rahi ho to saare vendor ki gaadiyan laa kar dhoondhta
 // hai (Ctrl+K se number bhar kar aane par bhi). vendorExtra / vehicleExtra =
 // module ke apne button (Bill banao, Edit, Card…).
-const TB_VCOLS = "minmax(170px,1.5fr) 96px 48px 100px 100px 78px 56px 66px 74px 120px";
-function TbVendorVehicles({ projectId, from, to, q, reloadKey, onVehicle, vendorExtra, vehicleExtra, emptyHint }) {
-  const [vs, setVs] = useState({ loading: true, rows: [] });
-  const [open, setOpen] = useState({});
-  const [veh, setVeh] = useState({});
-  const sig = "from=" + from + "&to=" + to + (projectId ? "&project_id=" + projectId : "") + "#" + (reloadKey || 0);
-  const sigRef = useRef(sig);
-  sigRef.current = sig;
-  const keyOf = (v) => (v.vendor_id == null ? "none" : String(v.vendor_id));
-  const searching = !!String(q || "").trim();
-
-  useEffect(() => {
-    let alive = true;
-    setVs((p) => ({ ...p, loading: true }));
-    setVeh({});
-    api.get("/trips/office/vendors?" + sig.split("#")[0]).then((r) => {
-      if (!alive) return;
-      const d = tbBody(r);
-      setVs(Array.isArray(d) ? { loading: false, rows: d } : { loading: false, rows: [], err: (r && r.message) || t("tripbill.load_fail") });
-    }).catch(() => { if (alive) setVs({ loading: false, rows: [], err: t("tripbill.load_fail") }); });
-    return () => { alive = false; };
-  }, [sig]);
-
-  const loadVeh = useCallback((k) => {
-    const mine = sig;
-    setVeh((p) => (p[k] ? p : { ...p, [k]: { loading: true, rows: [] } }));
-    api.get(`/trips/office/vendors/${k}/vehicles?` + mine.split("#")[0]).then((r) => {
-      if (sigRef.current !== mine) return;
-      const d = tbBody(r);
-      setVeh((p) => ({ ...p, [k]: Array.isArray(d) ? { loading: false, rows: d } : { loading: false, rows: [], err: (r && r.message) || t("tripbill.load_fail") } }));
-    }).catch(() => { if (sigRef.current === mine) setVeh((p) => ({ ...p, [k]: { loading: false, rows: [], err: t("tripbill.load_fail") } })); });
-  }, [sig]);
-  const need = vs.rows.map(keyOf).filter((k) => (searching || open[k]) && !veh[k]);
-  const needSig = need.join(",");
-  useEffect(() => { if (needSig) needSig.split(",").forEach(loadVeh); }, [needSig, loadVeh]);
-
-  const nameOf = (g) => g.vendor_name || t("tripbill.vendor_nahi");
-  const shown = vs.rows.map((g) => {
-    const k = keyOf(g);
-    const all = (veh[k] && veh[k].rows) || [];
-    if (!searching) return { g, k, list: all, show: true };
-    const nameHit = tbMatch({}, nameOf(g), q);
-    const hit = all.filter((v) => tbMatch(v, nameOf(g), q));
-    return { g, k, list: hit.length ? hit : (nameHit ? all : []), show: nameHit || hit.length > 0 };
-  }).filter((x) => x.show).sort((a, b) => nameOf(a.g).localeCompare(nameOf(b.g)));
-  const searchBusy = searching && vs.rows.some((g) => !veh[keyOf(g)] || veh[keyOf(g)].loading);
-  const chip = (n, label, c, bg) => (n > 0 ? <TbPill key={label} label={label} c={c} bg={bg} /> : null);
-
-  return (
-    <div>
-      {vs.loading && vs.rows.length === 0 && <div style={{ textAlign: "center", padding: 30, color: T.t4, fontSize: 12.5 }}>{t("common.loading_2")}</div>}
-      {vs.err && <div style={{ border: `1px solid ${T.red}33`, background: T.redL, color: T.red, borderRadius: 8, padding: "9px 12px", fontSize: 12, fontWeight: 600, marginBottom: 10 }}>{vs.err}</div>}
-      {!vs.loading && !vs.err && vs.rows.length === 0 && (
-        <div style={{ textAlign: "center", padding: "40px 20px", background: T.surface, borderRadius: 8, border: `1px solid ${T.b1}` }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: T.t3, marginBottom: 4 }}>{t("tripbill.vv_empty")}</div>
-          {emptyHint && <div style={{ fontSize: 12, color: T.t4 }}>{emptyHint}</div>}
-        </div>
-      )}
-      {searching && vs.rows.length > 0 && shown.length === 0 && !searchBusy && <div style={{ textAlign: "center", padding: 24, color: T.t4, fontSize: 12.5 }}>{t("tripbill.vv_khoj_nahi")}</div>}
-      {searchBusy && <div style={{ fontSize: 11, color: T.t4, marginBottom: 6 }}>{t("tripbill.vv_khoj_chal")}</div>}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {shown.map(({ g, k, list }) => {
-          const isOpen = searching || !!open[k];
-          const vd = veh[k] || {};
-          return (
-            <div key={k} style={{ background: T.surface, borderRadius: 8, border: `1px solid ${T.b1}`, overflow: "hidden" }}>
-              <div onClick={() => setOpen((p) => ({ ...p, [k]: !p[k] }))}
-                style={{ padding: "11px 14px", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", flexWrap: "wrap" }}>
-                <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 700, color: g.vendor_id == null ? T.amb : T.t1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nameOf(g)}</div>
-                  <div style={{ fontSize: 10.5, color: T.t4, marginTop: 2 }}>{t("tripbill.vv_sub", { n: Number(g.vehicles) || 0, trips: Number(g.trips) || 0, km: tbNum(g.km_billed || 0) })}</div>
-                </div>
-                <span style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
-                  {chip(Number(g.flagged_trips), t("tripbill.chip_flagged", { n: Number(g.flagged_trips) }), T.red, T.redL)}
-                  {chip(Number(g.in_transit), t("tripbill.chip_in_transit", { n: Number(g.in_transit) }), T.amb, T.ambL)}
-                  {chip(Number(g.rate_pending_trips), t("tripbill.chip_rate_pending", { n: Number(g.rate_pending_trips) }), T.amb, T.ambL)}
-                  {chip(Number(g.ready_trips), t("tripbill.chip_ready", { n: Number(g.ready_trips) }), T.ind, T.indL)}
-                </span>
-                <span style={{ textAlign: "right", minWidth: 120 }}>
-                  <span style={{ display: "block", fontSize: 13.5, fontWeight: 800, color: T.t1, fontVariantNumeric: "tabular-nums" }}>{tbMoney(g.ready_amount)}</span>
-                  <span style={{ display: "block", fontSize: 10, color: T.t4 }}>{t("tripbill.vv_ready_lbl")}{Number(g.billed_trips) > 0 ? " · " + t("tripbill.vv_billed_lbl", { amt: tbMoney(g.billed_amount) }) : ""}</span>
-                </span>
-                {vendorExtra && <span onClick={(e) => e.stopPropagation()}>{vendorExtra(g)}</span>}
-                <span style={{ color: T.t4, fontSize: 14, transform: isOpen ? "rotate(180deg)" : "none", transition: "transform .15s", display: "inline-block" }}>⌄</span>
-              </div>
-              {isOpen && (
-                <div style={{ borderTop: `1px solid ${T.b1}`, background: T.surfaceB, padding: "10px 14px", overflowX: "auto" }}>
-                  {vd.loading && <div style={{ fontSize: 12, color: T.t4, padding: 6 }}>{t("common.loading_2")}</div>}
-                  {vd.err && <div style={{ fontSize: 12, color: T.red, padding: 6 }}>{vd.err}</div>}
-                  {!vd.loading && !vd.err && list.length === 0 && <div style={{ fontSize: 12, color: T.t4, padding: 6 }}>{t("tripbill.vv_no_vehicles")}</div>}
-                  {list.length > 0 && (
-                    <div style={{ minWidth: 930 }}>
-                      <div style={{ display: "grid", gridTemplateColumns: TB_VCOLS, gap: 6, padding: "6px 8px", background: T.surface, borderRadius: 6, border: `1px solid ${T.b1}`, fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
-                        <span>{t("tripbill.col_vehicle")}</span><span>{t("tripbill.col_billing")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_trips")}</span>
-                        <span style={{ textAlign: "right" }}>{t("tripbill.col_ready")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_billed")}</span>
-                        <span style={{ textAlign: "right" }}>{t("tripbill.col_rate_pending")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_flagged")}</span>
-                        <span style={{ textAlign: "right" }}>{t("tripbill.col_in_transit")}</span><span>{t("tripbill.col_last")}</span><span />
-                      </div>
-                      {list.map((v) => {
-                        const bm = tbBillingMeta(v.trip_billing);
-                        return (
-                          <div key={v.id} style={{ display: "grid", gridTemplateColumns: TB_VCOLS, gap: 6, padding: "8px 8px", borderBottom: `1px solid ${T.b1}`, alignItems: "center", fontSize: 12, color: T.t2 }}>
-                            <span style={{ minWidth: 0 }}>
-                              <button type="button" title={t("tripbill.vv_open_vehicle")} onClick={() => onVehicle({ ...v, vendor_id: g.vendor_id, vendor_name: g.vendor_name })}
-                                style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 0.3, color: T.ind, background: T.indL, border: `1px solid ${T.ind}22`, borderRadius: 5, padding: "1px 7px", cursor: "pointer", fontFamily: "inherit" }}>{v.registration_no || v.name || "—"}</button>
-                              <span style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap", marginTop: 3, fontSize: 10.5, color: T.t4 }}>
-                                {v.capacity ? <span>{v.capacity}</span> : null}
-                                {v.is_fleet && <TbPill label={t("tripbill.fleet_pill")} c={T.t3} bg={T.sltL} />}
-                                {v.city_name ? <span>{v.city_name}</span> : null}
-                                {v.rate_card_name ? <TbPill label={v.rate_card_name} c={T.ind} bg={T.indL} /> : null}
-                              </span>
-                            </span>
-                            <span>{bm && <TbPill label={bm.l} c={bm.c} bg={bm.bg} />}</span>
-                            <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{Number(v.trips) || 0}</span>
-                            <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: Number(v.ready_trips) > 0 ? 700 : 400, color: Number(v.ready_trips) > 0 ? T.ind : T.t2 }}>
-                              {tbMoney(v.ready_amount)}<span style={{ display: "block", fontSize: 10, fontWeight: 500, color: T.t4 }}>{t("tripbill.n_trips", { n: Number(v.ready_trips) || 0 })}</span>
-                            </span>
-                            <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                              {tbMoney(v.billed_amount)}<span style={{ display: "block", fontSize: 10, color: T.t4 }}>{t("tripbill.n_trips", { n: Number(v.billed_trips) || 0 })}</span>
-                            </span>
-                            <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", color: Number(v.rate_pending_trips) > 0 ? T.amb : T.t2, fontWeight: Number(v.rate_pending_trips) > 0 ? 700 : 400 }}>{Number(v.rate_pending_trips) || 0}</span>
-                            <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", color: Number(v.flagged_trips) > 0 ? T.red : T.t2, fontWeight: Number(v.flagged_trips) > 0 ? 700 : 400 }}>{Number(v.flagged_trips) || 0}</span>
-                            <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{Number(v.in_transit) || 0}</span>
-                            <span style={{ fontSize: 10.5, color: T.t4 }}>{tbDate(v.last_trip_at)}</span>
-                            <span style={{ display: "flex", gap: 4, justifyContent: "flex-end", flexWrap: "wrap" }}>{vehicleExtra && vehicleExtra(v, g)}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 // ══════════════════════════════════════════════════════════════════
 // TRIPS & BILLING (Machinery) — 7 Oct 2026
@@ -4564,69 +3898,854 @@ const TbFlash = ({ children, ok = true }) => (
   <div style={{ border: `1px solid ${(ok ? T.grn : T.red) + "44"}`, background: ok ? T.grnL : T.redL, borderRadius: 8, padding: "9px 13px", marginBottom: 12, fontSize: 12, color: ok ? T.grn : T.red, fontWeight: 600, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>{children}</div>
 );
 
-// ── Rate baaki — GET /trips/office/rate-pending ─────────────────────
-const RB_COLS = "minmax(140px,1.3fr) minmax(110px,1.1fr) 80px 96px minmax(100px,1fr) 64px 84px minmax(100px,1fr) 200px";
-function RateBaakiView({ rp, cards, canRates, onVehicle, onCard, onMonthly, onPick, onNewCard }) {
-  const [cardId, setCardId] = useState("");
-  const all = (cards && cards.list) || [];
-  const chosen = all.length === 1 ? all[0] : all.find((c) => String(c.id) === String(cardId)) || null;
-  if (rp.state === "loading") return <Empty>{t("common.loading_2")}</Empty>;
-  if (rp.state === "error") return <Empty>{t("tripbill.load_fail")}</Empty>;
-  const list = rp.vehicles;
-  if (list.length === 0) return <Empty>{t("tripbill.rb_empty")}</Empty>;
+// ══════════════════════════════════════════════════════════════════
+// TRIPS & BILLING — Gaadi · Rate · Bill · Report (2 Dec 2026, Prafull)
+//
+// Teen tarah ki gaadi, teen raaste — ek screen par kabhi mile-jule nahi:
+//   apni / mahine ke kiraye ki  → Machinery Fleet, trip sirf ginti (Report)
+//   vendor ki trip gaadi        → route + vendor ka rate, har trip ka bill
+//   phone se judi nayi gaadi    → "Faisla baaki" — office batata hai kaunsi
+// Rate route par lagta hai: tareeka (Per trip / Km se) route ka, ₹ vendor ka
+// (sab gaadi) ya ek gaadi ka, sab "kab se" ke saath. Server: /trips/rates/*
+// (routes/tripRates.js). Har save se pehle wahi server batata hai kitni purani
+// trip ka ₹ kitne se kitna hoga (?preview=1).
+// ══════════════════════════════════════════════════════════════════
+const TR_START = "2000-01-01";
+const trDate = (d) => (d ? fmtD(String(d).slice(0, 10)) : "");
+const trFrom = (d) => (!d || d === TR_START ? t("triprate.shuru_se") : t("triprate.d_se", { d: trDate(d) }));
+const trKind = (k) => (k === "km" ? t("triprate.km_se") : k === "trip" ? t("triprate.per_trip") : t("triprate.tay_nahi"));
+const trReg = (v) => v.registration_no || v.name || "#" + (v.vehicle_id || v.id);
+const trQty = (q) => (q || []).map((x) => tbNum(x.qty) + (x.unit ? " " + x.unit : "")).join(" + ");
+const trRate = (r) => (!r ? "" : r.kind === "trip" ? (r.trip_rate == null ? t("triprate.per_trip") : t("triprate.rs_per_trip", { amt: tbMoney(r.trip_rate) })) : r.card_name || t("triprate.km_card"));
+const trHead = { fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" };
+const trNum = { textAlign: "right", fontVariantNumeric: "tabular-nums" };
+
+const KindPill = ({ kind }) => (kind ? <Pill label={trKind(kind)} c={kind === "km" ? T.ind : T.blu} bg={kind === "km" ? T.indL : T.bluL} /> : <Pill label={t("triprate.tareeka_baaki")} c={T.amb} bg={T.ambL} />);
+
+// Ek kataar ke button — chuna hua bhara hua.
+function TrSeg({ opts, value, onChange, size }) {
   return (
-    <div>
-      <Notice>{t("tripbill.rb_note", { n: list.length, trips: rp.trips })}</Notice>
-      {canRates && cards && (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
-          <span style={{ fontSize: 12, color: T.t2, fontWeight: 600 }}>{t("tripbill.rb_bulk")}</span>
-          {all.length === 0
-            ? <Btn size="sm" ghost onClick={onNewCard}>{t("trip_tracking.rp_pehle_card_banao")}</Btn>
-            : <>
-                {all.length > 1 && (
-                  <PickSelect value={cardId} onChange={(e) => setCardId(e.target.value)} style={tbSel}>
-                    <option value="">{t("trip_tracking.rp_card_select")}</option>
-                    {all.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </PickSelect>
-                )}
-                <Btn size="sm" disabled={!chosen} onClick={() => chosen && onPick(chosen)}>{t("trip_tracking.gs_button")}</Btn>
-              </>}
+    <div style={{ display: "inline-flex", border: `1.5px solid ${T.b1}`, borderRadius: 8, overflow: "hidden", background: T.surface }}>
+      {opts.map(([k, label], i) => (
+        <button key={k} type="button" onClick={() => onChange(k)} aria-pressed={value === k}
+          style={{ padding: size === "sm" ? "5px 11px" : "7px 14px", border: "none", borderLeft: i ? `1px solid ${T.b1}` : "none", cursor: "pointer", fontFamily: "inherit",
+            fontSize: 12, fontWeight: value === k ? 700 : 600, background: value === k ? T.indL : "transparent", color: value === k ? T.ind : T.t2 }}>{label}</button>
+      ))}
+    </div>
+  );
+}
+// Do bade vikalp — radio jaisa.
+function TrChoice({ on, title, hint, onClick, disabled }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={on}
+      style={{ flex: "1 1 220px", textAlign: "left", padding: "11px 13px", borderRadius: 9, cursor: disabled ? "default" : "pointer", fontFamily: "inherit", opacity: disabled ? 0.6 : 1,
+        border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface }}>
+      <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: on ? T.ind : T.t1 }}>{title}</span>
+      <span style={{ display: "block", fontSize: 11.5, color: T.t3, marginTop: 2, lineHeight: 1.5 }}>{hint}</span>
+    </button>
+  );
+}
+// Kab se — "" = shuru se.
+function TrFrom({ value, onChange, startLabel, max }) {
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <TrSeg opts={[["start", startLabel || t("triprate.shuru_se")], ["date", t("triprate.is_tareekh_se")]]} value={value ? "date" : "start"} onChange={(k) => onChange(k === "start" ? "" : value || tbToday())} />
+      {value && <input type="date" value={value} max={max} onChange={(e) => e.target.value && onChange(e.target.value)} style={{ ...tbDateS, height: 33 }} />}
+    </div>
+  );
+}
+
+// Server se pehle poochho — body badalte hi (thoda ruk kar). body null = abhi adhoora.
+function useTrPreview(path, body) {
+  const key = body ? JSON.stringify(body) : "";
+  const [st, setSt] = useState({ state: "idle" });
+  useEffect(() => {
+    if (!key) { setSt({ state: "idle" }); return undefined; }
+    let alive = true;
+    setSt((p) => ({ ...p, state: "loading" }));
+    const h = setTimeout(() => {
+      api.post(path + "?preview=1", JSON.parse(key)).then((r) => {
+        if (!alive) return;
+        setSt(r && r.success !== false && r.data ? { state: "ok", d: r.data } : { state: "error", msg: srvMsg(r), code: r && r.code });
+      }).catch(() => { if (alive) setSt({ state: "error", msg: t("common.something_went_wrong") }); });
+    }, 350);
+    return () => { alive = false; clearTimeout(h); };
+  }, [path, key]);
+  return st;
+}
+// Preview ko seedhi baat me: kitni trip, ₹ kitne se kitna.
+const trLines = (d) => [
+  d.newly_priced > 0 && t("triprate.pv_new", { n: d.newly_priced }),
+  d.changed > 0 && t("triprate.pv_changed", { n: d.changed }),
+  d.cleared > 0 && t("triprate.pv_cleared", { n: d.cleared }),
+  d.still_pending > 0 && t("triprate.pv_pending", { n: d.still_pending }),
+  d.in_transit > 0 && t("triprate.pv_transit", { n: d.in_transit }),
+].filter(Boolean);
+const trDone = (d) => (d && (d.newly_priced || d.changed || d.cleared) && !d.money_hidden
+  ? t("triprate.done_trips", { n: d.newly_priced + d.changed + d.cleared, from: tbMoney(d.from_amount), to: tbMoney(d.to_amount) }) : t("triprate.done_aage"));
+function TrPreview({ pv, idle, lead }) {
+  const [open, setOpen] = useState(false);
+  if (pv.state === "idle") return idle ? <div style={{ fontSize: 11.5, color: T.t4 }}>{idle}</div> : null;
+  if (pv.state === "error") return <ErrBox>{pv.msg}</ErrBox>;
+  if (!pv.d) return <div style={{ fontSize: 12, color: T.t4 }}>{t("triprate.pv_dekh_rahe")}</div>;
+  const d = pv.d;
+  const lines = trLines(d);
+  return (
+    <div style={{ border: `1px solid ${T.indM}`, background: T.indL, borderRadius: 9, padding: "10px 13px", fontSize: 12, color: T.t1, lineHeight: 1.6, opacity: pv.state === "loading" ? 0.6 : 1 }}>
+      {lead && <div style={{ fontWeight: 700 }}>{lead(d)}</div>}
+      {!lines.length && !lead && <div>{t("triprate.pv_none")}</div>}
+      {lines.map((l, i) => <div key={i}>{l}</div>)}
+      {!d.money_hidden && (d.newly_priced || d.changed || d.cleared) ? (
+        <div style={{ fontSize: 14, fontWeight: 800, marginTop: 3, fontVariantNumeric: "tabular-nums" }}>{tbMoney(d.from_amount)} → {tbMoney(d.to_amount)}</div>
+      ) : null}
+      {d.flagged > 0 && <div style={{ color: T.t3 }}>{t("triprate.pv_flagged", { n: d.flagged })}</div>}
+      {lines.length > 0 && <div style={{ color: T.t3 }}>{t("triprate.pv_safe")}</div>}
+      {d.sample && d.sample.length > 0 && (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)} style={{ ...linkBtn(T.ind), marginTop: 4 }}>{open ? t("triprate.trip_chhupao") : t("triprate.trip_dekho", { n: d.sample.length })}</button>
+          {open && (
+            <div style={{ marginTop: 6, maxHeight: 190, overflowY: "auto", background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 7 }}>
+              {d.sample.map((x) => (
+                <div key={x.id} style={{ display: "grid", gridTemplateColumns: "74px 110px 1fr 64px 130px", gap: 8, padding: "5px 10px", borderBottom: `1px solid ${T.b1}`, fontSize: 11.5 }}>
+                  <span>{trDate(x.trip_date)}</span><b>{trReg(x)}</b>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: T.t3 }}>{x.route_name || "—"}</span>
+                  <span style={trNum}>{x.km != null ? tbNum(x.km) + " km" : ""}</span>
+                  <span style={trNum}>{d.money_hidden ? "—" : (x.from == null ? "—" : tbMoney(x.from)) + " → " + (x.to == null ? t("triprate.baaki") : tbMoney(x.to))}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── Trip ka paisa — gaadi ka faisla ─────────────────────────────────
+// Gaadi tab (nayi gaadi), aur Fleet ki kiraye ki gaadi ke page se. Finance
+// Create / Admin → seedha; Machinery Edit → wajah ke saath manzoori.
+function TripModeModal({ vehicle, preset, canDirect, parties, onClose, onSaved }) {
+  const fleet = !!vehicle.is_fleet;
+  const [mode, setMode] = useState(preset || (vehicle.cls === "vendor" ? "monthly" : "vendor"));
+  const [vendor, setVendor] = useState(vehicle.vendor_id ? String(vehicle.vendor_id) : null);
+  const [from, setFrom] = useState(fleet ? tbToday() : "");
+  const [reason, setReason] = useState("");
+  const [leave, setLeave] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const needReason = fleet || !canDirect;
+  useEffect(() => { setErr(""); }, [mode, vendor, from, reason, leave]);
+  const body = { mode, from_date: from, ...(mode === "vendor" ? { vendor_id: vendor ? Number(vendor) : null } : {}), leave_fleet: fleet && mode === "vendor" && leave ? 1 : 0 };
+  const path = `/trips/rates/vehicles/${vehicle.id}/mode`;
+  const pv = useTrPreview(path, mode === "vendor" && !vendor ? null : { ...body, reason: "preview" });
+  const save = async () => {
+    setErr("");
+    if (mode === "vendor" && !vendor) { setErr(t("triprate.err_vendor")); return; }
+    if (needReason && reason.trim().length < 3) { setErr(t("triprate.err_wajah")); return; }
+    setBusy(true);
+    const r = await api.post(path, { ...body, reason: reason.trim() });
+    setBusy(false);
+    if (!r || r.success === false) { setErr(srvMsg(r)); return; }
+    const d = r.data || {};
+    onSaved(d.mode === "pending_approval" ? r.message || t("triprate.bheja") : t("triprate.mode_done", { reg: trReg(vehicle) }) + " " + (d.to_fleet ? t("triprate.mode_fleet_me") : mode === "vendor" ? t("triprate.mode_ab_rate") : ""), d, mode, vendor ? Number(vendor) : null);
+  };
+  return (
+    <Modal open onClose={onClose} width={640} title={t("triprate.trip_ka_paisa") + " · " + trReg(vehicle)}
+      sub={[vehicle.name && vehicle.name !== vehicle.registration_no ? vehicle.name : "", vehicle.capacity, vehicle.vendor_name].filter(Boolean).join(" · ")}
+      footer={<><Btn ghost onClick={onClose}>{t("common.cancel")}</Btn>
+        <Btn onClick={save} disabled={busy || pv.state === "error"}>{busy ? t("common.saving") : canDirect ? t("triprate.lagao") : t("triprate.manzoori_bhejo")}</Btn></>}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+        <TrChoice on={mode === "vendor"} onClick={() => setMode("vendor")} title={t("triprate.m_vendor")} hint={t("triprate.m_vendor_hint")} />
+        <TrChoice on={mode === "monthly"} onClick={() => setMode("monthly")} title={t("triprate.m_monthly")} hint={fleet ? t("triprate.m_monthly_hint") : t("triprate.m_monthly_hint_phone")} />
+      </div>
+      {mode === "vendor" && (
+        <div style={{ marginBottom: 12 }}>
+          <Field label={t("triprate.kis_vendor_ki")}><PartyPicker value={vendor} onChange={setVendor} parties={parties || []} roles={TRIP_VENDOR_ROLES} placeholder={t("machinery.tv_f_vendor_ph")} /></Field>
         </div>
       )}
-      <div style={{ ...tbCardStyle, overflowX: "auto" }}>
-        <div style={{ minWidth: 960 }}>
-          <div style={{ display: "grid", gridTemplateColumns: RB_COLS, gap: 8, padding: "8px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
-            <span>{t("tripbill.col_vehicle")}</span><span>{t("common.vendor")}</span><span>{t("tripbill.col_capacity")}</span><span>{t("tripbill.col_billing")}</span><span>{t("tripbill.col_card")}</span>
-            <span style={{ textAlign: "right" }}>{t("tripbill.col_trips")}</span><span>{t("tripbill.rb_oldest")}</span><span>{t("common.project")}</span><span />
-          </div>
-          {list.map((v) => {
-            const bm = tbBillingMeta(v.trip_billing);
-            const unset = v.trip_billing == null || v.trip_billing === "unset";
-            return (
-              <div key={v.id} style={{ display: "grid", gridTemplateColumns: RB_COLS, gap: 8, padding: "9px 14px", borderBottom: `1px solid ${T.b1}`, alignItems: "center", fontSize: 12, color: T.t2 }}>
-                <span style={{ minWidth: 0 }}>
-                  <button type="button" title={t("tripbill.vv_open_vehicle")} onClick={() => onVehicle(v)}
-                    style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 0.3, color: T.ind, background: T.indL, border: `1px solid ${T.ind}22`, borderRadius: 5, padding: "1px 7px", cursor: "pointer", fontFamily: "inherit" }}>{v.registration_no || v.name || "—"}</button>
-                  {v.is_fleet && <span style={{ marginLeft: 6 }}><TbPill label={t("tripbill.fleet_pill")} c={T.t3} bg={T.sltL} /></span>}
-                  {v.name && v.name !== v.registration_no && <span style={{ display: "block", fontSize: 10.5, color: T.t4, marginTop: 2 }}>{v.name}</span>}
-                </span>
-                <span style={{ color: v.vendor_id == null ? T.amb : T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.vendor_name || t("tripbill.vendor_nahi")}</span>
-                <span style={{ color: v.capacity ? T.t2 : T.t4 }}>{v.capacity || "—"}</span>
-                <span>{bm && <TbPill label={bm.l} c={bm.c} bg={bm.bg} />}</span>
-                <span style={{ color: v.rate_card_name ? T.t2 : T.t4 }}>{v.rate_card_name || "—"}</span>
-                <span style={{ textAlign: "right", fontWeight: 800, color: T.amb, fontVariantNumeric: "tabular-nums" }}>{Number(v.trips_pending) || 0}</span>
-                <span style={{ fontSize: 11 }}>{tbDate(v.oldest_trip_date)}</span>
-                <span style={{ fontSize: 11, color: T.t3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={(v.projects || []).join(", ")}>{(v.projects || []).join(", ") || "—"}</span>
-                <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                  {canRates && <Btn size="sm" onClick={() => onCard(v)}>{t("tripbill.rb_card_lagao")}</Btn>}
-                  {canRates && unset && v.is_fleet && <Btn size="sm" ghost onClick={() => onMonthly(v)}>{t("tripbill.rb_mahina")}</Btn>}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+      <div style={{ marginBottom: 12 }}>
+        <Field label={t("triprate.kab_se")} hint={t("triprate.kab_se_hint_mode")}>
+          <TrFrom value={from} onChange={setFrom} startLabel={t("triprate.pehli_trip_se")} max={mode === "monthly" && !fleet ? tbToday() : undefined} />
+        </Field>
       </div>
-      {list.some((v) => v.trip_billing == null || v.trip_billing === "unset") && <div style={{ fontSize: 11, color: T.t4, marginTop: 8, lineHeight: 1.55 }}>{t("tripbill.rb_unset_hint")}</div>}
+      {fleet && mode === "vendor" && (
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: T.t2, marginBottom: 12, cursor: "pointer" }}>
+          <input type="checkbox" checked={leave} onChange={(e) => setLeave(e.target.checked)} style={{ marginTop: 2, accentColor: T.ind }} />
+          <span><b>{t("triprate.fleet_se_hatao")}</b><span style={{ display: "block", fontSize: 11, color: T.t3 }}>{t("triprate.fleet_se_hatao_hint")}</span></span>
+        </label>
+      )}
+      <div style={{ marginBottom: 12 }}>
+        <Field label={needReason ? t("triprate.wajah_req") : t("triprate.wajah")}>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder={t("triprate.wajah_ph")} style={inp} />
+        </Field>
+      </div>
+      <TrPreview pv={pv} idle={t("triprate.pv_vendor_pehle")}
+        lead={(d) => { const n = d.trips + d.in_transit; return n ? t(mode === "vendor" ? "triprate.pv_mode_vendor" : "triprate.pv_mode_monthly", { n }) : t("triprate.pv_none"); }} />
+      {!canDirect && <div style={{ fontSize: 11.5, color: T.t3, marginTop: 8 }}>{t("triprate.manzoori_hint")}</div>}
+      {err && <ErrBox>{err}</ErrBox>}
+    </Modal>
+  );
+}
+
+// Fleet gaadi ke page par ek line — sirf kiraye ki gaadi par (apni ka trip bill hota hi nahi).
+function FleetTripPaisa({ machineId, parties, onChanged }) {
+  const [d, setD] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [flash, setFlash] = useState("");
+  const load = useCallback(() => {
+    let alive = true;
+    api.get(`/trips/rates/vehicles/${machineId}/mode`).then((r) => { if (alive) setD(r && r.success ? r.data : null); }).catch(() => { if (alive) setD(null); });
+    return () => { alive = false; };
+  }, [machineId]);
+  useEffect(() => load(), [load]);
+  if (!d || d.owned || !d.trip_kind) return null;
+  const can = d.can_direct || d.can_request;
+  return (
+    <div style={{ border: `1.5px solid ${T.b1}`, background: T.surface, borderRadius: 12, padding: "11px 15px", marginBottom: 14 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <span style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("triprate.trip_ka_paisa")}</span>
+        <ModePill v={d} />
+        <span style={{ fontSize: 12, color: T.t3, flex: 1, minWidth: 160 }}>{d.cls === "vendor" ? [d.vendor_name, trFrom(d.from)].filter(Boolean).join(" · ") : t("triprate.sirf_ginti")}
+          {d.next ? " · " + t("triprate.aage", { what: d.next.mode === "vendor" ? t("triprate.m_vendor") : t("triprate.m_monthly"), d: trDate(d.next.from) }) : ""}</span>
+        {can && !d.request && <Btn size="sm" ghost onClick={() => setOpen(true)}>{d.cls === "vendor" ? t("triprate.wapas_mahine") : t("triprate.trip_par_lagao")}</Btn>}
+      </div>
+      {d.request && <div style={{ fontSize: 11.5, color: T.amb, marginTop: 6, fontWeight: 600 }}>{t("triprate.rq_line", { what: d.request.mode === "vendor" ? t("triprate.m_vendor") : t("triprate.m_monthly"), d: trFrom(d.request.from), by: d.request.by_name || "—" })}</div>}
+      {flash && <div style={{ fontSize: 11.5, color: T.grn, marginTop: 6, fontWeight: 600 }}>{flash}</div>}
+      {open && <TripModeModal vehicle={d} canDirect={d.can_direct} parties={parties} onClose={() => setOpen(false)}
+        onSaved={(msg) => { setOpen(false); setFlash(msg); load(); if (onChanged) onChanged(); }} />}
+    </div>
+  );
+}
+
+const ModePill = ({ v }) => {
+  const m = { vendor: [t("triprate.p_vendor"), T.ind, T.indL], monthly: [t("triprate.p_monthly"), T.amb, T.ambL], own: [t("triprate.p_own"), T.t3, T.sltL], pending: [t("triprate.p_faisla"), T.red, T.redL] }[v.cls] || ["—", T.t3, T.sltL];
+  return <Pill label={m[0]} c={m[1]} bg={m[2]} />;
+};
+
+// ── GAADI tab — GET /trips/rates/vehicles ───────────────────────────
+const GV_COLS = "minmax(150px,1.3fr) 84px minmax(150px,1.6fr) 70px 96px minmax(210px,auto)";
+function GaadiView({ data, err, parties, projects, proj, onProj, q, onQ, canAdd, canEdit, canRemove, canMake, readyOf, onAdd, onEdit, onRemove, onVehicle, onRate, onBill, onChanged }) {
+  const [modal, setModal] = useState(null);     // { vehicle, preset }
+  const [flash, setFlash] = useState(null);     // { msg, rate? }
+  const [busyRq, setBusyRq] = useState(null);
+  const [rej, setRej] = useState(null);         // { id, note }
+  if (err) return <ErrBox>{err}</ErrBox>;
+  if (!data) return <Empty>{t("common.loading_2")}</Empty>;
+  const act = data.can_direct || data.can_request;
+  const list = data.vehicles.filter((v) => tbMatch(v, v.vendor_name, q));
+  const pend = list.filter((v) => v.cls === "pending");
+  const vend = list.filter((v) => v.cls === "vendor");
+  const own = list.filter((v) => v.cls === "own" || v.cls === "monthly");
+  const groups = [...vend.reduce((m, v) => { const k = String(v.vendor_id || 0); if (!m.has(k)) m.set(k, { id: v.vendor_id, name: v.vendor_name || t("machinery.tv_vendor_nahi"), rows: [] }); m.get(k).rows.push(v); return m; }, new Map()).values()]
+    .map((g) => ({ ...g, pending: g.rows.reduce((s, v) => s + v.pending, 0) })).sort((a, b) => b.pending - a.pending || a.name.localeCompare(b.name));
+  const decide = async (rq, action, note) => {
+    setBusyRq(rq.id);
+    const r = await api.post("/trips/rates/requests/" + rq.id, { action, remark: note || null });
+    setBusyRq(null); setRej(null);
+    if (!r || r.success === false) { setFlash({ msg: srvMsg(r), bad: true }); onChanged(); return; }
+    setFlash({ msg: action === "approve" ? t("triprate.rq_ho_gaya") : t("triprate.rq_mana_ho_gaya") }); onChanged();
+  };
+  const rqBar = (v) => v.request && (
+    <div style={{ gridColumn: "1 / -1", background: T.ambL, borderRadius: 7, padding: "7px 11px", fontSize: 12, color: T.t1, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <span style={{ flex: 1, minWidth: 200 }}><b style={{ color: T.amb }}>{t("triprate.rq_baaki")}</b> {t("triprate.rq_line", { what: v.request.mode === "vendor" ? t("triprate.m_vendor") + (v.request.vendor_name ? " (" + v.request.vendor_name + ")" : "") : t("triprate.m_monthly"), d: trFrom(v.request.from), by: v.request.by_name || "—" })}
+        {v.request.reason ? <span style={{ color: T.t3 }}> · {v.request.reason}</span> : null}</span>
+      {data.can_direct && (rej && rej.id === v.request.id ? (
+        <>
+          <input autoFocus value={rej.note} onChange={(e) => setRej({ ...rej, note: e.target.value })} placeholder={t("triprate.mana_wajah")} style={{ ...inp, width: 200, padding: "5px 9px" }} />
+          <Btn size="sm" c={T.red} disabled={!rej.note.trim() || busyRq === v.request.id} onClick={() => decide(v.request, "reject", rej.note.trim())}>{t("triprate.mana_karo")}</Btn>
+          <button type="button" style={linkBtn(T.t3)} onClick={() => setRej(null)}>{t("common.cancel")}</button>
+        </>
+      ) : (
+        <>
+          <Btn size="sm" disabled={busyRq === v.request.id} onClick={() => decide(v.request, "approve")}>{t("triprate.manzoor_karo")}</Btn>
+          <Btn size="sm" ghost onClick={() => setRej({ id: v.request.id, note: "" })}>{t("triprate.mana_karo")}</Btn>
+        </>
+      ))}
+    </div>
+  );
+  const nameCell = (v) => (
+    <button type="button" onClick={() => onVehicle(v)} style={{ background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", fontFamily: "inherit", minWidth: 0 }}>
+      <span style={{ display: "block", fontSize: 12.5, fontWeight: 800, color: T.ind, letterSpacing: 0.3 }}>{trReg(v)}</span>
+      {v.registration_no && v.name && v.name !== v.registration_no && <span style={{ display: "block", fontSize: 10.5, color: T.t4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.name}</span>}
+    </button>
+  );
+  const routeCell = (v) => (
+    <span style={{ fontSize: 11.5, color: T.t3, lineHeight: 1.5 }}>
+      {v.routes.length === 0 ? t("triprate.trip_nahi_chali") : v.routes.slice(0, 3).map((r, i) => (
+        <span key={r.route_id || i}>{i ? " · " : ""}<span style={{ color: r.pending && v.cls === "vendor" ? T.amb : T.t3, fontWeight: r.pending && v.cls === "vendor" ? 700 : 400 }}>{(r.name || "—") + " (" + r.trips + ")"}</span></span>
+      ))}{v.routes.length > 3 ? " · +" + (v.routes.length - 3) : ""}
+    </span>
+  );
+  const head = (
+    <div style={{ display: "grid", gridTemplateColumns: GV_COLS, gap: 10, padding: "7px 14px", background: T.surface, borderBottom: `1px solid ${T.b1}`, ...trHead }}>
+      <span>{t("machinery.tv_h_vehicle")}</span><span>{t("trip_tracking.tc_h_capacity")}</span><span>{t("triprate.h_route")}</span><span style={trNum}>{t("machinery.tv_h_trips")}</span><span>{t("triprate.h_aakhri")}</span><span />
+    </div>
+  );
+  const row = (v, actions) => (
+    <div key={v.id} style={{ display: "grid", gridTemplateColumns: GV_COLS, gap: 10, padding: "9px 14px", borderBottom: `1px solid ${T.b1}`, alignItems: "center" }}>
+      {nameCell(v)}
+      <span style={{ fontSize: 11.5, color: v.capacity ? T.t2 : T.t4 }}>{v.capacity || "—"}</span>
+      {routeCell(v)}
+      <span style={{ ...trNum, fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{v.trips}</span>
+      <span style={{ fontSize: 11.5, color: T.t3 }}>{v.last_date ? trDate(v.last_date) : "—"}</span>
+      <span style={{ display: "flex", gap: 10, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>{actions}</span>
+      {rqBar(v)}
+    </div>
+  );
+  const sec = (title, sub, n, tone) => (
+    <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", margin: "18px 2px 8px" }}>
+      <span style={{ fontSize: 14, fontWeight: 800, color: tone || T.t1 }}>{title}</span><span style={{ fontSize: 12, fontWeight: 700, color: T.t4 }}>{n}</span>
+      <span style={{ fontSize: 12, color: T.t3 }}>{sub}</span>
+    </div>
+  );
+  const editBtns = (v) => (!v.is_fleet ? (
+    <>
+      {canEdit && <button type="button" style={linkBtn(T.t3)} onClick={() => onEdit(v)}>{t("common.edit_2")}</button>}
+      {canRemove && <button type="button" style={linkBtn(T.red)} onClick={() => onRemove(v)}>{t("machinery.tv_hatao")}</button>}
+    </>
+  ) : null);
+  return (
+    <div>
+      {flash && <TbFlash ok={!flash.bad}>{flash.msg}{flash.rate && <button type="button" style={linkBtn(T.ind)} onClick={() => onRate({ vendorId: flash.rate })}>{t("triprate.rate_bharo")} →</button>}</TbFlash>}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
+        <input value={q || ""} onChange={(e) => onQ(e.target.value)} placeholder={t("machinery.tv_khoj_ph")}
+          style={{ flex: 1, minWidth: 220, padding: "7px 11px", borderRadius: 7, border: `1.5px solid ${q ? T.ind : T.b1}`, fontSize: 12, fontFamily: "inherit", color: T.t1, background: T.surface, outline: "none" }} />
+        <PickSelect value={proj} onChange={(e) => onProj(e.target.value)} style={{ ...tbSel, borderColor: proj ? T.ind : T.b1 }}>
+          <option value="">{t("tripbill.all_projects")}</option>
+          {(projects || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </PickSelect>
+        {(q || proj) && <button type="button" onClick={() => { onQ(""); onProj(""); }} style={linkBtn(T.ind)}>{t("common.clear")}</button>}
+        {canAdd && <Btn size="sm" icon={IcAdd} onClick={onAdd}>{t("triprate.vendor_gaadi_add")}</Btn>}
+      </div>
+
+      {pend.length > 0 && (
+        <>
+          {sec(t("triprate.s_faisla"), t("triprate.s_faisla_sub"), pend.length, T.amb)}
+          <div style={{ ...tbCardStyle, border: `1.5px solid ${T.amb}66` }}>
+            {pend.map((v) => (
+              <div key={v.id} style={{ display: "flex", gap: 12, padding: "11px 14px", borderBottom: `1px solid ${T.b1}`, alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 220px", minWidth: 180 }}>
+                  {nameCell(v)}
+                  <div style={{ fontSize: 11.5, color: T.t3, marginTop: 2 }}>{[v.vendor_name, v.capacity, v.trips ? t("triprate.n_trip_se", { n: v.trips, d: trDate(v.first_date) }) : t("triprate.trip_nahi_chali")].filter(Boolean).join(" · ")}</div>
+                </div>
+                {act && !v.request && (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <Btn size="sm" onClick={() => setModal({ vehicle: v, preset: "vendor" })}>{t("triprate.b_vendor")}</Btn>
+                    <Btn size="sm" ghost onClick={() => setModal({ vehicle: v, preset: "monthly" })}>{t("triprate.b_monthly")}</Btn>
+                  </div>
+                )}
+                {editBtns(v)}
+                {v.request && <div style={{ display: "grid", width: "100%" }}>{rqBar(v)}</div>}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {sec(t("triprate.s_vendor"), t("triprate.s_vendor_sub"), vend.length)}
+      {groups.length === 0 && <div style={tbCardStyle}><Empty>{q || proj ? t("triprate.khoj_nahi") : t("triprate.s_vendor_empty")}</Empty></div>}
+      {groups.map((g) => (
+        <div key={g.id || 0} style={{ ...tbCardStyle, marginBottom: 10 }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "10px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
+            <span style={{ fontSize: 13.5, fontWeight: 800, color: T.t1 }}>{g.name}</span>
+            <span style={{ fontSize: 11.5, color: T.t3 }}>{t("trip_tracking.n_gaadi", { n: g.rows.length })}</span>
+            <span style={{ flex: 1 }} />
+            {g.pending > 0
+              ? <button type="button" onClick={() => onRate({ vendorId: g.id })} style={{ ...linkBtn(T.amb), border: `1px solid ${T.amb}66`, background: T.ambL, borderRadius: 999, padding: "4px 11px" }}>{t("triprate.n_rate_baaki", { n: g.pending })} →</button>
+              : g.rows.some((v) => v.trips > 0) && <Pill label={t("triprate.sab_rate_tay")} c={T.grn} bg={T.grnL} />}
+            {canMake && readyOf(g.id) > 0 && <Btn size="sm" onClick={() => onBill(g.id)}>{t("triprate.n_ready_bill", { n: readyOf(g.id) })}</Btn>}
+          </div>
+          <div style={{ overflowX: "auto" }}><div style={{ minWidth: 820 }}>
+            {head}
+            {g.rows.map((v) => row(v, <>
+              {v.is_fleet && <Pill label={t("triprate.fleet_me_bhi", { d: trFrom(v.from) })} c={T.t3} bg={T.sltL} />}
+              {act && !v.request && <button type="button" style={linkBtn(T.ind)} onClick={() => setModal({ vehicle: v, preset: "monthly" })}>{t("triprate.mahine_par")}</button>}
+              {editBtns(v)}
+            </>))}
+          </div></div>
+        </div>
+      ))}
+
+      {sec(t("triprate.s_own"), t("triprate.s_own_sub"), own.length)}
+      <div style={tbCardStyle}>
+        {own.length === 0 ? <Empty>{t("triprate.s_own_empty")}</Empty> : (
+          <div style={{ overflowX: "auto" }}><div style={{ minWidth: 820 }}>
+            {head}
+            {own.map((v) => row(v, <>
+              <ModePill v={v} />
+              {act && !v.owned && !v.request && <button type="button" style={linkBtn(T.ind)} onClick={() => setModal({ vehicle: v, preset: "vendor" })}>{t("triprate.trip_par_lagao")}</button>}
+            </>))}
+          </div></div>
+        )}
+      </div>
+
+      {modal && <TripModeModal vehicle={modal.vehicle} preset={modal.preset} canDirect={data.can_direct} parties={parties} onClose={() => setModal(null)}
+        onSaved={(msg, d, mode, vid) => { setModal(null); setFlash({ msg, rate: mode === "vendor" && d.mode !== "pending_approval" ? vid : null }); onChanged(); }} />}
+    </div>
+  );
+}
+
+// ── RATE tab — GET /trips/rates/board ───────────────────────────────
+// Route ka tareeka — Per trip / Km se, kab se.
+function TripMethodModal({ route, onClose, onSaved }) {
+  const [kind, setKind] = useState(route.kind === "trip" ? "km" : "trip");
+  const [from, setFrom] = useState(route.kind ? tbToday() : "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const pv = useTrPreview("/trips/rates/method", { route_id: route.id, kind, from_date: from });
+  const save = async () => {
+    setBusy(true); setErr("");
+    const r = await api.post("/trips/rates/method", { route_id: route.id, kind, from_date: from });
+    setBusy(false);
+    if (!r || r.success === false) { setErr(srvMsg(r)); return; }
+    onSaved(t("triprate.method_done", { route: route.name, kind: trKind(kind), d: trFrom(from) }) + " " + trDone(r.data));
+  };
+  const del = async (m) => {
+    const p = await api.del(`/trips/rates/method/${m.id}?preview=1`);
+    if (!p || p.success === false) { setErr(srvMsg(p)); return; }
+    if (!window.confirm([t("triprate.method_hatao_q", { kind: trKind(m.kind), d: trFrom(m.from) }), ...trLines(p.data)].join("\n"))) return;
+    const r = await api.del("/trips/rates/method/" + m.id);
+    if (!r || r.success === false) { setErr(srvMsg(r)); return; }
+    onSaved(t("triprate.hat_gaya") + " " + trDone(r.data));
+  };
+  return (
+    <Modal open onClose={onClose} width={620} title={route.kind ? t("triprate.tareeka_badlo") : t("triprate.tareeka_select")} sub={route.name}
+      footer={<><Btn ghost onClick={onClose}>{t("common.cancel")}</Btn><Btn onClick={save} disabled={busy || pv.state === "error"}>{busy ? t("common.saving") : t("common.save")}</Btn></>}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+        <TrChoice on={kind === "trip"} onClick={() => setKind("trip")} title={t("triprate.per_trip")} hint={t("triprate.per_trip_hint")} />
+        <TrChoice on={kind === "km"} onClick={() => setKind("km")} title={t("triprate.km_se")} hint={t("triprate.km_se_hint")} />
+      </div>
+      <div style={{ marginBottom: 12 }}><Field label={t("triprate.kab_se")} hint={t("triprate.kab_se_hint")}><TrFrom value={from} onChange={setFrom} /></Field></div>
+      <TrPreview pv={pv} />
+      {route.methods.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <div style={trHead}>{t("triprate.ab_tak")}</div>
+          {route.methods.map((m) => (
+            <div key={m.id} style={{ display: "flex", gap: 10, fontSize: 12, color: T.t2, padding: "5px 0", borderBottom: `1px solid ${T.b1}` }}>
+              <b style={{ minWidth: 70 }}>{trKind(m.kind)}</b><span style={{ flex: 1 }}>{trFrom(m.from)}{m.by_name ? " · " + m.by_name : ""}</span>
+              {route.methods.length > 1 && <button type="button" style={linkBtn(T.red)} onClick={() => del(m)}>{t("triprate.hatao")}</button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {err && <ErrBox>{err}</ErrBox>}
+    </Modal>
+  );
+}
+
+// Rate bharo / badlo — teen baat: kis ka, kitna, kab se. at = { route|null (Km ka
+// rate), vendor_id?, vehicle_id?, track? (abhi + purane rate) }.
+function TripRateModal({ at, board, parties, onNewCard, onClose, onSaved }) {
+  const { route } = at;
+  const [kind, setKind] = useState(route ? route.kind || "trip" : "km");
+  const [vendor, setVendor] = useState(at.vendor_id ? String(at.vendor_id) : null);
+  const [veh, setVeh] = useState(at.vehicle_id ? String(at.vehicle_id) : "");
+  const [one, setOne] = useState(!!at.vehicle_id);
+  const now = at.track && at.track.now;
+  const [amt, setAmt] = useState(now && now.trip_rate != null ? String(now.trip_rate) : "");
+  const [card, setCard] = useState(now && now.rate_card_id ? String(now.rate_card_id) : "");
+  const [from, setFrom] = useState(now ? tbToday() : "");
+  const [skip, setSkip] = useState(() => new Set());
+  const [list, setList] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (!vendor) { setList(null); return undefined; }
+    let alive = true;
+    api.get("/trips/trucks?vendor_id=" + vendor).then((r) => { if (alive) setList(r && r.success && Array.isArray(r.data) ? r.data : []); }).catch(() => { if (alive) setList([]); });
+    return () => { alive = false; };
+  }, [vendor]);
+  // Is vendor ki "Faisla baaki" gaadi — rate ke saath hi vendor ki gaadi maan lo.
+  const undecided = useMemo(() => {
+    const m = new Map();
+    board.routes.forEach((r) => r.vendors.forEach((v) => { if (String(v.vendor_id) === String(vendor)) v.vehicles.forEach((x) => { if (x.undecided) m.set(x.vehicle_id, x.registration_no); }); }));
+    (list || []).forEach((x) => { if (x.trip_billing === "pending") m.set(x.id, x.registration_no || x.name); });
+    return [...m.entries()].filter(([id]) => !one || String(id) === veh);
+  }, [board, vendor, list, one, veh]);
+  const vehOpts = useMemo(() => {
+    const m = new Map();
+    (list || []).forEach((x) => m.set(String(x.id), x.registration_no || x.name));
+    board.routes.forEach((r) => r.vendors.forEach((v) => { if (String(v.vendor_id) === String(vendor)) v.vehicles.forEach((x) => m.set(String(x.vehicle_id), x.registration_no)); }));
+    return [...m.entries()];
+  }, [list, board, vendor]);
+  const cards = board.cards.filter((c) => c.vendor_id == null || String(c.vendor_id) === String(vendor));
+  const okAmt = kind === "trip" ? amt !== "" && Number.isFinite(Number(amt)) && Number(amt) >= 0 : !!card;
+  const ready = !!vendor && okAmt && (!one || !!veh);
+  const body = ready ? {
+    kind, route_id: route ? route.id : null, vendor_id: Number(vendor), vehicle_id: one ? Number(veh) : null, from_date: from,
+    ...(kind === "trip" ? { trip_rate: Number(amt) } : { rate_card_id: Number(card), km_all: 1 }),
+    decide_vehicle_ids: undecided.map(([id]) => Number(id)).filter((id) => !skip.has(id)),
+  } : null;
+  const pv = useTrPreview("/trips/rates/rate", body);
+  useEffect(() => { setErr(""); }, [kind, vendor, veh, one, amt, card, from]);   // kuch badla → purani galti hatao
+  const save = async () => {
+    setErr("");
+    if (!vendor) { setErr(t("triprate.err_vendor")); return; }
+    if (one && !veh) { setErr(t("triprate.err_gaadi")); return; }
+    if (!okAmt) { setErr(kind === "trip" ? t("triprate.err_rate") : t("triprate.err_card")); return; }
+    setBusy(true);
+    const r = await api.post("/trips/rates/rate", body);
+    setBusy(false);
+    if (!r || r.success === false) { setErr(srvMsg(r)); return; }
+    onSaved(t("triprate.rate_done") + " " + trDone(r.data));
+  };
+  const del = async (x) => {
+    const p = await api.del(`/trips/rates/rate/${x.id}?preview=1`);
+    if (!p || p.success === false) { setErr(srvMsg(p)); return; }
+    if (!window.confirm([t("triprate.rate_hatao_q", { rate: trRate(x), d: trFrom(x.from) }), ...trLines(p.data)].join("\n"))) return;
+    const r = await api.del("/trips/rates/rate/" + x.id);
+    if (!r || r.success === false) { setErr(srvMsg(r)); return; }
+    onSaved(t("triprate.hat_gaya") + " " + trDone(r.data));
+  };
+  const hist = at.track ? [...(at.track.next || []), ...(now ? [now] : []), ...(at.track.past || [])] : [];
+  return (
+    <Modal open onClose={onClose} width={640} title={now ? t("triprate.rate_badlo") : t("triprate.rate_bharo")}
+      sub={route ? route.name + " · " + (route.kind ? trKind(route.kind) : t("triprate.tareeka_baaki")) : t("triprate.km_har_route")}
+      footer={<><Btn ghost onClick={onClose}>{t("common.cancel")}</Btn><Btn onClick={save} disabled={busy || (ready && pv.state === "error")}>{busy ? t("common.saving") : t("common.save")}</Btn></>}>
+      {route && !route.kind && (
+        <div style={{ marginBottom: 14 }}>
+          <Field label={t("triprate.kaise")} hint={t("triprate.kaise_hint")}>
+            <TrSeg opts={[["trip", t("triprate.per_trip")], ["km", t("triprate.km_se")]]} value={kind} onChange={setKind} />
+          </Field>
+        </div>
+      )}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+        <Field label={t("triprate.kis_vendor")}>
+          {at.vendor_id ? <div style={{ ...inp, background: T.surfaceB, fontWeight: 700 }}>{at.vendor_name || "—"}</div>
+            : <PartyPicker value={vendor} onChange={(v) => { setVendor(v); setVeh(""); }} parties={parties || []} roles={TRIP_VENDOR_ROLES} placeholder={t("machinery.tv_f_vendor_ph")} />}
+        </Field>
+        <Field label={t("triprate.kis_gaadi")}>
+          {at.vehicle_id ? <div style={{ ...inp, background: T.surfaceB, fontWeight: 700 }}>{t("triprate.sirf", { reg: at.registration_no })}</div> : (
+            <PickSelect value={one ? veh || "pick" : ""} onChange={(e) => { const v = e.target.value; setOne(!!v); setVeh(v === "pick" ? "" : v); }} style={inp}>
+              <option value="">{t("triprate.sab_gaadi")}</option>
+              {vehOpts.map(([id, nm]) => <option key={id} value={id}>{t("triprate.sirf", { reg: nm })}</option>)}
+            </PickSelect>
+          )}
+        </Field>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 12 }}>
+        <Field label={kind === "trip" ? t("triprate.kitna_trip") : t("triprate.kitna_km")}>
+          {kind === "trip"
+            ? <RupeeInput value={amt} onChange={setAmt} autoFocus />
+            : <>
+                <PickSelect value={card} onChange={(e) => setCard(e.target.value)} style={inp}>
+                  <option value="">{t("triprate.card_select")}</option>
+                  {cards.map((c) => <option key={c.id} value={c.id}>{c.name}{c.capacity ? " (" + c.capacity + ")" : ""}</option>)}
+                </PickSelect>
+                <button type="button" style={{ ...linkBtn(T.ind), marginTop: 5 }} onClick={onNewCard}>{t("triprate.naya_card")}</button>
+              </>}
+          {kind === "km" && card && (() => { const c = cards.find((x) => String(x.id) === card); return c && c.rates && c.rates.length ? <div style={{ fontSize: 11, color: T.t3, marginTop: 5 }}>{slabText(normCard(c))}</div> : null; })()}
+        </Field>
+        <Field label={t("triprate.kab_se")} hint={t("triprate.kab_se_hint")}><TrFrom value={from} onChange={setFrom} /></Field>
+      </div>
+      {kind === "km" && route && <div style={{ fontSize: 11.5, color: T.t3, marginBottom: 12 }}>{t("triprate.km_har_route")}</div>}
+      {undecided.length > 0 && (
+        <div style={{ border: `1px solid ${T.amb}55`, background: T.ambL, borderRadius: 9, padding: "9px 12px", marginBottom: 12 }}>
+          <div style={{ fontSize: 12, color: T.t1, fontWeight: 600, marginBottom: 5 }}>{t("triprate.undecided_note")}</div>
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+            {undecided.map(([id, nm]) => (
+              <label key={id} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: T.t1, cursor: "pointer" }}>
+                <input type="checkbox" checked={!skip.has(Number(id))} onChange={() => setSkip((s) => { const n = new Set(s); if (n.has(Number(id))) n.delete(Number(id)); else n.add(Number(id)); return n; })} style={{ accentColor: T.ind }} />{nm}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      <TrPreview pv={pv} idle={t("triprate.pv_bharo")} />
+      {hist.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <div style={trHead}>{t("triprate.ab_tak")}</div>
+          {hist.map((x) => (
+            <div key={x.id} style={{ display: "flex", gap: 10, fontSize: 12, color: T.t2, padding: "5px 0", borderBottom: `1px solid ${T.b1}` }}>
+              <b style={{ minWidth: 120 }}>{trRate(x)}</b><span style={{ flex: 1 }}>{trFrom(x.from)}{x.by_name ? " · " + x.by_name : ""}</span>
+              {board.can_edit && <button type="button" style={linkBtn(T.red)} onClick={() => del(x)}>{t("triprate.hatao")}</button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {err && <ErrBox>{err}</ErrBox>}
+    </Modal>
+  );
+}
+
+// Km rate card ki library — naam, slab, badlo / hatao / itihaas.
+function KmCardsModal({ cards, parties, canEdit, startNew, onClose, onChanged }) {
+  const [edit, setEdit] = useState(startNew ? {} : null);
+  const [hist, setHist] = useState(null);
+  const [err, setErr] = useState("");
+  const remove = async (c) => {
+    setErr("");
+    if (!window.confirm(t("trip_tracking.rt_hatao_confirm", { name: c.name, n: c.vehicles_total != null ? Number(c.vehicles_total) : Number(c.vehicles) || 0 }))) return;
+    const r = await api.del("/trips/rate-templates/" + c.id);
+    if (!r || r.success === false) { setErr(srvMsg(r)); return; }
+    onChanged();
+  };
+  return (
+    <TbModal width={980} onClose={onClose} title={t("triprate.km_cards")} sub={t("triprate.km_cards_sub")}
+      footer={<button type="button" onClick={onClose} style={tbBtn(false)}>{t("common.close")}</button>}>
+      {err && <ErrBox>{err}</ErrBox>}
+      {edit ? (
+        <RateCardEditor key={edit.id || "n"} card={edit.id ? edit : { ...edit, kind: "km" }} kmOnly={!edit.id || edit.kind !== "trip"} parties={parties} onCancel={() => setEdit(null)}
+          onSaved={() => { setEdit(null); onChanged(); if (startNew) onClose(); }} />
+      ) : (
+        <>
+          {canEdit && <div style={{ marginBottom: 10 }}><Btn size="sm" icon={IcAdd} onClick={() => setEdit({})}>{t("triprate.naya_card")}</Btn></div>}
+          {cards.length === 0 && <Empty>{t("triprate.card_nahi")}</Empty>}
+          {cards.map((c) => (
+            <div key={c.id} style={{ border: `1px solid ${T.b1}`, borderRadius: 9, padding: "10px 13px", marginBottom: 8 }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ fontSize: 13, fontWeight: 800, color: T.t1 }}>{c.name}</span>
+                {c.capacity && <Pill label={c.capacity} c={T.t3} bg={T.sltL} />}
+                <span style={{ fontSize: 11.5, color: T.t3, flex: 1 }}>{kiskaOf(c, parties)}</span>
+                <button type="button" style={linkBtn(T.t3)} onClick={() => setHist(hist === c.id ? null : c.id)}>{t("trip_tracking.tc_itihaas")}</button>
+                {canEdit && <button type="button" style={linkBtn(T.ind)} onClick={() => setEdit(c)}>{t("common.edit_2")}</button>}
+                {canEdit && <button type="button" style={linkBtn(T.red)} onClick={() => remove(c)}>{t("triprate.hatao")}</button>}
+              </div>
+              <div style={{ fontSize: 12, color: T.t2, marginTop: 4, fontVariantNumeric: "tabular-nums" }}>{rateLine(c)}{c.kind !== "trip" ? " · " + RC_METHOD[normCard(c).method].label : ""}</div>
+              {hist === c.id && <div style={{ marginTop: 8 }}><CardHistory tplId={c.id} parties={parties} /></div>}
+            </div>
+          ))}
+        </>
+      )}
+    </TbModal>
+  );
+}
+
+const RT_COLS = "minmax(170px,1.4fr) minmax(150px,1.2fr) minmax(110px,.9fr) minmax(130px,1fr) 92px";
+function RateView({ data, err, parties, projects, proj, onProj, focus, onFocus, cards, onChanged }) {
+  const [q, setQ] = useState("");
+  const [only, setOnly] = useState(false);
+  const [all, setAll] = useState(false);
+  const [meth, setMeth] = useState(null);
+  const [rate, setRate] = useState(null);
+  const [lib, setLib] = useState(null);        // null | "list" | "new"
+  const [flash, setFlash] = useState("");
+  const fv = focus && focus.vendorId ? Number(focus.vendorId) : null;
+  if (err) return <ErrBox>{err}</ErrBox>;
+  if (!data) return <Empty>{t("common.loading_2")}</Empty>;
+  const can = data.can_edit;
+  const s = q.trim().toLowerCase();
+  const hit = (r) => !s || [r.name, r.project_name, ...r.vendors.flatMap((v) => [v.vendor_name, ...v.vehicles.map((x) => x.registration_no)])].some((x) => String(x || "").toLowerCase().includes(s));
+  const fits = (r) => hit(r) && (!only || r.pending > 0) && (!fv || r.vendors.some((v) => Number(v.vendor_id) === fv));
+  const routes = data.routes.filter(fits);
+  const live = routes.filter((r) => r.vendors.length > 0);
+  const idle = routes.filter((r) => r.vendors.length === 0);
+  const kmOn = data.km_rates.length > 0 || data.routes.some((r) => r.kind === "km");
+  const kmOf = (vid) => data.km_rates.find((x) => Number(x.vendor_id) === Number(vid));
+  const fvName = fv ? ((data.routes.flatMap((r) => r.vendors).find((v) => Number(v.vendor_id) === fv) || {}).vendor_name || "") : "";
+  const saved = (msg) => { setMeth(null); setRate(null); setFlash(msg); onChanged(); };
+  const head = (
+    <div style={{ display: "grid", gridTemplateColumns: RT_COLS, gap: 10, padding: "6px 14px", borderBottom: `1px solid ${T.b1}`, ...trHead }}>
+      <span>{t("triprate.h_kiska")}</span><span>{t("triprate.h_rate")}</span><span>{t("triprate.kab_se")}</span><span>{t("triprate.h_trip")}</span><span />
+    </div>
+  );
+  // Ek line — vendor (sab gaadi) ya uske neeche ek gaadi.
+  const line = (key, { name, indent, trk, oldCard, pending, pendFrom, trips, inherit, onOpen }) => (
+    <div key={key} style={{ display: "grid", gridTemplateColumns: RT_COLS, gap: 10, padding: "8px 14px", borderBottom: `1px solid ${T.b1}`, alignItems: "center", fontSize: 12.5 }}>
+      <span style={{ paddingLeft: indent ? 18 : 0, fontWeight: indent ? 600 : 700, color: indent ? T.t2 : T.t1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+      <span style={{ fontVariantNumeric: "tabular-nums" }}>
+        {trk.now ? <b style={{ color: T.t1 }}>{trRate(trk.now)}</b> : oldCard ? <><b style={{ color: T.t1 }}>{oldCard.name}</b> <span style={{ fontSize: 10.5, color: T.t4 }}>{t("triprate.purana_card")}</span></>
+          : inherit ? <span style={{ color: T.t3 }}>{inherit}</span> : pending > 0 ? <span style={{ color: T.amb, fontWeight: 700 }}>{t("triprate.rate_baaki")}</span> : <span style={{ color: T.t4 }}>—</span>}
+        {trk.next && trk.next.length > 0 && <span style={{ display: "block", fontSize: 11, color: T.blu }}>{t("triprate.phir", { rate: trRate(trk.next[0]), d: trDate(trk.next[0].from) })}</span>}
+      </span>
+      <span style={{ fontSize: 12, color: T.t3 }}>{trk.now ? trFrom(trk.now.from) : ""}</span>
+      <span style={{ fontSize: 12, color: pending ? T.amb : T.t3, fontWeight: pending ? 700 : 400 }}>{pending ? t("triprate.n_baaki_se", { n: pending, d: trDate(pendFrom) }) : trips ? t("tripbill.bd_n_trips", { n: trips }) : "—"}</span>
+      <span style={{ textAlign: "right" }}>{can && onOpen && (pending > 0 && !trk.now ? <Btn size="sm" onClick={onOpen}>{t("triprate.rate_bharo")}</Btn> : <button type="button" style={linkBtn(T.ind)} onClick={onOpen}>{trk.now ? t("triprate.badlo") : t("triprate.rate_bharo")}</button>)}</span>
+    </div>
+  );
+  const vendorLines = (v, at, opt = {}) => [
+    line("v" + v.vendor_id, { name: (v.vendor_name || t("tripbill.vendor_nahi")) + (opt.noAll ? "" : " · " + t("triprate.sab_gaadi_short")), trk: v, pending: v.pending, pendFrom: v.pending_from, trips: v.trips, inherit: opt.inherit,
+      onOpen: () => setRate({ ...at, vendor_id: v.vendor_id, vendor_name: v.vendor_name, track: v }) }),
+    ...v.vehicles.filter((x) => x.now || x.next.length || x.old_card).map((x) => line("x" + v.vendor_id + "-" + x.vehicle_id, { name: t("triprate.sirf", { reg: x.registration_no || "—" }), indent: true, trk: x, oldCard: x.now ? null : x.old_card, pending: 0, trips: x.trips,
+      onOpen: () => setRate({ ...at, vendor_id: v.vendor_id, vendor_name: v.vendor_name, vehicle_id: x.vehicle_id, registration_no: x.registration_no, track: x }) })),
+  ];
+  const und = (r) => [...new Set(r.vendors.flatMap((v) => v.vehicles.filter((x) => x.undecided).map((x) => x.registration_no)))];
+  const routeCard = (r) => {
+    const u = und(r);
+    return (
+      <div key={r.id} style={{ ...tbCardStyle, marginBottom: 10, borderColor: r.pending ? T.amb + "88" : T.b1 }}>
+        <div style={{ display: "flex", gap: 9, alignItems: "center", flexWrap: "wrap", padding: "10px 14px", background: T.surfaceB, borderBottom: r.vendors.length ? `1px solid ${T.b1}` : "none" }}>
+          <span style={{ fontSize: 13.5, fontWeight: 800, color: T.t1 }}>{r.name}</span>
+          <KindPill kind={r.kind} />
+          {r.kind && <span style={{ fontSize: 11.5, color: T.t3 }}>{trFrom(r.kind_from)}</span>}
+          {r.kind_next.length > 0 && <span style={{ fontSize: 11.5, color: T.blu, fontWeight: 600 }}>{t("triprate.phir", { rate: trKind(r.kind_next[0].kind), d: trDate(r.kind_next[0].from) })}</span>}
+          <span style={{ fontSize: 11.5, color: T.t4, flex: 1, minWidth: 100 }}>{[r.project_name, r.lead_km != null ? tbNum(r.lead_km) + " km" : ""].filter(Boolean).join(" · ")}</span>
+          {can && <button type="button" style={linkBtn(r.kind ? T.ind : T.amb)} onClick={() => setMeth(r)}>{r.kind ? t("triprate.tareeka_badlo") : t("triprate.tareeka_select")}</button>}
+          {can && r.kind !== "km" && <button type="button" style={linkBtn(T.ind)} onClick={() => setRate({ route: r })}>{t("triprate.add_rate")}</button>}
+        </div>
+        {r.vendors.length > 0 && (
+          <div style={{ overflowX: "auto" }}><div style={{ minWidth: 720 }}>
+            {head}
+            {r.vendors.flatMap((v) => vendorLines(v, r.kind === "km" ? { route: null } : { route: r }, r.kind === "km"
+              ? { noAll: true, inherit: (() => { const k = kmOf(v.vendor_id); return k && k.now ? t("triprate.km_card_se", { card: k.now.card_name }) : k && k.vehicles.some((x) => x.now || x.old_card) ? t("triprate.gaadi_ke_card_se") : null; })() }
+              : { inherit: !r.kind && !v.pending && (kmOf(v.vendor_id) || { vehicles: [] }).vehicles.some((x) => x.old_card && v.vehicles.some((y) => y.vehicle_id === x.vehicle_id)) ? t("triprate.gaadi_ke_card_se") : null }))}
+            {r.kind !== "km" && !r.kind && r.has_old_rate && <div style={{ padding: "7px 14px", fontSize: 11.5, color: T.t3 }}>{t("triprate.purana_route_rate", { amt: r.old_rate == null ? "₹" : tbMoney(r.old_rate) })}</div>}
+          </div></div>
+        )}
+        {u.length > 0 && <div style={{ padding: "7px 14px", fontSize: 11.5, color: T.amb, fontWeight: 600 }}>{t("triprate.u_note", { regs: u.join(", ") })}</div>}
+      </div>
+    );
+  };
+  const kmTop = data.routes.some((r) => r.kind === "km");   // koi Km route ho to upar, warna route ke neeche
+  const kmBlock = kmOn && !only && !s && (
+      <div style={{ ...tbCardStyle, marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 9, alignItems: "center", flexWrap: "wrap", padding: "10px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
+          <span style={{ fontSize: 13.5, fontWeight: 800, color: T.t1 }}>{t("triprate.km_ke_rate")}</span><KindPill kind="km" />
+          <span style={{ fontSize: 11.5, color: T.t3, flex: 1 }}>{t("triprate.km_ke_rate_sub")}</span>
+          {can && <button type="button" style={linkBtn(T.ind)} onClick={() => setRate({ route: null })}>{t("triprate.add_rate")}</button>}
+        </div>
+        <div style={{ overflowX: "auto" }}><div style={{ minWidth: 720 }}>
+          {head}
+          {data.km_rates.filter((v) => !fv || Number(v.vendor_id) === fv).flatMap((v) => vendorLines(v, { route: null }))}
+          {data.km_rates.length === 0 && <div style={{ padding: "12px 14px", fontSize: 12, color: T.t3 }}>{t("triprate.km_rate_nahi")}</div>}
+        </div></div>
+      </div>
+  );
+  return (
+    <div>
+      {flash && <TbFlash>{flash}</TbFlash>}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("triprate.khoj_ph")}
+          style={{ flex: 1, minWidth: 200, padding: "7px 11px", borderRadius: 7, border: `1.5px solid ${q ? T.ind : T.b1}`, fontSize: 12, fontFamily: "inherit", color: T.t1, background: T.surface, outline: "none" }} />
+        <PickSelect value={proj} onChange={(e) => onProj(e.target.value)} style={{ ...tbSel, borderColor: proj ? T.ind : T.b1 }}>
+          <option value="">{t("tripbill.all_projects")}</option>
+          {(projects || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </PickSelect>
+        <TrSeg size="sm" opts={[["all", t("triprate.sab_route")], ["due", t("triprate.rate_baaki_n", { n: data.pending })]]} value={only ? "due" : "all"} onChange={(k) => setOnly(k === "due")} />
+        {fv && <button type="button" onClick={() => onFocus(null)} style={{ ...linkBtn(T.ind), border: `1px solid ${T.indM}`, background: T.indL, borderRadius: 999, padding: "5px 11px" }}>{fvName || "#" + fv} ×</button>}
+        <button type="button" style={linkBtn(T.ind)} onClick={() => setLib("list")}>{t("triprate.km_cards")}</button>
+      </div>
+
+      {kmTop && kmBlock}
+      {live.map(routeCard)}
+      {live.length === 0 && <div style={tbCardStyle}><Empty>{only ? t("triprate.koi_baaki_nahi") : s || fv ? t("triprate.khoj_nahi") : t("triprate.vendor_trip_nahi")}</Empty></div>}
+      {!kmTop && kmBlock}
+      {idle.length > 0 && !only && (
+        <div style={{ marginTop: 14 }}>
+          <button type="button" style={linkBtn(T.t3)} onClick={() => setAll((v) => !v)}>{(all || s ? "▾ " : "▸ ") + t("triprate.baaki_route", { n: idle.length })}</button>
+          {(all || s) && <div style={{ marginTop: 8 }}>{idle.map(routeCard)}</div>}
+        </div>
+      )}
+
+      {meth && <TripMethodModal route={meth} onClose={() => setMeth(null)} onSaved={saved} />}
+      {rate && <TripRateModal at={rate} board={data} parties={parties} onNewCard={() => setLib("new")} onClose={() => setRate(null)} onSaved={saved} />}
+      {lib && <KmCardsModal cards={(cards && cards.list) || []} parties={parties} canEdit={can} startNew={lib === "new"} onClose={() => setLib(null)} onChanged={onChanged} />}
+    </div>
+  );
+}
+
+// ── REPORT: Gaadi ka kaam — GET /trips/rates/work ───────────────────
+const WK_COLS = "minmax(150px,1.4fr) minmax(150px,1.3fr) 64px 58px 78px 90px minmax(110px,1fr)";
+function WorkView({ projects }) {
+  const m0 = new Date(); m0.setDate(1);
+  const [from, setFrom] = useState(m0.toLocaleDateString("en-CA"));
+  const [to, setTo] = useState(tbToday());
+  const [proj, setProj] = useState("");
+  const [grp, setGrp] = useState("");
+  const [st, setSt] = useState({ state: "loading" });
+  const [open, setOpen] = useState(null);       // "id|group"
+  const [det, setDet] = useState({});
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const qsp = useMemo(() => ({ from, to, project_id: proj, group: grp }), [from, to, proj, grp]);
+  useEffect(() => {
+    let alive = true;
+    setSt((p) => ({ ...p, state: "loading" })); setOpen(null); setDet({});
+    api.get("/trips/rates/work?" + qs(qsp)).then((r) => { if (alive) setSt(r && r.success && r.data ? { state: "ok", d: r.data } : { state: "error", msg: srvMsg(r) }); })
+      .catch(() => { if (alive) setSt({ state: "error", msg: t("tripbill.load_fail") }); });
+    return () => { alive = false; };
+  }, [qsp]);
+  const toggle = (x) => {
+    const k = x.vehicle_id + "|" + x.group;
+    if (open === k) { setOpen(null); return; }
+    setOpen(k);
+    if (!det[k]) api.get(`/trips/rates/work/${x.vehicle_id}?` + qs({ ...qsp, group: x.group })).then((r) => setDet((m) => ({ ...m, [k]: r && r.success ? r.data : { days: [], routes: [] } }))).catch(() => setDet((m) => ({ ...m, [k]: { days: [], routes: [] } })));
+  };
+  const kindL = (x) => t("triprate.k_" + x.kind);
+  const rows = (st.d && st.d.rows) || [];
+  const tot = (st.d && st.d.totals) || {};
+  const COLS = [
+    { label: t("machinery.tv_h_vehicle"), w: 16, excel: trReg }, { label: t("triprate.h_naam"), w: 22, excel: (x) => x.name || "" }, { label: t("triprate.h_kiski"), w: 18, excel: kindL },
+    { label: t("common.vendor"), w: 22, excel: (x) => x.vendor_name || "" }, { label: t("machinery.tv_h_trips"), w: 8, excel: (x) => x.trips }, { label: t("triprate.h_din"), w: 8, excel: (x) => x.days },
+    { label: t("triprate.h_roz"), w: 10, excel: (x) => x.per_day }, { label: t("triprate.h_km"), w: 10, excel: (x) => x.km }, { label: t("triprate.h_qty"), w: 16, excel: (x) => trQty(x.qty) },
+  ];
+  const fname = "gaadi-ka-kaam-" + from + "-to-" + to;
+  const xls = async () => { setBusy("xls"); setErr(""); try { await exportExcel(rows, COLS, fname, t("triprate.gaadi_ka_kaam")); } catch (e) { setErr(e.message); } setBusy(""); };
+  const pdf = async () => { setBusy("pdf"); setErr(""); try { saveBlob(await fetchReportPdf("/trips/rates/work.pdf", qsp), fname + ".pdf"); } catch (e) { setErr(e.message); } setBusy(""); };
+  const tile = (label, value, sub) => (
+    <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, padding: "9px 13px" }}>
+      <div style={tbLbl}>{label}</div><div style={{ fontSize: 17, fontWeight: 800, color: T.t1, fontVariantNumeric: "tabular-nums" }}>{value}</div>
+      {sub && <div style={{ fontSize: 10.5, color: T.amb }}>{sub}</div>}
+    </div>
+  );
+  const sub = (title, list, first) => (
+    <div style={{ flex: "1 1 340px", minWidth: 300 }}>
+      <div style={{ ...trHead, padding: "4px 0" }}>{title}</div>
+      {list.map((x, i) => (
+        <div key={i} style={{ display: "grid", gridTemplateColumns: "minmax(120px,1.5fr) 52px 76px 100px", gap: 8, padding: "5px 0", borderBottom: `1px solid ${T.b1}`, fontSize: 12, color: T.t2 }}>
+          {first(x)}<span style={{ ...trNum, fontWeight: 700, color: T.t1 }}>{x.trips}</span><span style={trNum}>{tbNum(x.km)} km</span><span style={trNum}>{trQty(x.qty) || "—"}</span>
+        </div>
+      ))}
+    </div>
+  );
+  return (
+    <div>
+      <div style={{ ...tbCardStyle, padding: "10px 14px", marginBottom: 12, display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div><div style={rcLbl}>{t("common.from")}</div><input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} style={tbDateS} /></div>
+        <div><div style={rcLbl}>{t("common.to")}</div><input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} style={tbDateS} /></div>
+        <div><div style={rcLbl}>{t("common.project")}</div>
+          <PickSelect value={proj} onChange={(e) => setProj(e.target.value)} style={{ ...tbSel, borderColor: proj ? T.ind : T.b1 }}>
+            <option value="">{t("tripbill.all_projects")}</option>
+            {(projects || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </PickSelect></div>
+        <TrSeg size="sm" opts={[["", t("triprate.g_sab")], ["fleet", t("triprate.g_fleet")], ["vendor", t("triprate.g_vendor")]]} value={grp} onChange={setGrp} />
+        <span style={{ flex: 1 }} />
+        {canMach("export") && <>
+          <Btn size="sm" ghost icon={IcSheet} disabled={!rows.length || !!busy} onClick={xls}>{t("common.excel")}</Btn>
+          <Btn size="sm" ghost icon={IcFile} disabled={!rows.length || !!busy} onClick={pdf}>{busy === "pdf" ? t("common.loading_2") : t("triprate.pdf")}</Btn>
+        </>}
+      </div>
+      {err && <ErrBox>{err}</ErrBox>}
+      {st.state === "loading" && !st.d && <Empty>{t("common.loading_2")}</Empty>}
+      {st.state === "error" && <ErrBox>{st.msg}</ErrBox>}
+      {st.d && st.state !== "error" && (
+        <div style={{ opacity: st.state === "loading" ? 0.5 : 1 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 8, marginBottom: 12 }}>
+            {tile(t("triprate.h_gaadi"), tot.vehicles || 0)}{tile(t("machinery.tv_h_trips"), tot.trips || 0)}{tile(t("triprate.h_km"), tbNum(tot.km || 0))}
+            {tile(t("triprate.h_qty"), trQty(tot.qty) || "—", tot.no_qty ? t("triprate.bina_qty", { n: tot.no_qty }) : "")}
+          </div>
+          {rows.length === 0 ? <Empty>{t("triprate.kaam_nahi")}</Empty> : (
+            <div style={{ ...tbCardStyle, overflowX: "auto" }}><div style={{ minWidth: 800 }}>
+              <div style={{ display: "grid", gridTemplateColumns: WK_COLS, gap: 10, padding: "8px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, ...trHead }}>
+                <span>{t("machinery.tv_h_vehicle")}</span><span>{t("triprate.h_kiski")}</span><span style={trNum}>{t("machinery.tv_h_trips")}</span><span style={trNum}>{t("triprate.h_din")}</span>
+                <span style={trNum}>{t("triprate.h_roz")}</span><span style={trNum}>{t("triprate.h_km")}</span><span style={trNum}>{t("triprate.h_qty")}</span>
+              </div>
+              {rows.map((x) => {
+                const k = x.vehicle_id + "|" + x.group, on = open === k, dd = det[k];
+                return (
+                  <div key={k} style={{ borderBottom: `1px solid ${T.b1}` }}>
+                    <div onClick={() => toggle(x)} style={{ display: "grid", gridTemplateColumns: WK_COLS, gap: 10, padding: "9px 14px", alignItems: "center", fontSize: 12.5, color: T.t2, cursor: "pointer", background: on ? T.indL + "66" : "transparent" }}>
+                      <span style={{ minWidth: 0 }}><b style={{ color: T.t1 }}>{(on ? "▾ " : "▸ ") + trReg(x)}</b>{x.registration_no && x.name && x.name !== x.registration_no && <span style={{ display: "block", fontSize: 10.5, color: T.t4, paddingLeft: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.name}</span>}</span>
+                      <span style={{ fontSize: 12 }}>{kindL(x)}{x.vendor_name ? <span style={{ color: T.t4 }}> · {x.vendor_name}</span> : null}</span>
+                      <span style={{ ...trNum, fontWeight: 800, color: T.t1 }}>{x.trips}</span><span style={trNum}>{x.days}</span><span style={trNum}>{tbNum(x.per_day)}</span>
+                      <span style={trNum}>{tbNum(x.km)}</span><span style={trNum}>{trQty(x.qty) || "—"}{x.no_qty ? <span title={t("triprate.bina_qty", { n: x.no_qty })} style={{ color: T.amb }}> *</span> : null}</span>
+                    </div>
+                    {on && (
+                      <div style={{ display: "flex", gap: 26, flexWrap: "wrap", padding: "6px 14px 14px 28px", background: T.surfaceB }}>
+                        {!dd ? <span style={{ fontSize: 12, color: T.t4 }}>{t("common.loading_2")}</span> : <>
+                          {sub(t("triprate.din_wise"), dd.days, (y) => <span>{trDate(y.date)}<span style={{ display: "block", fontSize: 10.5, color: T.t4 }}>{(y.routes || []).map((r) => (r.route_name || "—") + " (" + r.trips + ")").join(", ")}</span></span>)}
+                          {sub(t("triprate.route_wise"), dd.routes, (y) => <span>{y.route_name || "—"}</span>)}
+                        </>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div></div>
+          )}
+          {tot.no_qty > 0 && rows.length > 0 && <div style={{ fontSize: 11.5, color: T.t3, marginTop: 8 }}>{t("triprate.bina_qty_note")}</div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -5106,225 +5225,112 @@ function ReportView({ projects }) {
   );
 }
 
-// Upar sub-tab: Rate baaki · Vendor / Gaadi · Billing · Bills · Rate card · Report.
-// Billing = Finance Create, Bills = Finance View (admin hamesha); Rate card tabhi
-// jab server /rate-templates deta hai (purana server / ijazat nahi = nahi).
-function TripVehiclesTab({ tv, from, to, onRange, onReload, parties, projects, q, onQ, view, onView, cities, setCities }) {
-  // City ki chhanni — yaad rehti hai (agli baar wahi city); sirf Rate card view me.
-  const [fCity, setFCity] = useState(() => { try { return localStorage.getItem("tv_city") || ""; } catch (e) { return ""; } });
-  useEffect(() => { try { localStorage.setItem("tv_city", fCity); } catch (e) { /* storage band */ } }, [fCity]);
-  const cityOpts = useMemo(() => {
-    const m = new Map(); let none = 0;
-    (tv.rows || []).forEach((g) => (g.vehicles || []).forEach((v) => {
-      if (v.vendor_changed || Number(v.is_active) === 0) return;
-      if (v.city_id == null) { none += 1; return; }
-      const k = String(v.city_id);
-      const c = m.get(k) || { id: k, name: v.city_name || "#" + k, n: 0 };
-      c.n += 1; m.set(k, c);
-    }));
-    return { list: [...m.values()].sort((a, b) => a.name.localeCompare(b.name)), none };
-  }, [tv.rows]);
-  // Chuni city (ya "City nahi") ab list me nahi (gaadi hat gayi / doosri company) → Sab city.
-  // Server jawab de chuka ho tabhi — warna fail hone par yaad ki hui city mit jaati.
-  useEffect(() => {
-    if (!fCity || tv.state !== "ok") return;
-    const gone = fCity === "none" ? cityOpts.none === 0 : !cityOpts.list.some((c) => c.id === fCity);
-    if (gone) setFCity("");
-  }, [cityOpts, fCity, tv.state]);
-  const cityOk = useCallback((v) => !fCity || (fCity === "none" ? v.city_id == null : String(v.city_id) === fCity), [fCity]);
-  const cityName = fCity === "none" ? t("trip_tracking.tc_city_nahi") : ((cityOpts.list.find((c) => c.id === fCity) || {}).name || "");
-  const cityBar = <CityBar opts={cityOpts} value={fCity} onChange={setFCity} />;
-
-  const [form, setForm] = useState(null);          // null | {} nayi | gaadi (edit)
-  const [removing, setRemoving] = useState(null);
-  // Server ke gate jaise (5 Oct 2026): nayi gaadi = Equipment Entry (ya Create),
-  // badlo = Equipment Edit, hatao = Machinery Delete, card / rate / "Mahina" =
-  // sirf Finance Create (rateGate), bill banana = Finance Create, bill dekhna = Finance View.
-  const canAdd = canEntry("Equipment");
-  const canEdit = can("Equipment", "edit");
-  const canRemove = canRemoveMachine();
-  const canRates = canEditRates();
-  const canMake = canMakeBill();
-  const showBills = canSeeBills();
-
-  // Rate card + naam wale cards. null = aa rahe / purana server.
-  const [cards, setCards] = useState(null);
-  const loadCards = useCallback(() => {
-    api.get("/trips/rate-templates")
-      .then((r) => setCards(r && r.success ? {
-        list: Array.isArray(r.data) ? r.data : [],
-        legacy: Array.isArray(r.legacy_cards) ? r.legacy_cards : [],
-      } : null))
-      .catch(() => setCards(null));
-  }, []);
-  useEffect(() => { loadCards(); }, [loadCards]);
-  // Rate baaki — GET /trips/office/rate-pending (D1 wali fleet gaadi bhi).
-  const [rp, setRp] = useState({ state: "loading", trips: 0, vehicles: [] });
-  const loadRp = useCallback(() => {
-    api.get("/trips/office/rate-pending")
-      .then((r) => {
-        const d = tbBody(r);
-        setRp(d && Array.isArray(d.vehicles) ? { state: "ok", trips: Number(d.trips) || 0, vehicles: d.vehicles } : { state: "error", trips: 0, vehicles: [] });
-      })
-      .catch(() => setRp({ state: "error", trips: 0, vehicles: [] }));
-  }, []);
-  useEffect(() => { loadRp(); }, [loadRp]);
-  // /trips/trucks — edit ke liye poori row aur "Gaadi select karo" ki list.
-  const [trucks, setTrucks] = useState(null);
-  const loadTrucks = useCallback(() => {
-    api.get("/trips/trucks").then((r) => setTrucks(r && r.success && Array.isArray(r.data) ? r.data : [])).catch(() => setTrucks([]));
-  }, []);
-  useEffect(() => { loadTrucks(); }, [loadTrucks]);
-  // Picker ki list: trip gaadi + fleet ki kiraye ki gaadi (D1) — wo jo Rate baaki me hain
-  // par /trips/trucks ki list me nahi aatin.
-  const pickTrucks = useMemo(() => {
-    if (!trucks) return null;
-    const have = new Set(trucks.map((r) => r.id));
-    const extra = rp.vehicles.filter((v) => !have.has(v.id)).map((v) => ({
-      id: v.id, name: v.name, registration_no: v.registration_no, vendor_id: v.vendor_id, vendor_name: v.vendor_name, capacity: v.capacity,
-      trip_billing: v.trip_billing == null ? "unset" : v.trip_billing, rate_card_id: v.rate_card_id || null, rate_card_name: v.rate_card_name || null,
-      is_active: 1, is_trip_vehicle: true, city_id: v.city_id == null ? null : v.city_id, city_name: v.city_name || null,
-    }));
-    return [...trucks, ...extra];
-  }, [trucks, rp.vehicles]);
-
-  const [edit, setEdit] = useState(null);          // card editor: null | {} | card | { _seed }
-  const [pick, setPick] = useState(null);          // { tpl, baaki } — "Gaadi select karo"
-  const [flash, setFlash] = useState("");
-  const [cardFor, setCardFor] = useState(null);    // gaadi-wise "Card lagao"
-  const [page, setPage] = useState(null);          // Vehicle page: { vehicle, from, to, projectId }
-  const [rk, setRk] = useState(0);                 // vendor list dobara mangane ki chaabi
-  const [vProj, setVProj] = useState("");          // Vendor / Gaadi ka project chhanni
-  const [billVendor, setBillVendor] = useState(null);
-  const [billFocus, setBillFocus] = useState(null);
-  // Save ke baad sab dobara.
-  const refresh = () => { onReload(); loadCards(); loadTrucks(); loadRp(); setRk((k) => k + 1); };
-  const openPick = (c) => { setEdit(null); setFlash(""); setPick({ tpl: c, baaki: true }); onView("ratecard"); };
-  const openNewCard = () => { setPick(null); setFlash(""); setEdit({}); onView("ratecard"); };
-  const editOf = (r) => ({ ...r, vendor_id: truckVendorId(r) });
-  const openVehicle = (v, projectId, rng) => setPage({ vehicle: v, projectId: projectId || "", from: (rng && rng.from) || from, to: (rng && rng.to) || to });
-
-  const setMonthly = async (v) => {
-    const reg = v.registration_no || v.name || "#" + v.id;
-    if (!window.confirm(t("tripbill.rb_mahina_confirm", { reg }))) return;
-    const r = await api.patch(`/trips/vehicles/${v.id}/billing`, { trip_billing: "monthly" });
-    if (!r || r.success === false) { window.alert(srvMsg(r)); return; }
-    setFlash(t("tripbill.rb_mahina_done", { reg }));
-    refresh();
-  };
-  // Card lagao ke liye gaadi ki shakal (Vendor / Gaadi ki row se).
-  const cardVeh = (v, g) => {
-    const tr = (trucks || []).find((x) => x.id === v.id);
-    const cid = tr ? tr.rate_card_id : ((cards && cards.list.find((c) => c.name === v.rate_card_name)) || {}).id;
-    return { id: v.id, name: v.name, registration_no: v.registration_no, vendor_id: g.vendor_id, vendor_name: g.vendor_name || null,
-      capacity: v.capacity, trip_billing: v.trip_billing, rate_card_id: cid || null, rate_card_name: v.rate_card_name || null };
-  };
-
-  const subs = [
-    { id: "ratebaaki", l: t("tripbill.sub_rate_baaki", { n: rp.state === "ok" ? rp.vehicles.length : "…" }), warn: rp.state === "ok" && rp.vehicles.length > 0 },
-    { id: "vendor", l: t("tripbill.sub_vendor") },
-    ...(canMake ? [{ id: "billing", l: t("tripbill.sub_billing") }] : []),
-    ...(showBills ? [{ id: "bills", l: t("tripbill.sub_bills") }] : []),
-    ...(cards ? [{ id: "ratecard", l: t("machinery.tv_view_ratecard") }] : []),
-    { id: "report", l: t("tripbill.sub_report") },
-  ];
-  const curView = subs.some((s) => s.id === view) ? view : "vendor";
-
-  const switcher = (
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
-      {subs.map((s) => {
-        const on = curView === s.id;
-        return (
-          <button key={s.id} type="button" onClick={() => onView(s.id)} aria-pressed={on}
-            style={{ padding: "7px 14px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: on ? 700 : 600,
-              border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface, color: on ? T.ind : (s.warn ? T.amb : T.t2) }}>{s.l}</button>
-        );
-      })}
-    </div>
-  );
-  const cardModal = cardFor && cards && (
-    <CardPickModal vehicle={cardFor} cards={cards} parties={parties} onClose={() => setCardFor(null)}
-      onSaved={(msg) => { setCardFor(null); setFlash(msg); refresh(); }} />
-  );
-
+// Bill = naya banana + bane hue, ek hi jagah.
+function BillHome({ canMake, showBills, vendorPre }) {
+  const [v, setV] = useState(canMake ? "new" : "list");
+  const [focus, setFocus] = useState(null);
+  useEffect(() => { if (vendorPre && canMake) setV("new"); }, [vendorPre, canMake]);
   return (
     <div>
-      {switcher}
-      {flash && curView !== "ratecard" && <TbFlash>{flash}</TbFlash>}
+      {canMake && showBills && <div style={{ marginBottom: 12 }}><TrSeg opts={[["new", t("triprate.bill_naya")], ["list", t("triprate.bill_bane")]]} value={v} onChange={setV} /></div>}
+      {v === "new" && canMake && <BillingView vendorPre={vendorPre} canSeeBillList={showBills} onBills={(id) => { setFocus(id); setV("list"); }} />}
+      {v === "list" && showBills && <BillsView openId={focus} onOpened={() => setFocus(null)} />}
+    </div>
+  );
+}
+function ReportHome({ projects }) {
+  const [v, setV] = useState("work");
+  return (
+    <div>
+      <div style={{ marginBottom: 12, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <TrSeg opts={[["work", t("triprate.gaadi_ka_kaam")], ["trips", t("triprate.trip_wise")]]} value={v} onChange={setV} />
+        <span style={{ fontSize: 12, color: T.t3 }}>{v === "work" ? t("triprate.gaadi_ka_kaam_sub") : t("triprate.trip_wise_sub")}</span>
+      </div>
+      {v === "work" ? <WorkView projects={projects} /> : <ReportView projects={projects} />}
+    </div>
+  );
+}
 
-      {curView === "ratebaaki" && (
-        <RateBaakiView rp={rp} cards={cards} canRates={canRates && !!cards}
-          onVehicle={(v) => openVehicle(v, "", { from: tbYmd(v.oldest_trip_date) || from, to: tbToday() })}
-          onCard={(v) => setCardFor({ id: v.id, name: v.name, registration_no: v.registration_no, vendor_id: v.vendor_id, vendor_name: v.vendor_name,
-            capacity: v.capacity, trip_billing: v.trip_billing, rate_card_id: v.rate_card_id || null, rate_card_name: v.rate_card_name || null })}
-          onMonthly={setMonthly} onPick={openPick} onNewCard={openNewCard} />
+// Upar char tab: Gaadi (kaunsi gaadi, paisa kaise) · Rate (route ka tareeka aur ₹) ·
+// Bill (Finance) · Report. Purane chhe (Rate baaki, Vendor / Gaadi, Billing, Bills,
+// Rate card, Report) inhi me mil gaye — 2 Dec 2026.
+const TV_OLD = { ratebaaki: "rate", vendor: "gaadi", billing: "bill", bills: "bill", ratecard: "rate" };
+function TripVehiclesTab({ from, to, onReload, parties, projects, q, onQ, view, onView, cities, setCities }) {
+  const [form, setForm] = useState(null);          // null | {} nayi | gaadi (edit)
+  const [removing, setRemoving] = useState(null);
+  const [proj, setProj] = useState("");
+  const [focus, setFocus] = useState(null);        // Rate tab: sirf is vendor ke route
+  const [billVendor, setBillVendor] = useState(null);
+  const [page, setPage] = useState(null);          // gaadi ka page
+  // Server ke gate jaise: nayi gaadi = Equipment Entry (ya Create), badlo = Equipment
+  // Edit, hatao = Machinery Delete, rate = Finance Create, bill banana = Finance
+  // Create, bill dekhna = Finance View.
+  const canAdd = canEntry("Equipment"), canEdit = can("Equipment", "edit"), canRemove = canRemoveMachine();
+  const canMake = canMakeBill(), showBills = canSeeBills();
+
+  const [veh, setVeh] = useState({});              // { data } | { err }
+  const [board, setBoard] = useState({});
+  const [cards, setCards] = useState(null);
+  const [trucks, setTrucks] = useState(null);
+  const [ready, setReady] = useState(null);
+  const [rk, setRk] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const p = proj ? "?project_id=" + proj : "";
+    api.get("/trips/rates/vehicles" + p).then((r) => { if (alive) setVeh(r && r.success ? { data: r.data } : { err: srvMsg(r) }); }).catch(() => { if (alive) setVeh({ err: t("tripbill.load_fail") }); });
+    api.get("/trips/rates/board" + p).then((r) => { if (alive) setBoard(r && r.success ? { data: { ...r.data, can_edit: r.can_edit, money_hidden: r.money_hidden } } : { err: srvMsg(r) }); }).catch(() => { if (alive) setBoard({ err: t("tripbill.load_fail") }); });
+    return () => { alive = false; };
+  }, [proj, rk]);
+  useEffect(() => {
+    let alive = true;
+    api.get("/trips/rate-templates").then((r) => { if (alive) setCards(r && r.success ? { list: Array.isArray(r.data) ? r.data : [] } : null); }).catch(() => {});
+    api.get("/trips/trucks").then((r) => { if (alive) setTrucks(r && r.success && Array.isArray(r.data) ? r.data : []); }).catch(() => {});
+    api.get("/trips/office/vendors?from=2000-01-01&to=" + tbToday()).then((r) => { const d = tbBody(r); if (alive) setReady(Array.isArray(d) ? d : []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [rk]);
+  const refresh = () => { onReload(); setRk((k) => k + 1); };
+  const readyOf = (vid) => Number(((ready || []).find((x) => Number(x.vendor_id) === Number(vid)) || {}).ready_trips) || 0;
+  const counts = (veh.data && veh.data.counts) || {};
+  const asks = (counts.pending || 0) + (counts.requests || 0);
+  const subs = [
+    { id: "gaadi", l: t("triprate.tab_gaadi"), n: asks },
+    { id: "rate", l: t("triprate.tab_rate"), n: (board.data && board.data.pending) || 0 },
+    ...(canMake || showBills ? [{ id: "bill", l: t("triprate.tab_bill"), n: 0 }] : []),
+    { id: "report", l: t("tripbill.sub_report"), n: 0 },
+  ];
+  const want = TV_OLD[view] || view;
+  const cur = subs.some((x) => x.id === want) ? want : "gaadi";
+  const editOf = (v) => { const tr = (trucks || []).find((x) => x.id === v.id); return tr ? { ...tr, vendor_id: truckVendorId(tr) } : { ...v }; };
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+        {subs.map((x) => {
+          const on = cur === x.id;
+          return (
+            <button key={x.id} type="button" onClick={() => onView(x.id)} aria-pressed={on}
+              style={{ padding: "7px 16px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit", fontSize: 12.5, fontWeight: on ? 700 : 600, display: "inline-flex", gap: 7, alignItems: "center",
+                border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface, color: on ? T.ind : T.t2 }}>{x.l}
+              {x.n > 0 && <span style={{ fontSize: 10.5, fontWeight: 800, background: T.ambL, color: T.amb, borderRadius: 8, padding: "1px 7px", fontVariantNumeric: "tabular-nums" }}>{x.n}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {cur === "gaadi" && (
+        <GaadiView data={veh.data} err={veh.err} parties={parties} projects={projects} proj={proj} onProj={setProj} q={q} onQ={onQ}
+          canAdd={canAdd} canEdit={canEdit} canRemove={canRemove} canMake={canMake} readyOf={readyOf}
+          onAdd={() => setForm({})} onEdit={(v) => setForm(editOf(v))} onRemove={setRemoving} onChanged={refresh}
+          onVehicle={(v) => setPage({ vehicle: v, from: v.first_date || from, to: tbToday() > to ? tbToday() : to })}
+          onRate={(f) => { setFocus(f); onView("rate"); }} onBill={(vid) => { setBillVendor(vid); onView("bill"); }} />
       )}
-
-      {curView === "vendor" && (
-        <>
-          <div style={{ background: T.surface, borderRadius: 8, border: `1px solid ${T.b1}`, padding: "8px 12px", marginBottom: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: T.t2 }}>{t("common.from")}</span>
-            <input type="date" value={from} max={to} onChange={(e) => e.target.value && onRange(e.target.value, to)} style={tbDateS} />
-            <span style={{ fontSize: 12, fontWeight: 600, color: T.t2 }}>{t("common.to")}</span>
-            <input type="date" value={to} min={from} onChange={(e) => e.target.value && onRange(from, e.target.value)} style={tbDateS} />
-            <PickSelect value={vProj} onChange={(e) => setVProj(e.target.value)} style={{ ...tbSel, borderColor: vProj ? T.ind : T.b1 }}>
-              <option value="">{t("tripbill.all_projects")}</option>
-              {(projects || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </PickSelect>
-            <span style={{ flex: 1 }} />
-            {canAdd && <Btn size="sm" icon={IcAdd} onClick={() => setForm({})}>{t("machinery.tv_add")}</Btn>}
-          </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
-            <input value={q || ""} onChange={(e) => onQ(e.target.value)} placeholder={t("machinery.tv_khoj_ph")}
-              style={{ flex: 1, minWidth: 220, padding: "7px 11px", borderRadius: 7, border: `1.5px solid ${q ? T.ind : T.b1}`, fontSize: 12, fontFamily: "inherit", color: T.t1, background: T.surface, outline: "none" }} />
-            {(q || vProj) && <button type="button" onClick={() => { onQ(""); setVProj(""); }} style={linkBtn(T.ind)}>{t("common.clear")}</button>}
-          </div>
-          <TbVendorVehicles projectId={vProj} from={from} to={to} q={q} reloadKey={rk}
-            emptyHint={t("machinery.tv_empty_hint")}
-            onVehicle={(v) => openVehicle(v, vProj)}
-            vendorExtra={(g) => (canMake && g.vendor_id != null && Number(g.ready_trips) > 0
-              ? <Btn size="sm" ghost onClick={() => { setBillVendor(g.vendor_id); onView("billing"); }}>{t("tripbill.vv_bill_banao")}</Btn> : null)}
-            vehicleExtra={(v, g) => {
-              const tr = !v.is_fleet ? (trucks || []).find((x) => x.id === v.id) : null;
-              const cardable = canRates && !!cards && v.trip_billing !== "own" && v.trip_billing !== "monthly";
-              return (
-                <>
-                  {cardable && <button type="button" onClick={() => setCardFor(cardVeh(v, g))} style={linkBtn(T.ind)}>{v.rate_card_name ? t("trip_tracking.tc_card_badlo") : t("tripbill.rb_card_lagao")}</button>}
-                  {tr && canEdit && <Btn size="sm" ghost onClick={() => setForm(editOf(tr))}>{t("common.edit_2")}</Btn>}
-                  {tr && canRemove && <Btn size="sm" ghost style={{ color: T.red }} onClick={() => setRemoving(tr)}>{t("machinery.tv_hatao")}</Btn>}
-                </>
-              );
-            }} />
-        </>
+      {cur === "rate" && (
+        <RateView data={board.data} err={board.err} parties={parties} projects={projects} proj={proj} onProj={setProj} focus={focus} onFocus={setFocus} cards={cards} onChanged={refresh} />
       )}
+      {cur === "bill" && <BillHome canMake={canMake} showBills={showBills} vendorPre={billVendor} />}
+      {cur === "report" && <ReportHome projects={projects} />}
 
-      {curView === "billing" && canMake && (
-        <BillingView vendorPre={billVendor} canSeeBillList={showBills}
-          onBills={(id) => { setBillFocus(id); onView("bills"); }} />
-      )}
-
-      {curView === "bills" && showBills && <BillsView openId={billFocus} onOpened={() => setBillFocus(null)} />}
-
-      {curView === "ratecard" && cards && (
-        <>
-          {cityBar}
-          <RateCardView cards={cards} trucks={pickTrucks} tvRows={tv.rows} parties={parties} canRates={canRates} cityOk={cityOk} cityName={fCity ? cityName : ""}
-            edit={edit} onEdit={setEdit} pick={pick} onPick={setPick} flash={flash} onFlash={setFlash}
-            onChanged={refresh} onGaadi={(r) => setCardFor(r)} />
-        </>
-      )}
-
-      {curView === "report" && <ReportView projects={projects} />}
-
-      <TripVehicleForm open={!!form} vehicle={form} parties={parties} onClose={() => setForm(null)} onSaved={refresh}
-        cities={cities} setCities={setCities} defaultCity={fCity && fCity !== "none" ? fCity : ""} />
-      <RemoveMachineModal open={!!removing} onClose={() => setRemoving(null)}
-        machine={removing ? { id: removing.id, name: removing.registration_no } : null} onRemoved={refresh} />
-      {cardModal}
-      {page && (
-        <TbVehiclePage key={page.vehicle.id} vehicle={page.vehicle} projectId={page.projectId} from={page.from} to={page.to} showBills={showBills}
-          onClose={() => setPage(null)} onChanged={() => { onReload(); loadRp(); setRk((k) => k + 1); }} />
-      )}
+      <TripVehicleForm open={!!form} vehicle={form} parties={parties} onClose={() => setForm(null)} onSaved={refresh} cities={cities} setCities={setCities} defaultCity="" />
+      <RemoveMachineModal open={!!removing} onClose={() => setRemoving(null)} machine={removing ? { id: removing.id, name: removing.registration_no || removing.name } : null} onRemoved={refresh} />
+      {page && <TbVehiclePage key={page.vehicle.id} vehicle={page.vehicle} projectId={proj} from={page.from} to={page.to} showBills={showBills} onClose={() => setPage(null)} onChanged={refresh} />}
     </div>
   );
 }
@@ -8636,15 +8642,15 @@ function MachineryModule() {
   // Trip vehicles tab — apna date range (mahine ki shuruaat se aaj tak).
   // state: loading → ok | missing | error. "missing" = purana server (404) ya
   // ijazat nahi (403) — tab tab dikhta hi nahi, baaki screen pehle jaisi.
-  const [tvFrom, setTvFrom] = useState(repMonthStart.toLocaleDateString("en-CA"));
-  const [tvTo, setTvTo] = useState(new Date().toLocaleDateString("en-CA"));
+  const [tvFrom] = useState(repMonthStart.toLocaleDateString("en-CA"));
+  const [tvTo] = useState(new Date().toLocaleDateString("en-CA"));
   const [tv, setTv] = useState({ state: "loading", rows: [] });
   // Trip vehicles ki khoj — yahan isliye ki Ctrl+K (App.js) number bhar kar
   // seedha is tab par la sake.
   const [tvQ, setTvQ] = useState("");
-  // Trips & Billing ka sub-tab (7 Oct 2026): ratebaaki | vendor | billing | bills | ratecard | report.
-  // Yahan isliye ki Ctrl+K hamesha Vendor / Gaadi par laaye.
-  const [tvView, setTvView] = useState("vendor");
+  // Trips & Billing ka sub-tab (2 Dec 2026): gaadi | rate | bill | report.
+  // Yahan isliye ki Ctrl+K hamesha Gaadi par laaye.
+  const [tvView, setTvView] = useState("gaadi");
   const loadTv = useCallback(async () => {
     const r = await api.get(`/trips/vehicles-summary?from=${tvFrom}&to=${tvTo}`).catch(() => null);
     setTv((p) => {
@@ -8699,7 +8705,7 @@ function MachineryModule() {
       // Purana (15 s se zyada) hand-off nahi — kabhi navigation ruk gaya ho to
       // baad me Machinery kholne par achanak koi aur machine na khule.
       if (!h || !h.id || !(Date.now() - Number(h.at || 0) < 15000)) return;
-      if (h.kind === "trip") { setOpenId(null); setTvQ(String(h.q || "")); setTvView("vendor"); setTab("tripv"); }
+      if (h.kind === "trip") { setOpenId(null); setTvQ(String(h.q || "")); setTvView("gaadi"); setTab("tripv"); }
       else { setTab("fleet"); setOpenId(Number(h.id)); }
     };
     take();
@@ -8805,9 +8811,8 @@ function MachineryModule() {
             </div>
 
             {curTab === "tripv" && (
-              <TripVehiclesTab tv={tv} from={tvFrom} to={tvTo} parties={parties} projects={projects} onReload={loadTv} q={tvQ} onQ={setTvQ} cities={cities} setCities={setCities}
-                view={tvView} onView={setTvView}
-                onRange={(f, t2) => { setTvFrom(f); setTvTo(t2); }} />
+              <TripVehiclesTab from={tvFrom} to={tvTo} parties={parties} projects={projects} onReload={loadTv} q={tvQ} onQ={setTvQ} cities={cities} setCities={setCities}
+                view={tvView} onView={setTvView} />
             )}
 
             {curTab === "requests" && (
@@ -8893,6 +8898,7 @@ function MachineryModule() {
                             <div style={{ fontSize: 10.5, color: T.t4 }}>
                               {m.owned ? t("machinery.owned") : (m.default_vendor_name || t("machinery.rented"))}
                               {capOf(m) ? " · " + capOf(m) : ""}
+                              {m.trip_since && <b style={{ color: T.ind }}> · {t("triprate.fleet_tag", { d: trFrom(m.trip_since) })}</b>}
                             </div>
                           </div>
                           <span style={{ fontSize: 11.5, color: m.city_name ? T.t2 : T.amb }}>
