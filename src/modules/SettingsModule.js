@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, Fragment } from "react";
+import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import PickSelect from "../components/PickSelect";
 import api, { getUser } from "../config/api";
 import { clearPhotoPolicyCache } from "../utils/photoPolicy";
@@ -8,6 +8,8 @@ import { t, getLang, setLang, LANGS } from "../i18n";
 import { BackClose } from "../utils/backNav";
 import { canAny } from "../utils/perms";
 import BrowserPush from "../components/BrowserPush";
+import { buildIndex, searchSettings, revealSetting } from "./settings/searchIndex";
+import { SearchBox, SearchResults } from "./settings/SettingsSearch";
 
 // ─── ICON COMPONENT ──────────────────────────────────────────────────
 const Icon = ({ d, size = 20, color = "currentColor", fill = "none", strokeWidth = 1.8 }) => (
@@ -389,7 +391,7 @@ function permTip(moduleName, action) {
 
 function SectionCard({ title, desc, children, action }) {
   return (
-    <div style={{ background: T.card, borderRadius: T.radius, border: `1px solid ${T.border}`, boxShadow: T.shadow, marginBottom: 20 }}>
+    <div data-card="" style={{ background: T.card, borderRadius: T.radius, border: `1px solid ${T.border}`, boxShadow: T.shadow, marginBottom: 20 }}>
       <div style={{ padding: "18px 22px", borderBottom: `1px solid ${T.borderLight}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
           <div style={{ fontSize: 15, fontWeight: 700, color: T.text }}>{title}</div>
@@ -1411,7 +1413,7 @@ function MobileLayoutTab({ roleName, dbRole, perms, isAdmin, isViewer, coModules
   );
 }
 
-function RolesAccess() {
+function RolesAccess({ focus } = {}) {
   const [allProjects, setAllProjects] = useState([]);
   useEffect(() => {
     api.get("/projects").then(r => {
@@ -1460,6 +1462,14 @@ function RolesAccess() {
 
   const [selectedRole, setSelectedRole] = useState("project_manager");
   const [tab, setTab] = useState("permissions"); // permissions | mobile | users | projects
+  // Settings ki khoj se aaye (2 Dec 2026): andar ka tab kholo. Permissions / Mobile
+  // ek role ke hote hain — "All Users" chuna ho to wahan kuch dikhta hi nahi.
+  useEffect(() => {
+    if (!focus || !focus.sub) return;
+    setTab(focus.sub);
+    if (focus.sub === "permissions" || focus.sub === "mobile") setSelectedRole(r => (r === "all" ? "project_manager" : r));
+    if (focus.sub === "permissions") setCollapsedGroups({});
+  }, [focus]);
   const [showRoleModal, setShowRoleModal] = useState(false);
   const [editingRole, setEditingRole] = useState(null);
   const [showUserModal, setShowUserModal] = useState(false);
@@ -2752,6 +2762,53 @@ function RolesAccess() {
 // ═══════════════════════════════════════════════════════════════════════
 // MULTI-LEVEL APPROVAL — Expanded with all 12 transaction types + edit/create
 // ═══════════════════════════════════════════════════════════════════════
+// Khoj (settings/searchIndex.js) bhi yahi naam aur heading padhti hai.
+const APPROVAL_DEFAULTS = [
+  { id: 0,  module: "Design Approval",       cat: "DESIGN",       enabled: true,  levels: [{ role: "Project Manager", limit: null }] },
+  { id: 0,  module: "Material Request",      cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Purchase Order (PO)",    cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Accountant", limit: 50000 }, { role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "RFQ",                    cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Material Purchase",      cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Site Supervisor", limit: 30000 }, { role: "Project Manager", limit: null }] },
+  { id: 0,  module: "GRN (Goods Received)",   cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Site Supervisor", limit: null }] },
+  { id: 0,  module: "Material Site Transfer", cat: "WAREHOUSE",    enabled: true,  levels: [{ role: "Project Manager", limit: null }] },
+  { id: 0,  module: "Material Issue",         cat: "WAREHOUSE",    enabled: true,  levels: [{ role: "Project Manager", limit: null }] },
+  { id: 0,  module: "Site Expense",           cat: "FINANCE",      enabled: true,  levels: [{ role: "Site Supervisor", limit: 25000 }, { role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Subcontractor Bill",     cat: "FINANCE",      enabled: true,  levels: [{ role: "Project Manager", limit: 300000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Subcon WO Amendment",    cat: "FINANCE",      enabled: true,  levels: [{ role: "Project Manager", limit: null }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "RA Bill",                cat: "FINANCE",      enabled: true,  levels: [{ role: "Project Manager", limit: 500000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Customer Invoice",       cat: "FINANCE",      enabled: true,  levels: [{ role: "Accountant", limit: 500000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Retention Release",      cat: "FINANCE",      enabled: true,  levels: [{ role: "Accountant", limit: 100000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Detention Charges",      cat: "FINANCE",      enabled: false, levels: [{ role: "Project Manager", limit: null }] },
+  { id: 0,  module: "Payment Entry",               cat: "PAYMENTS",  enabled: true,  levels: [{ role: "Accountant", limit: 100000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Payment Request",             cat: "PAYMENTS",  enabled: true,  levels: [{ role: "Project Manager", limit: 200000 }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Customer Estimate Amendment", cat: "FINANCE",   enabled: true,  levels: [{ role: "Project Manager", limit: null }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Labour Rate Change",          cat: "HR",        enabled: true,  levels: [{ role: "Project Manager", limit: null }, { role: "Admin", limit: null }] },
+  { id: 0,  module: "Salary Edit",                 cat: "HR",        enabled: true,  levels: [{ role: "Admin", limit: null }] },
+  // DPR ka approval-hierarchy (28 Sep 2026). Default BAND: jab tak admin yahan
+  // chalu na kare, DPR pehle jaisi seedhe "Site / DPR" ke approve wale se
+  // approve hoti hai. Chalu karne par supervisor ke "Bhej do" ke baad level-wise
+  // approve — approver ko ye DPR apne DPR tab me dikhti hai (Approvals inbox me nahi).
+  { id: 0,  module: "DPR",                         cat: "SITE",      enabled: false, levels: [{ role: "Project Manager", limit: null }] },
+  // Task hatane ki manzoori (14 Oct 2026). Default BAND: jab tak admin
+  // yahan chalu na kare, jis task par qty / bill / maal / payment ka asar
+  // hai use sirf admin/PM hi archive kar sakte hain (seedhe, bina request
+  // ke). Chalu karne par wahi kaam ek approval request banta hai, aur
+  // manzoori milne par task archive hota hai.
+  { id: 0,  module: "Task Delete",                 cat: "SITE",      enabled: false, levels: [{ role: "Admin", limit: null }] },
+  // Bank statement se entry (16 Oct 2026) — HAMESHA approval se: band karne par bhi
+  // server chalu kar deta hai, aur daalne wala approver ho tab bhi pending.
+  { id: 0,  module: "Bank Statement Import",       cat: "FINANCE",   enabled: true,  levels: [{ role: "Admin", limit: null }] },
+  { id: 0,  module: "Bank Statement Change",       cat: "FINANCE",   enabled: true,  levels: [{ role: "Admin", limit: null }] },
+  { id: 0,  module: "Company Expense",             cat: "FINANCE",   enabled: true,  levels: [{ role: "Admin", limit: null }] },
+  { id: 0,  module: "Fuel Entry Delete",           cat: "FINANCE",   enabled: true,  levels: [{ role: "Admin", limit: null }] },
+  // Entry Edit (26 Nov 2026): banane wala apni entry company ke samay (Other
+  // Settings → "Entry edit") ke baad badle to ye manzoori. Band karne par bhi
+  // server chalu kar deta hai — samay ke baad bina manzoori badlav nahi.
+  { id: 0,  module: "Entry Edit",                  cat: "SITE",      enabled: true,  levels: [{ role: "Admin", limit: null }] },
+];
+const APPROVAL_CATS = ["SITE", "DESIGN", "PROCUREMENT", "WAREHOUSE", "FINANCE", "PAYMENTS", "HR"];
+const approvalCatTitle = (cat) => cat.charAt(0) + cat.slice(1).toLowerCase() + " Approvals";
+
 function ApprovalSettings() {
   // Role options: value = slug (matches req.user.role), label = display name.
   // (PLT-13) Pehle sirf ye 4 jami hui option thi aur "Site Supervisor" ka value
@@ -2770,51 +2827,7 @@ function ApprovalSettings() {
   const roleLabel = (v) => ROLE_OPTIONS.find(r => r.value === v)?.label
     || (v === "site_supervisor" ? t("settings.wallet_limits_role_supervisor") : v);
 
-  const DEFAULTS = [
-    { id: 0,  module: "Design Approval",       cat: "DESIGN",       enabled: true,  levels: [{ role: "Project Manager", limit: null }] },
-    { id: 0,  module: "Material Request",      cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Purchase Order (PO)",    cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Accountant", limit: 50000 }, { role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "RFQ",                    cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Material Purchase",      cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Site Supervisor", limit: 30000 }, { role: "Project Manager", limit: null }] },
-    { id: 0,  module: "GRN (Goods Received)",   cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Site Supervisor", limit: null }] },
-    { id: 0,  module: "Material Site Transfer", cat: "WAREHOUSE",    enabled: true,  levels: [{ role: "Project Manager", limit: null }] },
-    { id: 0,  module: "Material Issue",         cat: "WAREHOUSE",    enabled: true,  levels: [{ role: "Project Manager", limit: null }] },
-    { id: 0,  module: "Site Expense",           cat: "FINANCE",      enabled: true,  levels: [{ role: "Site Supervisor", limit: 25000 }, { role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Subcontractor Bill",     cat: "FINANCE",      enabled: true,  levels: [{ role: "Project Manager", limit: 300000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Subcon WO Amendment",    cat: "FINANCE",      enabled: true,  levels: [{ role: "Project Manager", limit: null }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "RA Bill",                cat: "FINANCE",      enabled: true,  levels: [{ role: "Project Manager", limit: 500000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Customer Invoice",       cat: "FINANCE",      enabled: true,  levels: [{ role: "Accountant", limit: 500000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Retention Release",      cat: "FINANCE",      enabled: true,  levels: [{ role: "Accountant", limit: 100000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Detention Charges",      cat: "FINANCE",      enabled: false, levels: [{ role: "Project Manager", limit: null }] },
-    { id: 0,  module: "Payment Entry",               cat: "PAYMENTS",  enabled: true,  levels: [{ role: "Accountant", limit: 100000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Payment Request",             cat: "PAYMENTS",  enabled: true,  levels: [{ role: "Project Manager", limit: 200000 }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Customer Estimate Amendment", cat: "FINANCE",   enabled: true,  levels: [{ role: "Project Manager", limit: null }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Labour Rate Change",          cat: "HR",        enabled: true,  levels: [{ role: "Project Manager", limit: null }, { role: "Admin", limit: null }] },
-    { id: 0,  module: "Salary Edit",                 cat: "HR",        enabled: true,  levels: [{ role: "Admin", limit: null }] },
-    // DPR ka approval-hierarchy (28 Sep 2026). Default BAND: jab tak admin yahan
-    // chalu na kare, DPR pehle jaisi seedhe "Site / DPR" ke approve wale se
-    // approve hoti hai. Chalu karne par supervisor ke "Bhej do" ke baad level-wise
-    // approve — approver ko ye DPR apne DPR tab me dikhti hai (Approvals inbox me nahi).
-    { id: 0,  module: "DPR",                         cat: "SITE",      enabled: false, levels: [{ role: "Project Manager", limit: null }] },
-    // Task hatane ki manzoori (14 Oct 2026). Default BAND: jab tak admin
-    // yahan chalu na kare, jis task par qty / bill / maal / payment ka asar
-    // hai use sirf admin/PM hi archive kar sakte hain (seedhe, bina request
-    // ke). Chalu karne par wahi kaam ek approval request banta hai, aur
-    // manzoori milne par task archive hota hai.
-    { id: 0,  module: "Task Delete",                 cat: "SITE",      enabled: false, levels: [{ role: "Admin", limit: null }] },
-    // Bank statement se entry (16 Oct 2026) — HAMESHA approval se: band karne par bhi
-    // server chalu kar deta hai, aur daalne wala approver ho tab bhi pending.
-    { id: 0,  module: "Bank Statement Import",       cat: "FINANCE",   enabled: true,  levels: [{ role: "Admin", limit: null }] },
-    { id: 0,  module: "Bank Statement Change",       cat: "FINANCE",   enabled: true,  levels: [{ role: "Admin", limit: null }] },
-    { id: 0,  module: "Company Expense",             cat: "FINANCE",   enabled: true,  levels: [{ role: "Admin", limit: null }] },
-    { id: 0,  module: "Fuel Entry Delete",           cat: "FINANCE",   enabled: true,  levels: [{ role: "Admin", limit: null }] },
-    // Entry Edit (26 Nov 2026): banane wala apni entry company ke samay (Other
-    // Settings → "Entry edit") ke baad badle to ye manzoori. Band karne par bhi
-    // server chalu kar deta hai — samay ke baad bina manzoori badlav nahi.
-    { id: 0,  module: "Entry Edit",                  cat: "SITE",      enabled: true,  levels: [{ role: "Admin", limit: null }] },
-  ];
-
-  const [approvals, setApprovals] = useState(DEFAULTS);
+  const [approvals, setApprovals] = useState(APPROVAL_DEFAULTS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
@@ -2870,7 +2883,7 @@ function ApprovalSettings() {
           }));
           // Merge: keep API data, add any DEFAULTS not in API
           const apiModules = new Set(mapped.map(m => m.module));
-          const merged = [...mapped, ...DEFAULTS.filter(d => !apiModules.has(d.module))];
+          const merged = [...mapped, ...APPROVAL_DEFAULTS.filter(d => !apiModules.has(d.module))];
           setApprovals(merged);
         }
       } catch (e) { console.error("Load approval workflows:", e); }
@@ -2931,7 +2944,7 @@ function ApprovalSettings() {
             }),
           }));
           const apiModules = new Set(mapped.map(m => m.module));
-          setApprovals([...mapped, ...DEFAULTS.filter(d => !apiModules.has(d.module))]);
+          setApprovals([...mapped, ...APPROVAL_DEFAULTS.filter(d => !apiModules.has(d.module))]);
         }
       } else { tone = "err"; setSaveMsg("Failed to save: " + (res.message || "Unknown error")); setSaveTone(tone); }
     } catch (e) { console.error("Save approvals:", e); tone = "err"; setSaveMsg("Failed to save"); setSaveTone(tone); }
@@ -2942,7 +2955,7 @@ function ApprovalSettings() {
     if (tone === "ok") setTimeout(() => setSaveMsg(""), 3000);
   };
 
-  const categories = ["SITE", "DESIGN", "PROCUREMENT", "WAREHOUSE", "FINANCE", "PAYMENTS", "HR"];
+  const categories = APPROVAL_CATS;
   const catColors = { SITE: T.blue, DESIGN: T.purple, PROCUREMENT: T.teal, WAREHOUSE: T.blue, FINANCE: T.amber, PAYMENTS: T.green, HR: T.red };
 
   const openEdit = (a) => {
@@ -3019,7 +3032,7 @@ function ApprovalSettings() {
       {categories.map(cat => {
         const catApprovals = approvals.filter(a => a.cat === cat);
         return (
-          <SectionCard key={cat} title={cat.charAt(0) + cat.slice(1).toLowerCase() + " Approvals"}
+          <SectionCard key={cat} title={approvalCatTitle(cat)}
             desc={`${catApprovals.filter(a => a.enabled).length} of ${catApprovals.length} workflows active`}
             action={<>{saveMsg&&<span style={{fontSize:12,color:saveTone==="ok"?T.green:saveTone==="warn"?T.amber:T.red,marginRight:8,maxWidth:260,textAlign:"right",lineHeight:1.4}}>{saveMsg}</span>}<SaveBtn onClick={saveAll} label={saving?"Saving...":"Save Changes"}/></>}>
 
@@ -3668,9 +3681,10 @@ function FinanceSettings() {
 // ═══════════════════════════════════════════════════════════════════════
 // Role-wise tab sirf Users & Roles wale ko dikhta hai — server bhi wahi tick
 // (strict) maangta hai. Niyam backend utils/notify.js me (roleDefault).
-function NotificationSettings() {
+function NotificationSettings({ focus } = {}) {
   const canRoles = canAny("Users & Roles", "view", { strict: true });
   const [tab, setTab] = useState("mine");
+  useEffect(() => { if (focus && focus.sub) setTab(focus.sub); }, [focus]);
   const tabs = [["mine", t("settings.notif_tab_mine")], ["roles", t("settings.notif_tab_roles")]];
   return (
     <div>
@@ -3684,16 +3698,17 @@ function NotificationSettings() {
           ))}
         </div>
       )}
-      {canRoles && tab === "roles" ? <NotificationRoleSettings /> : <MyNotificationPrefs />}
+      {canRoles && tab === "roles" ? <NotificationRoleSettings /> : <MyNotificationPrefs focus={focus} />}
     </div>
   );
 }
 
-function MyNotificationPrefs() {
+function MyNotificationPrefs({ focus } = {}) {
   const [catalog, setCatalog] = useState([]);
   const [prefs, setPrefs] = useState({});       // notif_type -> bool
   const [locked, setLocked] = useState(() => new Set()); // role ke liye admin ne band kiya
   const [expanded, setExpanded] = useState({}); // module key -> bool
+  useEffect(() => { if (focus && focus.module) setExpanded(e => ({ ...e, [focus.module]: true })); }, [focus]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(false);
@@ -6181,6 +6196,54 @@ export default function SettingsModule({ initialSection = "company" } = {}) {
     features: "Request new features and track their status",
   };
 
+  // ── Khoj (2 Dec 2026, Prafull: "kaunsi setting kahan hai dhundhna mushkil") ──
+  // Server wali list pehli baar khoj par hi aati hai — jo na mile (haq nahi) wo
+  // chup-chaap chhoot jaati hai, baaki khoj chalti rehti hai.
+  const [q, setQ] = useState("");
+  const [srv, setSrv] = useState({});
+  const [cursor, setCursor] = useState(0);
+  const [picked, setPicked] = useState(null);   // { n, id, tab, sub, module, at }
+  const srvAsked = useRef(false);
+  const searchRef = useRef(null);
+  const contentRef = useRef(null);
+  const loadSrv = () => {
+    if (srvAsked.current) return;
+    srvAsked.current = true;
+    const get = (url, name, pick) => Promise.resolve(api.get(url)).then(r => {
+      const rows = r && r.success ? pick(r) : null;
+      if (Array.isArray(rows)) setSrv(s => ({ ...s, [name]: rows }));
+    }).catch(() => {});
+    get("/settings/prefs", "prefs", r => r.data);
+    get("/settings/photo", "photo", r => r.data && r.data.locations);
+    get("/settings/practices", "practices", r => r.data);
+    get("/notifications/preferences", "notif", r => r.catalog);
+    get("/approvals/workflows", "workflows", r => r.data);
+  };
+  const searching = q.trim() !== "";
+  const index = useMemo(() => (searching ? buildIndex({
+    t, srv,
+    tabs: settingsSections.map(s => ({ id: s.id, name: labelOf(s), desc: descMap[s.id] })),
+    approvals: APPROVAL_DEFAULTS,
+    approvalGroup: cat => (APPROVAL_CATS.includes(cat) ? approvalCatTitle(cat) : null),
+    perms: Object.keys(PERM_ROW_LABEL).map(name => ({ name, text: permRowLabel(name) })),
+    canRoles: canAny("Users & Roles", "view", { strict: true }),
+  }) : []), [searching, srv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const results = useMemo(() => searchSettings(index, q), [index, q]);
+  const changeQ = (v) => { loadSrv(); setQ(v); setCursor(0); };
+  const pick = (r, i) => {
+    setCursor(i);
+    setActiveSection(r.tab);
+    setPicked(p => ({ n: (p ? p.n : 0) + 1, id: r.id, tab: r.tab, sub: r.sub, module: r.module, at: r.isTab ? null : r.at }));
+  };
+  // Tab badalne ke baad us setting tak scroll + ghera (apne aap hat jaata hai).
+  useEffect(() => {
+    if (!picked || !contentRef.current) return undefined;
+    if (!picked.at) { contentRef.current.scrollTop = 0; return undefined; }
+    return revealSetting(contentRef.current, picked.at);
+  }, [picked]);
+  // Menu se haath se tab kholna = khoj ka nishaan khatam (andar ka tab bhi na badle).
+  const openTab = (id) => { setPicked(null); setActiveSection(id); };
+
   return (
     <div style={{ display: "flex", height: "100vh", background: T.bg, fontFamily: T.font, overflow: "hidden" }}>
       {/* Settings Sidebar */}
@@ -6188,14 +6251,19 @@ export default function SettingsModule({ initialSection = "company" } = {}) {
         <div style={{ padding: "20px 20px 16px", borderBottom: `1px solid ${T.border}` }}>
           <div style={{ fontSize: 18, fontWeight: 800, color: T.text, letterSpacing: "-0.3px" }}>Settings</div>
           <div style={{ fontSize: 12, color: T.textLight, marginTop: 3 }}>Company Configuration</div>
+          <SearchBox T={T} value={q} inputRef={searchRef} onChange={changeQ} onFocus={loadSrv}
+            onMove={d => setCursor(c => Math.max(0, Math.min(results.length - 1, c + d)))}
+            onEnter={() => { if (results[cursor]) pick(results[cursor], cursor); }} />
         </div>
         <nav style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
-          {settingsSections.map(item => {
+          {searching && <SearchResults T={T} q={q} results={results} cursor={cursor} pickedId={picked && picked.tab === activeSection ? picked.id : null}
+            onPick={pick} iconOf={id => settingsSections.find(s => s.id === id)?.Icon} />}
+          {!searching && settingsSections.map(item => {
             const isActive = activeSection === item.id;
             return (
               <div key={item.id}>
                 {item.section && <div style={{ fontSize: 10, fontWeight: 700, color: T.textLight, letterSpacing: "1.2px", textTransform: "uppercase", padding: "16px 20px 6px" }}>{item.section}</div>}
-                <button onClick={() => setActiveSection(item.id)}
+                <button onClick={() => openTab(item.id)}
                   style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", border: "none", cursor: "pointer", background: isActive ? T.blueSoft : "transparent", borderRight: isActive ? `3px solid ${T.blue}` : "3px solid transparent", transition: "all 0.15s" }}
                   onMouseEnter={e => { if (!isActive) e.currentTarget.style.background = T.borderLight; }}
                   onMouseLeave={e => { if (!isActive) e.currentTarget.style.background = "transparent"; }}>
@@ -6222,8 +6290,8 @@ export default function SettingsModule({ initialSection = "company" } = {}) {
             <span>Settings</span><IcChevR size={12} color={T.textLight} /><span style={{ color: T.blue, fontWeight: 600 }}>{activeLabel}</span>
           </div>
         </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: "24px 28px" }}>
-          <ActiveComp onGoto={setActiveSection} />
+        <div ref={contentRef} style={{ flex: 1, overflowY: "auto", padding: "24px 28px" }}>
+          <ActiveComp onGoto={openTab} focus={picked && picked.tab === activeSection ? picked : null} />
         </div>
       </div>
     </div>
