@@ -11,6 +11,7 @@ import BrowserPush from "../components/BrowserPush";
 import uploadManager from "../utils/uploadManager";
 import { GROUPS, FOOT_PAGES, nameKey, descKey, resolvePage, prefHome, OWN_CARD, visibleGroups } from "./settings/menu";
 import { NOT_LIVE } from "./settings/notLive";
+import { resetTaxPrefs } from "../utils/taxPrefs";
 import LinkCards, { LinkCard } from "./settings/LinkCards";
 import SettingsHome from "./settings/SettingsHome";
 import { buildIndex, searchSettings, revealSetting } from "./settings/searchIndex";
@@ -5556,7 +5557,7 @@ function CompanyPractices() {
 // home = kis page ki pasand (settings/menu.js prefHome) — 3 Dec 2026 tak sab "Task Screen" me the.
 // "Abhi ka haal" (GET /settings/prefs/status): jis setting ka asar data par tika hai uske neeche
 // ek line — jaise kitne item me Min qty bhari hai. Switch chalu ho par data na ho to yahin dikhe.
-const PREF_STATUS = { material: "site_stock_block,low_stock_alert,mr_estimate_limit", money: "budget_alert_pct,default_gst_pct" };
+const PREF_STATUS = { material: "site_stock_block,low_stock_alert,mr_estimate_limit", money: "budget_alert_pct,default_gst_pct,tds_alert" };
 function PrefStatus({ s }) {
   if (!s) return null;
   return <div style={{ fontSize: 12, lineHeight: 1.5, marginTop: 5, fontWeight: s.warn ? 600 : 400, color: s.warn ? "#B45309" : "#6B7280" }}>{s.text}</div>;
@@ -5589,7 +5590,7 @@ function PrefCards({ home }) {
     setSaving("");
     // Save nahi hua to switch bhi wapas — warna rok chalu dikhe par hoti nahi.
     if (!r?.success) { put({ value: was?.value, is_default: was?.is_default }); flash(r?.message || "Save nahi hua", "error"); return; }
-    loadStatus();
+    loadStatus(); resetTaxPrefs();
     flash("Setting save ho gayi");
   };
 
@@ -5955,7 +5956,7 @@ function PageBody({ id, isAdmin, focus, goPage, onOpenModule }) {
     case "notifications": return <MyNotificationPrefs focus={focus} />;
     case "company":       return <><CompanySettings />{links("letterhead")}</>;
     case "locations":     return <><LocationsSettings />{isAdmin && links("geofence")}</>;
-    case "bank":          return <><BankDetails /><NotLiveCard id="bank" /></>;
+    case "bank":          return <BankDetails />;
     case "users": case "roles": case "access":
       return <RolesAccess page={id} focus={focus} />;
     case "approval":      return <ApprovalSettings />;
@@ -5968,7 +5969,7 @@ function PageBody({ id, isAdmin, focus, goPage, onOpenModule }) {
     case "weighbridge":   return <WeighbridgeSettings />;
     case "machine":       return <>{isAdmin && <TripMaterialSettings />}{(isAdmin || canAny("Machinery", "create", { strict: true })) && <GpsIntegrations />}{links("machinery")}</>;
     case "money":         return <><FinanceSettings /><PrefCards home="money" />
-      <SectionCard title={t("settings.dn_title")} desc={t("settings.dn_desc")}><DocNumbers T={T} /></SectionCard><WalletSettings onGoto={goPage} />{links("expense")}<NotLiveCard id="money" /></>;
+      <SectionCard title={t("settings.dn_title")} desc={t("settings.dn_desc")}><DocNumbers T={T} /></SectionCard><WalletSettings onGoto={goPage} />{links("expense")}</>;
     case "practices":     return <CompanyPractices />;
     case "audit":         return <AuditSettings />;
     case "recyclebin":    return <RecycleBin />;

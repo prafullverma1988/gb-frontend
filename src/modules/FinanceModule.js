@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, useLayoutEffect, Fragment } from 
 import { MeasureQueue } from "./tabs/BillingV2";
 import SearchSelect from "../components/SearchSelect";
 import PickSelect from "../components/PickSelect";
+import PayWatchHint from "../components/PayWatchHint";
 import TransactionDetailDrawer from "../components/TransactionDetailDrawer";
 import LibrarySelect from "../components/LibrarySelect";
 import api from "../config/api";
@@ -1275,6 +1276,9 @@ function P2PSettlementModal({onClose,dbParties,dbProjects,pendingBills,onSaved,o
             </div>
           )}
 
+          {/* TDS — paisa hamare khaate se nahi gaya, par thekedar ko mila to ginti hai */}
+          {canPreview&&<PayWatchHint partyId={payeeObj.id} amount={amt} date={date} mop="adjust"/>}
+
           {/* Soft balance warning */}
           {overBalance&&(
             <div style={{padding:"10px 12px",background:T.ambL,border:`1px solid ${T.ambM}`,borderRadius:9}}>
@@ -2055,6 +2059,10 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   const gstOn=gstTouched?gstOnPick:gstAuto;
   const gstAmt=gstAmtPick==null?String(payAmt||""):gstAmtPick;
   const gstOver=gstOn&&Number(gstAmt)>(Number(payAmt)||0)+0.005;
+  // TDS / ek din me cash ki limit ka sujhaav (4 Dec 2026) — paisa bahar jaaye tabhi; likhe naam par nahi
+  const watchOut=isGstPayOut||(isSiteExpense&&pePartyMode!=="text");
+  const watch=watchOut?{amount:peMat?(Number(peActual)||peTotal):payAmt,accountId:gstAccObj?.id,mop:String(mop||"").toLowerCase()}
+    :isSubcon?{amount:subTotal,kind:"bill"}:null;
   const [saveErr,setSaveErr]=useState("");
   const [savingTxn,setSavingTxn]=useState(false);
   const savingRef = useRef(false); // ref-based guard against rapid double-click (state lags)
@@ -3519,6 +3527,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
           )}
         </div>
 
+        {watch&&!saved&&<PayWatchHint partyId={payPartyObj?.id} date={billDate} {...watch} style={{margin:"0 16px 10px",flexShrink:0}}/>}
         {/* ── Footer ── */}
         <div style={{padding:"11px 16px",borderTop:`1px solid ${T.b1}`,display:"flex",gap:8,background:T.surfaceB,flexShrink:0,alignItems:"center"}}>
           <div style={{flex:1,fontSize:13,fontWeight:700}}>
@@ -7427,6 +7436,8 @@ Status: ${ledgerRow.status||"unpaid"}`;
                 </PickSelect>
                 <div style={lblStyle}>{t("common.note_optional")}</div>
                 <input type="text" value={settleNote} onChange={e=>setSettleNote(e.target.value)} placeholder={t("finance.what_is_this_payment_for")} style={{...inStyle,marginBottom:16}}/>
+                <PayWatchHint partyId={(masterParties||[]).find(p=>(p.name||"").toLowerCase().trim()===String(settlePay.party||"").toLowerCase().trim())?.id}
+                  amount={settlePay.amount} date={settleDate} accountId={settleAcct} mop={MOP_MAP[settleMop]||"cash"} style={{marginBottom:12}}/>
                 <div style={{display:"flex",gap:8,justifyContent:"flex-end"}}>
                   <button onClick={()=>setSettlePay(null)} disabled={settleBusy} style={{padding:"9px 16px",borderRadius:8,border:`1px solid ${T.b1}`,background:T.surface,color:T.t2,fontWeight:600,cursor:"pointer",fontSize:13}}>{t("common.cancel")}</button>
                   <button onClick={doPay} disabled={settleBusy||!settleAcct} style={{padding:"9px 18px",borderRadius:8,border:"none",background:(settleBusy||!settleAcct)?T.t4:T.blu,color:"white",fontWeight:700,cursor:(settleBusy||!settleAcct)?"default":"pointer",fontSize:13}}>{settleBusy?t("finance.paying"):t("finance.confirm_pay")}</button>

@@ -10,6 +10,7 @@
 // Finance ke khaate se seedha nahi jaata — sab login kiye user ke wallet se.
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import PickSelect from "../../components/PickSelect";
+import PayWatchHint from "../../components/PayWatchHint";
 import api, { getUser } from "../../config/api";
 import { T } from "../shared/tokens";
 import { t } from "../../i18n";
@@ -451,6 +452,7 @@ export default function TabWallet() {
             )}
           </div>
 
+          <PayWatchHint partyId={party && party.id} amount={isMaterial ? (override.trim() ? num(override) : linesTotal) : amount} date={date} via="wallet" style={{ marginBottom: 10 }} />
           {msg && <div style={{ marginBottom: 10, padding: "9px 12px", borderRadius: 7, fontSize: 12.5, fontWeight: 600, background: msg.ok ? T.grnL : T.redL, color: msg.ok ? T.grn : T.red, border: `1px solid ${msg.ok ? T.grnM : T.redM}` }}>{msg.text}</div>}
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button onClick={submit} disabled={busy || photoBusy || slip.busy}

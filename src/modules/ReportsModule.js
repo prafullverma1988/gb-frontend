@@ -12,6 +12,9 @@ import AccountStatement from "./reports/AccountStatement";
 import CompanyExpenseReport from "./reports/CompanyExpenseReport";
 import GstBillReport from "./reports/GstBillReport";
 import ItcRegister from "./reports/ItcRegister";
+import TdsReport from "./reports/TdsReport";
+import CashLimitReport from "./reports/CashLimitReport";
+import { useTaxPrefs } from "../utils/taxPrefs";
 import { daysAgoISO } from "../utils/today";
 import { canonUnit } from "../components/grn/weigh";
 
@@ -1364,7 +1367,9 @@ function ProgressReportModule(){
 // ══════════════════════════════════════════════════════════════
 // MAIN APP
 // ══════════════════════════════════════════════════════════════
-export default function ReportsModule(){
+// openAt = { tab, month } — notification ka link ("/reports?tab=tds&month=2026-11", App.js)
+export default function ReportsModule({openAt}){
+  const taxOn=useTaxPrefs();
   // Har report apne source module ki VIEW se (Roles & Access, 5 Oct 2026) —
   // server bhi wahi list maangta hai, warna tab khulta aur data 403 deta.
   const TABS=[
@@ -1386,10 +1391,14 @@ export default function ReportsModule(){
     ...(can("Finance","view") ? [{id:"gstbill",l:t("gstr.tab"),desc:t("gstr.tab_desc"),icon:IcSheet}] : []),
     // Har GST bill portal (GSTR-2B) me mila ya nahi (GST Phase B, 4 Dec 2026)
     ...(can("Finance","view") ? [{id:"itcreg",l:t("itcr.tab"),desc:t("itcr.tab_desc"),icon:IcSheet}] : []),
+    // Thekedar ka TDS, ek din me cash ki limit — Settings → Paisa aur Wallet me chalu ho tabhi (4 Dec 2026)
+    ...(taxOn.tds&&can("Finance","view") ? [{id:"tds",l:t("tdsr.tab"),desc:t("tdsr.tab_desc"),icon:IcSheet}] : []),
+    ...(taxOn.cash&&can("Finance","view") ? [{id:"cashlimit",l:t("cashr.tab"),desc:t("cashr.tab_desc"),icon:IcSheet}] : []),
     // Khaate ka hisaab (kisne kya daala) — sirf admin; khaata-access wala hisaab yahin se
     ...(["admin","super_admin"].includes(currentUser()?.role) ? [{id:"acctstmt",l:t("acctstmt.title"),desc:t("acctstmt.desc"),icon:IcSheet}] : []),
   ];
-  const [tabPick,setTab]=useState(null);
+  const [tabPick,setTab]=useState(openAt?.tab||null);
+  useEffect(()=>{ if(openAt?.tab) setTab(openAt.tab); },[openAt]);
   const tab = TABS.some(x=>x.id===tabPick) ? tabPick : (TABS[0]?.id || null);
 
   return(
@@ -1428,6 +1437,8 @@ export default function ReportsModule(){
         {tab==="cexp"     && <CompanyExpenseReport/>}
         {tab==="gstbill"  && <GstBillReport/>}
         {tab==="itcreg"   && <ItcRegister/>}
+        {tab==="tds"      && <TdsReport key={"t"+(openAt?.month||"")} startMonth={openAt?.month}/>}
+        {tab==="cashlimit" && <CashLimitReport key={"c"+(openAt?.month||"")} startMonth={openAt?.month}/>}
         {tab==="acctstmt" && <AccountStatement/>}
         {!tab && <div style={{padding:"60px 20px",textAlign:"center",color:T.t4,fontSize:13}}>{t("reports.no_report_access")}</div>}
       </div>

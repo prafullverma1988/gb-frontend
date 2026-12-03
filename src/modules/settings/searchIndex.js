@@ -50,6 +50,8 @@ const PREF_WORDS = {
   budget_alert_pct: "budget overrun warning alert over budget project tender kharch zyada बजट अलर्ट",
   mr_estimate_limit: "material request restriction mr boq estimate quantity se zyada rok limit एस्टीमेट रोक",
   default_gst_pct:  "gst enabled default gst tax percent bill estimate 18 जीएसटी",
+  tds_alert:        "tds deduction tax 194c thekedar subcontractor labour pan challan टीडीएस ठेकेदार",
+  cash_day_limit:   "cash payments cash limit 10000 10,000 40a(3) ek din nakad income tax नकद कैश लिमिट",
 };
 
 // [page, naam, { g: card, kw: doosre naam, sub: andar ka tab, at: screen par isko dhoondho }]

@@ -2278,6 +2278,9 @@ function App(){
     if(parsed&&parsed.module==="assets"&&parsed.incidentId) setAssetDeepLink({incident:parsed.incidentId});
     else if(parsed&&parsed.module==="assets"&&parsed.refId) setAssetDeepLink(parsed.refId);
     if(parsed&&parsed.whLink) setWhDeepLink(parsed.whLink);
+    // TDS / cash limit ki khabar ("/reports?tab=tds&month=2026-11") → wahi report, usi mahine ki (4 Dec 2026).
+    const rq=mod==="reports"?new URLSearchParams(String(link||"").split("?")[1]||""):null;
+    if(rq&&rq.get("tab")) setModGoto({nav:"reports",to:{tab:rq.get("tab"),month:rq.get("month")||null}});
     // Drawing par mark ki khabar ("/design?drawing=72") → wahi drawing review me (19 Oct 2026).
     const dm=mod==="design"&&/[?&]drawing=(\d+)/.exec(String(link||""));
     if(dm){ try{ sessionStorage.setItem("design_open_drawing",dm[1]); }catch(_){} setTimeout(()=>window.dispatchEvent(new CustomEvent("design:open-id",{detail:dm[1]})),0); }
@@ -2391,7 +2394,7 @@ function App(){
     rmc:       guard("rmc",      "Production Plant",      <RMCModule/>),
     mapping:   guard("mapping", "Site Mapping",   <MapLibraryModule/>),
     township:  guard("township", "Township CRM",   <TownshipCRMModule/>),
-    reports:   guard("reports",  "Reports",        <ReportsModule/>),
+    reports:   guard("reports",  "Reports",        <ReportsModule openAt={openAt("reports")}/>),
     profit:    guard("profit",   "Profit Dashboard", <ProfitDashboardModule/>),
     tenders:   guard("tenders",  "Tenders",        <TendersModule onOpenProject={(pid,tab)=>handleNotifNav("projects","/projects/"+pid+"/"+(tab||"overview"))}/>),
     settings:  <SettingsModule onOpenModule={openModuleAt}/>,

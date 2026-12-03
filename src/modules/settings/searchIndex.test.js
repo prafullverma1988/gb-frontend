@@ -47,13 +47,15 @@ const SRV = {
     { key: "budget_alert_pct", label: "Expense budget ke paas pahunche to notification", hint: "subah 8", group: "Budget ki notification", type: "choice", value: "off", options: [{ v: "off", l: "Band" }, { v: "80", l: "80% par" }] },
     { key: "mr_estimate_limit", label: "MR material ke estimate se zyada ki na ho", hint: "Project me Estimate", group: "Stock ki rok", type: "choice", value: "off", options: [{ v: "off", l: "Band" }, { v: "flag", l: "Banne do, approver ko dikhao" }, { v: "block", l: "Rok do" }] },
     { key: "default_gst_pct", label: "Naye estimate aur bill me GST %", hint: "", group: "GST", type: "choice", value: "off", options: [{ v: "off", l: "Band (jaisa abhi)" }, { v: "18", l: "18%" }] },
+    { key: "tds_alert", label: "Thekedar ka TDS batao", hint: "saal me ₹1,00,000", group: "TDS aur cash ki limit", type: "bool", value: "off", options: ONOFF },
+    { key: "cash_day_limit", label: "Ek party ko ek din me zyada cash par batao", hint: "₹10,000", group: "TDS aur cash ki limit", type: "bool", value: "off", options: ONOFF },
   ] },
   "/settings/doc-numbers": { success: true, data: [
     { key: "inv_milestone", label: "Milestone / schedule ka bill", hint: "Estimate se bane bill.", max: 5, def: "INV", yearly: true, prefix: "INV", last: 2, next: 3, sample: "INV/26-27/003", fy: "26-27" },
     { key: "po", label: "Purchase Order (PO)", hint: "Ginti lagataar", max: 10, def: "PO", yearly: false, pad: 0, prefix: "PO", last: 41, next: 42, sample: "PO-42" },
   ] },
   "/settings/prefs/status?keys=site_stock_block,low_stock_alert,mr_estimate_limit": { success: true, data: { low_stock_alert: { text: "Abhi kisi item me Min qty nahi bhari", warn: true }, site_stock_block: { text: "Koi site minus me nahi", warn: false } } },
-  "/settings/prefs/status?keys=budget_alert_pct,default_gst_pct": { success: true, data: { budget_alert_pct: { text: "Abhi 2 tender ka budget likha hai.", warn: false } } },
+  "/settings/prefs/status?keys=budget_alert_pct,default_gst_pct,tds_alert": { success: true, data: { budget_alert_pct: { text: "Abhi 2 tender ka budget likha hai.", warn: false }, tds_alert: { text: "52 thekedar me se 0 ka PAN likha hai.", warn: true } } },
   "/settings/photo": { success: true, data: { locations: [{ key: "weigh_challan", group: "Maal", label: "Vendor ka challan (kaante par)", hint: "Bhari gadi ke saath" }], settings: {} } },
   "/settings/practices": { success: true, data: [{ key: "tds", group: "Subcontractor", q: "Subcontractor par TDS rate kya lagta hai?", value: "" }] },
   "/notifications/preferences": { success: true, preferences: {}, locked: [], catalog: [{ module: "wallets", label: "Wallet & Finance", events: [{ type: "wallet_rejected", label: "Expense rejected", desc: "Your wallet expense was rejected" }] }] },
@@ -175,7 +177,7 @@ describe("khoj", () => {
   test("jo switch abhi kuch nahi karte wo khoj me nahi — aur code me asli ban kar bhi nahi", () => {
     const all = index();
     const names = Object.values(NOT_LIVE).flat().map((r) => r[0]);
-    expect(names).toHaveLength(12);                                // 20 the; 5 (3 Dec) aur 3 (4 Dec 2026) asli bane
+    expect(names).toHaveLength(3);                                 // 20 the; 8 asli bane, 5 ki jagah TDS + cash limit, 4 hataye (4 Dec 2026)
     for (const n of names) { expect(all.filter((e) => e.name === n)).toEqual([]); expect(SRC.includes(n)).toBe(false); }
     expect(SRC.includes("{<SaveBtn />}")).toBe(false);             // bina onClick ka Save button dobara na aaye
   });
@@ -335,9 +337,20 @@ describe("screen par", () => {
     expect(top("gst enabled")).toEqual(["money: Naye estimate aur bill me GST %"]);
     expect(top("auto invoice numbering")).toEqual(["money: " + t("settings.dn_title")]);
     expect(top("po prefix")).toEqual(["money: " + t("settings.dn_title")]);
+    expect(top("tds deduction")[0]).toBe("money: Thekedar ka TDS batao");
+    expect(top("cash payments")[0]).toBe("money: Ek party ko ek din me zyada cash par batao");
     const off = Object.values(NOT_LIVE).flat().map(([n]) => n);
-    expect(off).toHaveLength(12);
-    for (const n of ["Material Request Restriction", "GST Enabled", "Auto Invoice Numbering"]) expect(off).not.toContain(n);
+    expect(off).toEqual(["Restrict Subcontractor Material Issue", "Batch/Lot Tracking", "Enable Waste Tracking"]);
+  });
+  test("TDS ka switch Paisa aur Wallet me, neeche abhi ka haal; Bank page par khaali switch nahi (4 Dec 2026)", async () => {
+    await type("tds deduction");
+    await act(async () => rowBtn("Thekedar ka TDS batao").click()); await tick(200);
+    expect(title()).toContain("Paisa aur Wallet");
+    expect(box.textContent).toContain("52 thekedar me se 0 ka PAN likha hai.");
+    expect(box.textContent).not.toContain(t("settings.nl_title"));
+    api.put.mockClear();
+    await act(async () => box.querySelector('button[aria-label="Thekedar ka TDS batao"]').click()); await tick(5);
+    expect(api.put).toHaveBeenCalledWith("/settings/prefs", { tds_alert: "on" });
   });
   test("bill ka number: prefix likhte hi namoona, save, server ki wajah, khaali prefix nahi", async () => {
     await type("bill number");
@@ -450,7 +463,7 @@ describe("naksha — har setting ka ek hi ghar", () => {
     const { prefHome } = require("./menu");
     expect(["entry_edit_hours", "mr_dest_choice", "custody_scope", "att_company_mode", "pulse_payments", "kal_ki_nayi"].map(prefHome))
       .toEqual(["entrydate", "material", "material", "attendance", "task", "task"]);
-    expect(["site_stock_block", "po_mr_limit", "low_stock_alert", "budget_alert_pct", "mr_estimate_limit", "default_gst_pct"].map(prefHome)).toEqual(["material", "material", "material", "money", "material", "money"]);
+    expect(["site_stock_block", "po_mr_limit", "low_stock_alert", "budget_alert_pct", "mr_estimate_limit", "default_gst_pct", "tds_alert", "cash_day_limit"].map(prefHome)).toEqual(["material", "material", "material", "money", "material", "money", "money", "money"]);
   });
   test("kaun kya dekhe", () => {
     const { visibleGroups } = require("./menu");
