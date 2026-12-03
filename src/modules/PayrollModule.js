@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import PickSelect from "../components/PickSelect";
 import api from "../config/api";
+import apiCache from "../utils/apiCache";
 import SearchSelect from "../components/SearchSelect";
 import { t, Rich } from "../i18n";
 import { companyNameHtml } from "../utils/companyName";
@@ -446,7 +447,7 @@ function PendingReviewQueue({onChanged}){
     setActing(id);
     try{
       const r=await api.patch(`/attendance/sessions/${id}/review`,{action});
-      if(r.success){ await reload(); if(onChanged) onChanged(); }
+      if(r.success){ apiCache.refreshApprovals(); await reload(); if(onChanged) onChanged(); }
       else alert(r.message);
     }catch(e){ alert(e.message); }
     setActing(null);
@@ -1257,7 +1258,7 @@ function PunchReviewStrip({onActed}){
       // bhejo — warna GPS na hone par shift end / 12 ghante wala waqt hi rehta.
       const body=action==="approve"&&outTimes[id]?{action,out_time:outTimes[id]}:{action};
       const r=await api.patch(`/attendance-sessions/sessions/${id}/review`,body);
-      if(r.success){ setRows(p=>p.filter(x=>x.id!==id)); onActed&&onActed(); }
+      if(r.success){ apiCache.refreshApprovals(); setRows(p=>p.filter(x=>x.id!==id)); onActed&&onActed(); }
       else alert(r.message||"Failed");
     }catch(e){ alert(e.message); }
     setActing(null);

@@ -2866,6 +2866,24 @@ function GRNDetailDrawer({grn:grnIn,onClose,onVerify}){
             </div>
           )}
 
+          {/* Photo — challan / rec slip / gadi (server: attachGrnPhotos) */}
+          {((grn.photos||[]).length>0||Number(grn.photos_pending)>0)&&(
+            <div data-testid="grn-photos" style={{marginBottom:13}}>
+              <div style={{fontSize:10.5,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:".4px",marginBottom:7}}>{t("mtrail.photos")}</div>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                {(grn.photos||[]).map((p,i)=>{ const label=t("mtrail.ph_"+p.kind); return (
+                  <figure key={i} style={{margin:0,width:72}}>
+                    <img src={cld(p.url,"thumb")} alt={label} onClick={()=>window.open(cld(p.url,"view"),"_blank")}
+                      onError={e=>{ e.target.style.display="none"; }}
+                      style={{display:"block",width:72,height:72,objectFit:"cover",borderRadius:7,border:`1px solid ${T.b1}`,cursor:"zoom-in"}}/>
+                    <figcaption style={{fontSize:10,color:T.t3,marginTop:2,textAlign:"center"}}>{label}</figcaption>
+                  </figure>
+                );})}
+              </div>
+              {Number(grn.photos_pending)>0&&<div style={{fontSize:11,color:T.t4,marginTop:4}}>{t("grn_ph.uploading",{n:Number(grn.photos_pending)})}</div>}
+            </div>
+          )}
+
           {/* Items table */}
           <div style={{fontSize:10.5,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:".4px",marginBottom:7,display:"flex",justifyContent:"space-between"}}>
             <span>{t("warehouse.items_received_grn", { grn: (grn.items||[]).length })}</span>
