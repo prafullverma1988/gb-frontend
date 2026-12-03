@@ -2357,7 +2357,7 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
     setSaveErr("");setActing(p=>({...p,["c"+id]:"rejecting"}));
     try{
       const res=await api.patch("/approvals/"+id+"/action",{action:"reject",remarks:rejectNote||"Rejected"});
-      if(res.success) setData(p=>({...p,centralized:p.centralized.filter(c=>c.id!==id)}));
+      if(res.success){ setData(p=>({...p,centralized:p.centralized.filter(c=>c.id!==id)})); apiCache.refreshApprovals(); }
       else setSaveErr(res.message||"Reject failed");
     }catch(e){setSaveErr(e.message);}
     setActing(p=>({...p,["c"+id]:null}));
@@ -2685,7 +2685,11 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
           const centralRemarks = isRevise ? revisionNote?.trim() : isRej ? rejectNote?.trim() : undefined;
           res=await api.patch("/approvals/"+item.id+"/action",{action:centralAction, remarks:centralRemarks});
         }
-        if(res&&res.success!==false) setData(p=>({...p,centralized:p.centralized.filter(c=>c.id!==item.id)}));
+        if(res&&res.success!==false){
+          setData(p=>({...p,centralized:p.centralized.filter(c=>c.id!==item.id)}));
+          // 30 s wala snapshot bhi hatao — warna drawer dobara kholne par wahi item phir dikhta tha
+          apiCache.refreshApprovals();
+        }
         else setSaveErr((res&&res.message)||"Action failed");
       }catch(e){setSaveErr(e.message);}
       setActing(p=>({...p,["c"+item.id]:null}));

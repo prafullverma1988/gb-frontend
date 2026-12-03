@@ -8,18 +8,28 @@
 //     PATCH /finance/transactions/:id/gst-bill, null = wapas auto
 // Server: GET /finance/gst-bill-report?month=YYYY-MM
 //         GET /finance/gst-bill-report/payments?month=YYYY-MM[&party_id=ID]
+// Phase B (4 Dec 2026): vendor ka aaya hua GST bill yahin daalte hain
+// (GstInvoiceModal → /gst-invoices). Bill baaki = pichhla baaki + lena hai − mila.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "../../config/api";
 import { T } from "../shared/tokens";
 import { t } from "../../i18n";
 import { can, canAny } from "../../utils/perms";
+import GstInvoiceModal from "./GstInvoiceModal";
 
 // Vendor ka GST type yahin se badalna = party EDIT (Library / Finance jaisa niyam)
 const PARTY_ROWS = ["Party", "Finance", "Library"];
 
 const inr = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const monthText = (p) => { const [y, m] = String(p).split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" }); };
+const has = (n) => Math.abs(Number(n) || 0) > 0.5;
+// Minus = vendor ne payment se zyada ka bill de diya
+const pendText = (n) => (Number(n) < -0.5 ? t("gstr.extra", { amt: inr(-n) }) : inr(n));
+// Jod sirf baaki walo ka; jinka zyada mila wo alag (ek vendor ka zyada doosre ka baaki nahi chukata)
+const pendSum = (rows, k) => rows.reduce((s, r) => { const v = Number(r[k]) || 0; if (v < 0) s.extra -= v; else s.due += v; return s; }, { due: 0, extra: 0 });
+const pendColor = (n) => (Number(n) > 0.5 ? T.red : Number(n) < -0.5 ? T.amb : T.grn);
 const dm = (d) => { if (!d) return "—"; const [y, m, dd] = String(d).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }); };
 const MOP = { cash: "Cash", cheque: "Cheque", neft: "NEFT", rtgs: "RTGS", imps: "IMPS", upi: "UPI", card: "Card", bank_transfer: "Bank Transfer", online: "Online" };
 const mopText = (m) => (m ? MOP[String(m).toLowerCase()] || String(m) : "");
@@ -124,6 +134,9 @@ export default function GstBillReport() {
   const [open, setOpen] = useState(null);         // party_id jiske payments khule hain
   const [pays, setPays] = useState({});           // party_id → { loading, rows, err }
   const [exporting, setExporting] = useState(false);
+  const [modal, setModal] = useState(null);       // { id } purana bill · { preset } naya
+  const [notice, setNotice] = useState("");
+  const canAdd = can("Finance", "create");
   const canEdit = can("Finance", "edit");
   const canPartyEdit = canAny(PARTY_ROWS, "edit");
   // Excel = Reports EXPORT + Finance EXPORT (paise ka data — Reports ka niyam)
@@ -143,15 +156,22 @@ export default function GstBillReport() {
     return () => { alive = false; };
   }, [month]);
 
-  useEffect(() => { setOpen(null); setPays({}); return loadReport(false); }, [loadReport]);
+  useEffect(() => { setOpen(null); setPays({}); setNotice(""); return loadReport(false); }, [loadReport]);
 
   const loadPays = useCallback(async (partyId) => {
     setPays((m) => ({ ...m, [partyId]: { ...(m[partyId] || {}), loading: true, err: "" } }));
-    const r = await api.get(`/finance/gst-bill-report/payments?month=${month}&party_id=${partyId}`).catch((e) => ({ message: e.message }));
+    const [r, b] = await Promise.all([
+      api.get(`/finance/gst-bill-report/payments?month=${month}&party_id=${partyId}`).catch((e) => ({ message: e.message })),
+      api.get(`/gst-invoices?month=${month}&party_id=${partyId}`).catch((e) => ({ message: e.message })),
+    ]);
     if (monthRef.current !== month) return;
+    if (!b || !b.success) {
+      setPays((m) => ({ ...m, [partyId]: { loading: false, rows: (r && r.success && r.data) || [], bills: (m[partyId] && m[partyId].bills) || [], err: (b && b.message) || t("gstr.b_fail") } }));
+      return;
+    }
     setPays((m) => ({ ...m, [partyId]: r && r.success
-      ? { loading: false, rows: Array.isArray(r.data) ? r.data : [], err: "" }
-      : { loading: false, rows: (m[partyId] && m[partyId].rows) || [], err: (r && r.message) || t("gstr.p_fail") } }));
+      ? { loading: false, rows: Array.isArray(r.data) ? r.data : [], bills: b.data || [], err: "" }
+      : { loading: false, rows: (m[partyId] && m[partyId].rows) || [], bills: b.data || [], err: (r && r.message) || t("gstr.p_fail") } }));
   }, [month]);
 
   const toggle = (partyId) => {
@@ -161,11 +181,23 @@ export default function GstBillReport() {
   };
   // Ek payment save hua → us vendor ke payments + row + totals dobara
   const afterSave = (partyId) => { loadPays(partyId); loadReport(true); };
+  // GST bill save / delete hua. Bill apni date ke mahine me ginta hai — doosre
+  // mahine ka ho to bata do, warna lagega ki save hi nahi hua.
+  const billSaved = (d) => {
+    setModal(null);
+    const m = String(d.invoice_date).slice(0, 7);
+    setNotice(d.deleted ? t("gstr.b_deleted", { no: d.invoice_no })
+      : t("gstr.b_saved", { no: d.invoice_no }) + (m !== month ? " " + t("gstr.b_other_month", { month: monthText(m) }) : "") + (d.itc_recheck ? " " + t("gstr.b_recheck") : ""));
+    setPays({});
+    if (m === month) setOpen(d.party_id);
+    if (m === month || open) loadPays(m === month ? d.party_id : open);
+    loadReport(true);
+  };
 
   const rows = useMemo(() => {
     const all = (data && data.rows) || [];
     // Khula vendor bana rahe — "Nahi" karte hi row gayab ho to user wapas badal na paaye
-    return onlyBill ? all.filter((r) => Number(r.gst_bill_amount) > 0.005 || r.party_id === open) : all;
+    return onlyBill ? all.filter((r) => Number(r.gst_bill_amount) > 0.005 || has(r.opening_pending) || Number(r.bill_count) > 0 || r.party_id === open) : all;
   }, [data, onlyBill, open]);
   const totals = (data && data.totals) || { total_paid: 0, gst_bill_amount: 0, no_bill_amount: 0 };
   const allCount = ((data && data.rows) || []).length;
@@ -174,17 +206,19 @@ export default function GstBillReport() {
     if (!data) return;
     setExporting(true); setErr("");
     try {
-      const pr = await api.get(`/finance/gst-bill-report/payments?month=${month}`);
+      const [pr, br] = await Promise.all([api.get(`/finance/gst-bill-report/payments?month=${month}`), api.get(`/gst-invoices?month=${month}`)]);
       if (!pr || !pr.success || !Array.isArray(pr.data)) throw new Error((pr && pr.message) || t("gstr.p_fail"));
+      if (!br || !br.success) throw new Error((br && br.message) || t("gstr.b_fail"));
       const XLSX = await import("xlsx");
       const all = data.rows || [];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-        [t("gstr.col_vendor"), "GSTIN", t("gstr.col_type"), t("gstr.col_count"), t("gstr.t_paid"), t("gstr.t_nobill"), t("gstr.t_bill")],
+        [t("gstr.col_vendor"), "GSTIN", t("gstr.col_type"), t("gstr.col_count"), t("gstr.t_paid"), t("gstr.t_nobill"), t("gstr.t_bill"), t("gstr.t_opening"), t("gstr.t_got"), t("gstr.t_pending")],
         ...all.map((r) => [r.name, r.gstin || "", typeText(r.gst_type_eff) + (r.gst_type || r.gst_type_eff === "unset" ? "" : ` (${t("gstr.auto")})`), Number(r.payment_count) || 0,
-          Number(r.total_paid) || 0, Number(r.no_bill_amount) || 0, Number(r.gst_bill_amount) || 0]),
+          Number(r.total_paid) || 0, Number(r.no_bill_amount) || 0, Number(r.gst_bill_amount) || 0, Number(r.opening_pending) || 0, Number(r.bill_received) || 0, Number(r.closing_pending) || 0]),
         [t("gstr.total"), "", "", all.reduce((s, r) => s + (Number(r.payment_count) || 0), 0),
-          Number(totals.total_paid) || 0, Number(totals.no_bill_amount) || 0, Number(totals.gst_bill_amount) || 0],
+          Number(totals.total_paid) || 0, Number(totals.no_bill_amount) || 0, Number(totals.gst_bill_amount) || 0, Number(totals.opening_pending) || 0, Number(totals.bill_received) || 0, Number(totals.closing_pending) || 0],
+        ...(has(totals.opening_extra) || has(totals.closing_extra) ? [[t("gstr.x_extra"), "", "", "", "", "", "", -(Number(totals.opening_extra) || 0), "", -(Number(totals.closing_extra) || 0)]] : []),
       ]), t("gstr.sheet_vendors").slice(0, 31));
       // Har payment — sab vendor ek hi request me (party_id nahi bheja)
       const lines = pr.data.map((p) => [p.party_name, String(p.date || "").slice(0, 10), p.account_name || "", mopText(p.mop), p.reference_no || "", p.project_name || "",
@@ -193,6 +227,10 @@ export default function GstBillReport() {
         [t("gstr.col_vendor"), t("gstr.pc_date"), t("gstr.x_account"), t("gstr.x_mode"), t("gstr.pc_ref"), t("gstr.pc_project"), t("gstr.pc_amount"), t("gstr.pc_bill"), t("gstr.x_auto")],
         ...lines,
       ]), t("gstr.sheet_payments").slice(0, 31));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+        [t("gstr.col_vendor"), "GSTIN", t("gstr.bc_no"), t("gstr.pc_date"), t("gstr.bc_taxable"), "CGST", "SGST", "IGST", t("gstr.bc_total"), t("gstr.b_before")],
+        ...(br.data || []).map((b) => [b.party_name || "", b.party_gstin, b.invoice_no, String(b.invoice_date).slice(0, 10), Number(b.taxable_amount), Number(b.cgst_amount), Number(b.sgst_amount), Number(b.igst_amount), Number(b.total_amount), Number(b.before_start) ? t("gstr.yes") : ""]),
+      ]), t("gstr.sheet_bills").slice(0, 31));
       XLSX.writeFile(wb, `gst-bill_${month}.xlsx`);
     } catch (e) { setErr(e.message || t("gstr.p_fail")); }
     finally { setExporting(false); }
@@ -202,10 +240,12 @@ export default function GstBillReport() {
   const th = { fontSize: 10.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: 0.4, padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap", background: T.surfaceB };
   const td = { fontSize: 12.5, color: T.t2, padding: "8px 10px", borderTop: `1px solid ${T.b1}`, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
   const inp = { height: 30, padding: "0 8px", borderRadius: 6, border: `1.5px solid ${T.b1}`, fontSize: 12.5, fontFamily: "inherit", color: T.t1, background: T.surface };
-  const stat = (label, value, color) => (
+  const addBtn = { padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, border: "none", background: T.ind, color: "#fff", cursor: "pointer", fontFamily: "inherit" };
+  const stat = (label, value, color, extra) => (
     <div style={card}>
       <div style={{ fontSize: 10.5, fontWeight: 700, color: T.t4, textTransform: "uppercase" }}>{label}</div>
       <div style={{ fontSize: 20, fontWeight: 700, color: color || T.t1, marginTop: 3, fontVariantNumeric: "tabular-nums" }}>{inr(value)}</div>
+      {has(extra) && <div style={{ fontSize: 11, color: T.amb }}>{t("gstr.extra", { amt: inr(extra) })}</div>}
     </div>
   );
 
@@ -222,6 +262,7 @@ export default function GstBillReport() {
           {t("gstr.only_bill")}
         </label>
         <div style={{ flex: 1 }} />
+        {canAdd && <button type="button" onClick={() => setModal({ preset: {} })} style={addBtn}>+ {t("gstr.b_add")}</button>}
         {canExport && (
           <button onClick={exportXlsx} disabled={!data || exporting}
             style={{ padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, border: `1px solid ${T.grnM}`, background: T.grnL, color: T.grn, cursor: data && !exporting ? "pointer" : "default", fontFamily: "inherit" }}>
@@ -231,14 +272,19 @@ export default function GstBillReport() {
       </div>
 
       {err && <div style={{ ...card, color: T.red, background: T.redL, fontSize: 12.5 }}>{err}</div>}
+      {notice && <div role="status" style={{ ...card, color: T.grn, background: T.grnL, fontSize: 12.5, display: "flex", gap: 10 }}><span style={{ flex: 1 }}>{notice}</span>
+        <button type="button" aria-label={t("gstr.cancel")} onClick={() => setNotice("")} style={{ border: "none", background: "none", color: T.t4, cursor: "pointer", fontSize: 15, lineHeight: 1 }}>×</button></div>}
       {loading && <div style={{ ...card, textAlign: "center", color: T.t4, fontSize: 12.5 }}>{t("gstr.loading")}</div>}
 
       {!loading && data && (<>
         {/* Ginti */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 10 }}>
           {stat(t("gstr.t_paid"), totals.total_paid)}
           {stat(t("gstr.t_nobill"), totals.no_bill_amount)}
           {stat(t("gstr.t_bill"), totals.gst_bill_amount, T.ind)}
+          {stat(t("gstr.t_opening"), totals.opening_pending, undefined, totals.opening_extra)}
+          {stat(t("gstr.t_got"), totals.bill_received, T.grn)}
+          {stat(t("gstr.t_pending"), totals.closing_pending, pendColor(totals.closing_pending), totals.closing_extra)}
         </div>
 
         {Number(totals.unset_vendor_count) > 0 && (
@@ -255,7 +301,7 @@ export default function GstBillReport() {
               </>) : t("gstr.empty")}
             </div>
           ) : (
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1080 }}>
               <thead><tr>
                 <th style={{ ...th, textAlign: "left" }}>{t("gstr.col_vendor")}</th>
                 <th style={{ ...th, textAlign: "left" }}>GSTIN</th>
@@ -264,6 +310,9 @@ export default function GstBillReport() {
                 <th style={th}>{t("gstr.t_paid")}</th>
                 <th style={th}>{t("gstr.t_nobill")}</th>
                 <th style={th}>{t("gstr.t_bill")}</th>
+                <th style={th}>{t("gstr.t_opening")}</th>
+                <th style={th}>{t("gstr.t_got")}</th>
+                <th style={th}>{t("gstr.t_pending")}</th>
               </tr></thead>
               <tbody>
                 {rows.map((r) => {
@@ -283,10 +332,13 @@ export default function GstBillReport() {
                       <td style={{ ...td, color: T.t1 }}>{inr(r.total_paid)}</td>
                       <td style={td}>{inr(r.no_bill_amount)}</td>
                       <td style={{ ...td, fontWeight: 700, color: Number(r.gst_bill_amount) > 0 ? T.ind : T.t4 }}>{inr(r.gst_bill_amount)}</td>
+                      <td style={td}>{pendText(r.opening_pending)}</td>
+                      <td style={td}>{inr(r.bill_received)}</td>
+                      <td style={{ ...td, fontWeight: 700, color: pendColor(r.closing_pending) }}>{pendText(r.closing_pending)}</td>
                     </tr>,
                     isOpen && (
                       <tr key={r.party_id + "_p"}>
-                        <td colSpan={7} style={{ padding: "4px 10px 12px 28px", background: T.surfaceB, borderTop: `1px solid ${T.b1}` }}>
+                        <td colSpan={10} style={{ padding: "4px 10px 12px 28px", background: T.surfaceB, borderTop: `1px solid ${T.b1}` }}>
                           {canPartyEdit && <VendorTypeBar row={r} onSaved={() => afterSave(r.party_id)} />}
                           {pp && pp.err && <div style={{ fontSize: 12, color: T.red, padding: "6px 0" }}>{pp.err}</div>}
                           {(!pp || (pp.loading && !(pp.rows || []).length)) ? (
@@ -322,6 +374,38 @@ export default function GstBillReport() {
                               </tbody>
                             </table>
                           )}
+                          {pp && pp.bills && (
+                            <div style={{ marginTop: 12 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 6 }}>
+                                <span style={{ fontSize: 12, fontWeight: 700, color: T.t2 }}>{t("gstr.b_head")}</span>
+                                {canAdd && !["composition", "none"].includes(r.gst_type_eff) && (
+                                  <button type="button" style={{ ...addBtn, padding: "3px 10px", fontSize: 11.5 }}
+                                    onClick={() => setModal({ preset: { party_id: r.party_id, amount: Number(r.closing_pending) > 0.5 ? Number(r.closing_pending) : "" } })}>+ {t("gstr.b_add")}</button>
+                                )}
+                              </div>
+                              {!pp.bills.length ? <div style={{ fontSize: 12, color: T.t4 }}>{t("gstr.b_none")}</div> : (
+                                <table style={{ width: "100%", borderCollapse: "collapse", background: T.surface, border: `1px solid ${T.b1}` }}>
+                                  <thead><tr>
+                                    <th style={{ ...th, textAlign: "left", background: T.surface }}>{t("gstr.bc_no")}</th>
+                                    <th style={{ ...th, textAlign: "left", background: T.surface }}>{t("gstr.pc_date")}</th>
+                                    <th style={{ ...th, background: T.surface }}>{t("gstr.bc_taxable")}</th>
+                                    <th style={{ ...th, background: T.surface }}>GST</th>
+                                    <th style={{ ...th, background: T.surface }}>{t("gstr.bc_total")}</th>
+                                  </tr></thead>
+                                  <tbody>{pp.bills.map((b) => (
+                                    <tr key={b.id}>
+                                      <td style={{ ...td, textAlign: "left" }}><button type="button" onClick={() => setModal({ id: b.id })}
+                                        style={{ border: "none", background: "none", padding: 0, color: T.ind, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{b.invoice_no}</button></td>
+                                      <td style={{ ...td, textAlign: "left" }}>{dm(b.invoice_date)}{Number(b.before_start) === 1 && <span style={{ marginLeft: 6, fontSize: 11, color: T.t4 }}>{t("gstr.b_before")}</span>}</td>
+                                      <td style={td}>{inr(b.taxable_amount)}</td>
+                                      <td style={td}>{inr(Number(b.cgst_amount) + Number(b.sgst_amount) + Number(b.igst_amount))}</td>
+                                      <td style={{ ...td, fontWeight: 600, color: T.t1 }}>{inr(b.total_amount)}</td>
+                                    </tr>
+                                  ))}</tbody>
+                                </table>
+                              )}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ),
@@ -333,13 +417,19 @@ export default function GstBillReport() {
                   <td style={{ ...td, fontWeight: 700, color: T.t1, background: T.surfaceB }}>{inr(rows.reduce((s, r) => s + (Number(r.total_paid) || 0), 0))}</td>
                   <td style={{ ...td, fontWeight: 700, background: T.surfaceB }}>{inr(rows.reduce((s, r) => s + (Number(r.no_bill_amount) || 0), 0))}</td>
                   <td style={{ ...td, fontWeight: 800, color: T.ind, background: T.surfaceB }}>{inr(rows.reduce((s, r) => s + (Number(r.gst_bill_amount) || 0), 0))}</td>
+                  {["opening_pending", "bill_received", "closing_pending"].map((k) => {
+                    const v = pendSum(rows, k);
+                    return <td key={k} style={{ ...td, fontWeight: 700, color: k === "closing_pending" ? pendColor(v.due) : T.t1, background: T.surfaceB }}>{inr(v.due)}
+                      {has(v.extra) && <div style={{ fontSize: 11, fontWeight: 400, color: T.amb }}>{t("gstr.extra", { amt: inr(v.extra) })}</div>}</td>;
+                  })}
                 </tr>
               </tbody>
             </table>
           )}
-          <div style={{ padding: "8px 14px", fontSize: 11, color: T.t4, borderTop: `1px solid ${T.b1}`, lineHeight: 1.5 }}>{t("gstr.note")}</div>
+          <div style={{ padding: "8px 14px", fontSize: 11, color: T.t4, borderTop: `1px solid ${T.b1}`, lineHeight: 1.5 }}>{t("gstr.note")} {t("gstr.note_b", { month: monthText(data.track_from || "2026-12") })}</div>
         </div>
       </>)}
+      {modal && <GstInvoiceModal id={modal.id} preset={modal.preset} onClose={() => setModal(null)} onSaved={billSaved} />}
     </div>
   );
 }

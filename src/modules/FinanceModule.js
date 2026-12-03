@@ -4145,6 +4145,9 @@ function FinanceModule(){
   // 5000-row DOM blowup when user opens the tab. Reset to page 0
   // whenever a filter / search changes so they always land on row 1.
   const [txnPage, setTxnPage] = useState(0);
+  // Fin Activity ki tareekh (entry ki date) — khaali = saari
+  const [txnFrom, setTxnFrom] = useState("");
+  const [txnTo, setTxnTo] = useState("");
   const TXN_PAGE_SIZE = 100;
   // Panels
   const [showUB,setShowUB]=useState(false);const [selUBParty,setSelUBParty]=useState(null);
@@ -4664,7 +4667,8 @@ function FinanceModule(){
   const TXN_CHIP_QS={"Payment In":"type=receipt","Payment Out":"type=payment","Material":"type=material_purchase,material_buy",
     "Site Expense":"type=site_expense","Sub-Con":"type=subcon_expense","Party Payment":"type=party_payment",
     "Settlement":"type=settle_in,settle_out","Unpaid":"unpaid=1"};
-  const txnQs=(chip,q)=>[TXN_CHIP_QS[chip]||"",q?`q=${encodeURIComponent(q)}`:""].filter(Boolean).join("&");
+  const txnQs=(chip,q)=>[TXN_CHIP_QS[chip]||"",q?`q=${encodeURIComponent(q)}`:"",
+    txnFrom?`date_from=${txnFrom}`:"",txnTo?`date_to=${txnTo}`:""].filter(Boolean).join("&");
   const txnSeq=useRef(0);
   const loadTxnPage=async(page,chip,q)=>{
     const seq=++txnSeq.current;
@@ -4684,7 +4688,7 @@ function FinanceModule(){
   };
   const refreshTotals=async()=>{
     try{
-      const filtered=chipTxn!=="All"||!!(dbTxnSearch||"").trim();
+      const filtered=!!txnQs(chipTxn,(dbTxnSearch||"").trim());
       const [tot,all]=await Promise.all([
         api.get("/finance/transactions/totals"),
         // chhanni lagi ho to Party patti ke liye bina chhanni ka jod alag se (sirf 1 row)
@@ -4863,11 +4867,11 @@ function FinanceModule(){
   // Chhanni badli aur page 0 nahi tha to pehle page 0 — ek hi request jaati hai.
   const txnFilterKey=useRef(null);
   useEffect(()=>{
-    const q=(dbTxnSearch||"").trim(), key=chipTxn+"|"+q;
+    const q=(dbTxnSearch||"").trim(), key=[chipTxn,q,txnFrom,txnTo].join("|");
     if(txnFilterKey.current!==null&&key!==txnFilterKey.current&&txnPage!==0){ txnFilterKey.current=key; setTxnPage(0); return; }
     txnFilterKey.current=key;
     loadTxnPage(txnPage,chipTxn,q);
-  },[txnPage,chipTxn,dbTxnSearch,txnReload]);
+  },[txnPage,chipTxn,dbTxnSearch,txnFrom,txnTo,txnReload]);
   useEffect(()=>{ if(tab==="billed_mat") loadBilledMat(); },[tab,txnReload]);
 
   // Use API data if available, fallback to hardcoded
@@ -6072,9 +6076,11 @@ Status: ${ledgerRow.status||"unpaid"}`;
                 </div>
                 <div style={{display:"flex",alignItems:"center",gap:5}}>
                   <IcCalDue size={13} color={T.t4}/>
-                  <input type="date" style={{height:31,padding:"0 8px",borderRadius:6,border:`1.5px solid ${T.b1}`,fontSize:11.5,color:T.t2,background:T.surface,outline:"none",fontFamily:"inherit"}}/>
+                  <input type="date" data-testid="txn-from" value={txnFrom} max={txnTo||undefined} onChange={e=>setTxnFrom(e.target.value)} style={{height:31,padding:"0 8px",borderRadius:6,border:`1.5px solid ${txnFrom?T.blu:T.b1}`,fontSize:11.5,color:T.t2,background:txnFrom?T.bluL:T.surface,outline:"none",fontFamily:"inherit"}}/>
                   <span style={{fontSize:11,color:T.t4}}>to</span>
-                  <input type="date" style={{height:31,padding:"0 8px",borderRadius:6,border:`1.5px solid ${T.b1}`,fontSize:11.5,color:T.t2,background:T.surface,outline:"none",fontFamily:"inherit"}}/>
+                  <input type="date" data-testid="txn-to" value={txnTo} min={txnFrom||undefined} onChange={e=>setTxnTo(e.target.value)} style={{height:31,padding:"0 8px",borderRadius:6,border:`1.5px solid ${txnTo?T.blu:T.b1}`,fontSize:11.5,color:T.t2,background:txnTo?T.bluL:T.surface,outline:"none",fontFamily:"inherit"}}/>
+                  {(txnFrom||txnTo)&&<button onClick={()=>{setTxnFrom("");setTxnTo("");}}
+                    style={{padding:"3px 9px",borderRadius:20,border:`1px solid ${T.b1}`,background:"none",color:T.t4,fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>{t("common.clear")}</button>}
                 </div>
                 <button onClick={()=>setShowUB(true)} style={{display:"flex",alignItems:"center",gap:5,height:31,padding:"0 11px",borderRadius:6,background:T.purL,border:`1px solid ${T.pur}22`,color:T.pur,fontSize:11.5,fontWeight:700,cursor:"pointer",flexShrink:0}}>
                   <IcUB size={13} color={T.pur}/> {t("common.unbilled")}
