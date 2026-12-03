@@ -1049,6 +1049,10 @@ function MaterialMasterSection() {
 // ═══════════════════════════════════════════════════════════════════════
 // 3. PARTY / SUPPLIER MASTER
 // ═══════════════════════════════════════════════════════════════════════
+// GSTIN ka standard 15 character format: 2 digit state + PAN (5 letter, 4 digit,
+// 1 letter) + entity no. + "Z" + check character
+const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
 function PartyMasterSection() {
   const [parties, setParties] = useState([]);
   const [partyLoading, setPartyLoading] = useState(true);
@@ -1081,10 +1085,16 @@ function PartyMasterSection() {
     try { const r = await api.get("/library/designations"); if (r.success) setDesigList(r.data || []); } catch (e) {}
   }, []);
   useEffect(() => { loadDesig(); }, [loadDesig]);
-  const emptyForm = { name: "", type: "Material Vendor", roles: ["material_vendor"], gstin: "", pan: "", phone: "", email: "", address: "", city: "Raipur", opening_balance: 0, staff_subtype: "", designation: "", wallet_limit: "", negative_limit: "" };
+  const emptyForm = { name: "", type: "Material Vendor", roles: ["material_vendor"], gstin: "", gst_type: "", pan: "", phone: "", email: "", address: "", city: "Raipur", opening_balance: 0, staff_subtype: "", designation: "", wallet_limit: "", negative_limit: "" };
   const [form, setForm] = useState(emptyForm);
   const [saveErr, setSaveErr] = useState("");
+  const [gstinErr, setGstinErr] = useState("");
   const upd = (k, v) => setForm(p => ({ ...p, [k]: v }));
+  // GST type ka label — khaali = apne aap (GSTIN se), tab server ka gst_type_eff
+  // 'unset' = type nahi chuna + GSTIN bhi nahi (bank payment par GST bill maana jaata hai)
+  const gstTypeLabel = (v) => v === "regular" ? t("party_gst.opt_regular") : v === "composition" ? t("party_gst.opt_composition") : v === "none" ? t("party_gst.opt_none") : t("party_gst.unset");
+  const gstTypeText = (p) => p.gst_type ? gstTypeLabel(p.gst_type)
+    : t("party_gst.auto_is", { type: gstTypeLabel(p.gst_type_eff || (p.gstin ? "regular" : "unset")) });
   // Side-slide detail drawer — clicking a party row opens it.
   const [detailParty, setDetailParty] = useState(null);
 
@@ -1183,13 +1193,13 @@ function PartyMasterSection() {
     } catch (e) { setAddingDesig(false); }
   };
 
-  const openCreate = () => { setEditing(null); setSaveErr(""); setForm({ ...emptyForm }); setShowModal(true); };
+  const openCreate = () => { setEditing(null); setSaveErr(""); setGstinErr(""); setForm({ ...emptyForm }); setShowModal(true); };
   const openEdit = (p) => {
-    setEditing(p); setSaveErr("");
+    setEditing(p); setSaveErr(""); setGstinErr("");
     setForm({
       name: p.name||"", type: p.is_staff ? "Staff" : (p.type||"Material Vendor"),
       roles: parsePartyRoles(p),
-      gstin: p.gstin||"", pan: p.pan||"", phone: p.phone||"", email: p.email||"",
+      gstin: p.gstin||"", gst_type: p.gst_type||"", pan: p.pan||"", phone: p.phone||"", email: p.email||"",
       address: p.address||"", city: p.city||"", opening_balance: p.opening_balance||0,
       staff_subtype: p.staff_subtype||"", designation: p.designation||"",
       wallet_limit: p.wallet_limit ?? "", negative_limit: p.negative_limit ?? "",
@@ -1203,6 +1213,14 @@ function PartyMasterSection() {
 
   const save = async () => {
     if (!form.name.trim()) return;
+    // GSTIN (3 Dec 2026) — naya / badla GSTIN 15 character ka sahi format ho.
+    // Pehle se save galat GSTIN bina badle chalne do (server bhi yahi maanta hai).
+    if (form.type !== "Staff") {
+      const g = String(form.gstin || "").trim().toUpperCase();
+      const was = String((editing && editing.gstin) || "").trim().toUpperCase();
+      if (g && g !== was && !GSTIN_RE.test(g)) { setGstinErr(t("party_gst.gstin_invalid")); return; }
+    }
+    setGstinErr("");
     setSaving(true); setSaveErr("");
     try {
       // Build payload — staff parties send is_staff + staff fields.
@@ -1223,6 +1241,8 @@ function PartyMasterSection() {
         if (editingLinkedStaff) { delete payload.name; delete payload.phone; delete payload.email; }
       } else {
         payload = { ...form };
+        payload.gstin = String(form.gstin || "").trim().toUpperCase();
+        payload.gst_type = form.gst_type || null;   // null = apne aap (GSTIN se)
         delete payload.staff_subtype; delete payload.designation;
         delete payload.wallet_limit; delete payload.negative_limit;
         // Send the multi-role array; backend stores comma-joined roles +
@@ -1411,6 +1431,7 @@ function PartyMasterSection() {
                   <Row label={t("common.phone")} value={p.phone} mono />
                   <Row label={t("common.email")} value={p.email} />
                   <Row label="GSTIN" value={p.gstin} mono />
+                  {!p.is_staff && <Row label={t("party_gst.label")} value={gstTypeText(p)} />}
                   <Row label="PAN" value={p.pan} mono />
                   <Row label={t("crm.address")} value={p.address} />
                   <Row label={t("common.city")} value={p.city} />
@@ -1572,8 +1593,21 @@ function PartyMasterSection() {
           <FormField label={t("master_library.category_trade")} value={form.category} onChange={v => upd("category", v)} placeholder={t("master_library.e_g_cement_electrical")} half />
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
-          <FormField label="GSTIN" value={form.gstin} onChange={v => upd("gstin", v)} placeholder={t("master_library.22aabc")} half />
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <FormField label="GSTIN" value={form.gstin} onChange={v => { upd("gstin", String(v || "").toUpperCase()); if (gstinErr) setGstinErr(""); }} placeholder={t("master_library.22aabc")} />
+            {gstinErr ? <div style={{ fontSize: 11.5, color: T.red, marginTop: 4 }}>{gstinErr}</div> : null}
+          </div>
           <FormField label="PAN" value={form.pan || ""} onChange={v => upd("pan", v)} placeholder={t("master_library.aabc")} half />
+        </div>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
+          <FormSelect label={t("party_gst.label")} value={form.gst_type || ""} onChange={v => upd("gst_type", v || "")} half
+            options={[
+              { value: "", label: t("party_gst.opt_auto") },
+              { value: "regular", label: t("party_gst.opt_regular") },
+              { value: "composition", label: t("party_gst.opt_composition") },
+              { value: "none", label: t("party_gst.opt_none") },
+            ]} />
+          <div style={{ flex: 1, minWidth: 220, fontSize: 11.5, color: T.textMid, alignSelf: "flex-end", paddingBottom: 6 }}>{t("party_gst.hint")}</div>
         </div>
         <FormField label={t("crm.address")} value={form.address || ""} onChange={v => upd("address", v)} placeholder={t("master_library.full_address")} />
         <div style={{ height: 14 }} />
