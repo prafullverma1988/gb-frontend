@@ -33,6 +33,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const SRC = fs.readFileSync(path.join(__dirname, "..", "SettingsModule.js"), "utf8");
 
+const ONOFF = [{ v: "on", l: "Chalu" }, { v: "off", l: "Band" }];
 // Server ke jawab — asli shakl (routes/settings.js, notifications, approvals)
 const SRV = {
   "/settings/prefs": { success: true, data: [
@@ -41,7 +42,12 @@ const SRV = {
     { key: "att_company_mode", label: "Company labour ki hazri", group: "Hazri", value: "name", options: [] },
     { key: "mr_dest_choice", label: "MR me Kahan se aaye", group: "MR", type: "bool", value: "off", options: [] },
     { key: "custody_scope", label: "Material ki zimmedari kab tak", hint: "x", group: "Zimmedari", value: "use", options: [{ v: "use", l: "Use hone tak" }] },
+    { key: "site_stock_block", label: "Site ke stock se zyada na nikle", hint: "Used, transfer", group: "Stock ki rok", type: "bool", value: "off", options: ONOFF },
+    { key: "low_stock_alert", label: "Store me stock kam ho to notification", hint: "Min qty", group: "Stock ki rok", type: "bool", value: "on", options: ONOFF },
+    { key: "budget_alert_pct", label: "Expense budget ke paas pahunche to notification", hint: "subah 8", group: "Budget ki notification", type: "choice", value: "off", options: [{ v: "off", l: "Band" }, { v: "80", l: "80% par" }] },
   ] },
+  "/settings/prefs/status?keys=site_stock_block,low_stock_alert": { success: true, data: { low_stock_alert: { text: "Abhi kisi item me Min qty nahi bhari", warn: true }, site_stock_block: { text: "Koi site minus me nahi", warn: false } } },
+  "/settings/prefs/status?keys=budget_alert_pct": { success: true, data: { budget_alert_pct: { text: "Abhi 2 tender ka budget likha hai.", warn: false } } },
   "/settings/photo": { success: true, data: { locations: [{ key: "weigh_challan", group: "Maal", label: "Vendor ka challan (kaante par)", hint: "Bhari gadi ke saath" }], settings: {} } },
   "/settings/practices": { success: true, data: [{ key: "tds", group: "Subcontractor", q: "Subcontractor par TDS rate kya lagta hai?", value: "" }] },
   "/notifications/preferences": { success: true, preferences: {}, locked: [], catalog: [{ module: "wallets", label: "Wallet & Finance", events: [{ type: "wallet_rejected", label: "Expense rejected", desc: "Your wallet expense was rejected" }] }] },
@@ -163,7 +169,7 @@ describe("khoj", () => {
   test("jo switch abhi kuch nahi karte wo khoj me nahi — aur code me asli ban kar bhi nahi", () => {
     const all = index();
     const names = Object.values(NOT_LIVE).flat().map((r) => r[0]);
-    expect(names).toHaveLength(20);
+    expect(names).toHaveLength(15);                                // 20 the; 5 asli bane (3 Dec 2026)
     for (const n of names) { expect(all.filter((e) => e.name === n)).toEqual([]); expect(SRC.includes(n)).toBe(false); }
     expect(SRC.includes("{<SaveBtn />}")).toBe(false);             // bina onClick ka Save button dobara na aaye
   });
@@ -171,6 +177,11 @@ describe("khoj", () => {
     const all = index();
     expect(all.filter((e) => e.name === "Company labour ki hazri" || e.name === "MR me Kahan se aaye")).toEqual([]);
     expect(all.find((e) => e.name === "Material ki zimmedari kab tak").tab).toBe("material");
+    expect(all.find((e) => e.name === "Site ke stock se zyada na nikle")).toMatchObject({ tab: "material", group: "Stock ki rok" });
+    // purane nakli switch ke naam / shabd se bhi asli setting
+    expect(top("low stock alert")[0]).toContain("Store me stock kam ho to notification");
+    expect(top("restrict material usage").slice(0, 3).join()).toContain("Site ke stock se zyada na nikle");
+    expect(top("budget overrun")[0]).toContain("Expense budget ke paas pahunche to notification");
     expect(all.filter((e) => e.name === "Chhupa hua")).toEqual([]);
     expect(all.filter((e) => e.name === "Road Level Change")).toHaveLength(1);
   });
@@ -285,6 +296,34 @@ describe("screen par", () => {
     await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === t("common.settings")).click());
     expect(box.querySelectorAll("section h3")).toHaveLength(6);
   });
+  test("stock ki rok / kam stock: apne page par, abhi ka haal, save; save na ho to switch wapas", async () => {
+    await act(async () => rowBtn("Material aur Store").click()); await tick(20);
+    const sw = (label) => [...box.querySelectorAll("button[aria-pressed]")].find((b) => b.getAttribute("aria-label") === label);
+    const site = "Site ke stock se zyada na nikle", low = "Store me stock kam ho to notification";
+    expect(sw(site).getAttribute("aria-pressed")).toBe("false"); expect(sw(site).title).toBe("Band");
+    expect(sw(low).getAttribute("aria-pressed")).toBe("true"); expect(sw(low).title).toBe("Chalu");
+    expect(box.textContent).toContain("Abhi kisi item me Min qty nahi bhari");
+    expect(box.textContent.split("Material ki zimmedari kab tak").length - 1).toBeLessThan(2);   // apna card hai — dobara nahi
+    expect(box.textContent).not.toContain("Expense budget ke paas pahunche");
+    api.put.mockClear();
+    await act(async () => sw(site).click()); await tick(5);
+    expect(api.put).toHaveBeenCalledWith("/settings/prefs", { site_stock_block: "on" });
+    expect(sw(site).getAttribute("aria-pressed")).toBe("true");
+    api.put.mockResolvedValueOnce({ success: false, message: "Haq nahi" });
+    await act(async () => sw(low).click()); await tick(5);
+    expect(sw(low).getAttribute("aria-pressed")).toBe("true");
+    expect(box.textContent).toContain("Haq nahi");
+  });
+  test("budget ki notification Paisa aur Wallet me — vikalp aur abhi ka haal", async () => {
+    await type("budget overrun");
+    await act(async () => rowBtn("Expense budget ke paas").click()); await tick(200);
+    expect(title()).toContain("Paisa aur Wallet");
+    expect(hitBox().textContent).toContain("Expense budget ke paas pahunche to notification");
+    expect(box.textContent).toContain("Abhi 2 tender ka budget likha hai.");
+    api.put.mockClear();
+    await act(async () => [...box.querySelectorAll("input[name=budget_alert_pct]")][1].click()); await tick(5);
+    expect(api.put).toHaveBeenCalledWith("/settings/prefs", { budget_alert_pct: "80" });
+  });
   test("bina haq wala: home nahi, seedha Meri profile; purana / band page maange to bhi", async () => {
     mockRoles = false; mockRole = "supervisor";
     for (const start of [undefined, "company", "finance", "profile"]) {
@@ -376,6 +415,7 @@ describe("naksha — har setting ka ek hi ghar", () => {
     const { prefHome } = require("./menu");
     expect(["entry_edit_hours", "mr_dest_choice", "custody_scope", "att_company_mode", "pulse_payments", "kal_ki_nayi"].map(prefHome))
       .toEqual(["entrydate", "material", "material", "attendance", "task", "task"]);
+    expect(["site_stock_block", "po_mr_limit", "low_stock_alert", "budget_alert_pct"].map(prefHome)).toEqual(["material", "material", "material", "money"]);
   });
   test("kaun kya dekhe", () => {
     const { visibleGroups } = require("./menu");

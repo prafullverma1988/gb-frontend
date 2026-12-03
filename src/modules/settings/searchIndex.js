@@ -11,7 +11,7 @@
 // Page khud kahan hai: settings/menu.js. Naya SectionCard / ToggleRow jodo to uska naam ITEMS me daalo (ya NOT_LISTED
 // me wajah ke saath) — searchIndex.test.js warna laal ho jaata hai.
 // ════════════════════════════════════════════════════════════════
-import { prefHome } from "./menu";
+import { prefHome, OWN_CARD } from "./menu";
 
 // Har page ke doosre naam — log jis shabd se dhoondhte hain. Ye UI par nahi dikhte.
 // 3 Dec 2026 se pehle ke page ka naam bhi yahin (task screen, store settings, back-date
@@ -40,6 +40,14 @@ export const TAB_WORDS = {
   audit:         "log history kisne kiya kab record badlav इतिहास",
   recyclebin:    "delete hataya wapas restore undo project wapas laao डिलीट वापस",
   features:      "feature requests naya feature maango demand request",
+};
+
+// Server ki pasand ke doosre naam (naam / hint server se aata hai).
+const PREF_WORDS = {
+  site_stock_block: "restrict usage transfer minus negative stock mark used rok limit मटेरियल स्टॉक रोक",
+  po_mr_limit:      "restrict po limit purchase order mr se zyada rok पीओ रोक",
+  low_stock_alert:  "low stock alert minimum min qty khatam notification स्टॉक अलर्ट",
+  budget_alert_pct: "budget overrun warning alert over budget project tender kharch zyada बजट अलर्ट",
 };
 
 // [page, naam, { g: card, kw: doosre naam, sub: andar ka tab, at: screen par isko dhoondho }]
@@ -198,7 +206,7 @@ export function buildIndex({ tabs = [], srv = {}, approvals = [], approvalGroup 
   for (const p of srv.prefs || []) {
     const home = prefHome(p.key);
     if (home === "attendance" || p.key === "mr_dest_choice") continue;
-    add({ tab: home, name: p.label, group: home === "material" ? "" : p.group,
+    add({ tab: home, name: p.label, group: OWN_CARD.has(p.key) ? "" : p.group, kw: PREF_WORDS[p.key],
       hint: [p.hint, ...(p.options || []).map((o) => o.l)].filter(Boolean).join(" "), at: [p.label, p.group].filter(Boolean) });
   }
   for (const l of srv.photo || []) add({ tab: "photo", name: l.label, group: l.group, hint: l.hint, kw: "photo", long: true, at: [l.label, l.group].filter(Boolean) });
