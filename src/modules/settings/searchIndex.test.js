@@ -6,8 +6,11 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import SettingsModule from "../SettingsModule";
 import api from "../../config/api";
+import uploadManager from "../../utils/uploadManager";
 import { t, loadFullPack } from "../../i18n";
-import { ITEMS, NOT_LISTED, TAB_WORDS, TABS_NOT_WORKING, buildIndex, searchSettings, fold, tokens, near, marks, revealSetting } from "./searchIndex";
+import { GROUPS, FOOT_PAGES, nameKey } from "./menu";
+import { NOT_LIVE } from "./notLive";
+import { ITEMS, NOT_LISTED, TAB_WORDS, buildIndex, searchSettings, fold, tokens, near, marks, revealSetting } from "./searchIndex";
 
 const fs = require("fs");
 const path = require("path");
@@ -20,9 +23,10 @@ jest.mock("../../config/api", () => {
 jest.mock("../../components/PickSelect", () => ({ __esModule: true, default: () => null }));
 jest.mock("../../components/MapPicker", () => ({ __esModule: true, default: () => null }));
 jest.mock("../../components/BrowserPush", () => ({ __esModule: true, default: () => null }));
+jest.mock("../../utils/uploadManager", () => ({ __esModule: true, default: { add: jest.fn() } }));
 jest.mock("../shared/RecycleBin", () => ({ __esModule: true, default: () => null }));
-let mockRoles = true;
-jest.mock("../../utils/perms", () => ({ can: () => true, canAny: () => mockRoles, canEntry: () => true, currentUser: () => ({ id: 1, role: "admin" }) }));
+let mockRoles = true; let mockRole = "admin";
+jest.mock("../../utils/perms", () => ({ can: () => true, canAny: () => mockRoles, canEntry: () => true, currentUser: () => ({ id: 1, role: mockRole, company_id: 8 }) }));
 
 // eslint-disable-next-line no-undef
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,9 +49,9 @@ const SRV = {
 };
 const srvAll = () => ({ prefs: SRV["/settings/prefs"].data, photo: SRV["/settings/photo"].data.locations, practices: SRV["/settings/practices"].data, notif: SRV["/notifications/preferences"].catalog, workflows: SRV["/approvals/workflows"].data });
 
-const TABS = [...SRC.matchAll(/^ {2}\{ id: "(\w+)", +(?:label: "([^"]+)"|labelKey: "([^"]+)"), +Icon:/gm)].map((m) => ({ id: m[1], label: m[2], key: m[3] }));
+const TABS = [...GROUPS.flatMap((g) => g.pages), ...FOOT_PAGES];
 const index = (over = {}) => buildIndex({
-  t, srv: srvAll(), tabs: TABS.map((x) => ({ id: x.id, name: x.key ? t(x.key) : x.label, desc: "" })),
+  t, srv: srvAll(), tabs: TABS.map((x) => ({ id: x.id, name: t(nameKey(x.id)), desc: "" })),
   approvals: [{ module: "Fuel Entry Delete", cat: "FINANCE" }, { module: "Entry Edit", cat: "SITE" }],
   approvalGroup: (c) => ({ FINANCE: "Finance Approvals", SITE: "Site Approvals" }[c] || null),
   perms: [{ name: "Fuel", text: "Fuel (diesel)" }], ...over,
@@ -73,8 +77,8 @@ describe("pehredaar — nayi setting khoj me aaye", () => {
   };
   test("har SectionCard ka title aur har ToggleRow ka label ITEMS / NOT_LISTED me hai", () => {
     const cards = names("SectionCard", "title"); const rows = names("ToggleRow", "label");
-    expect(cards.got.length).toBeGreaterThan(40);      // jaanch khokhli na ho
-    expect(rows.got.length).toBeGreaterThan(20);
+    expect(cards.got.length).toBeGreaterThan(30);      // jaanch khokhli na ho
+    expect(rows.got.length).toBeGreaterThan(8);
     expect(rows.dynamic).toEqual([]);
     // Server / role ke naam wale card — naya aaye to yahan rukega: khoj me kaise aayega, tay karo.
     expect(cards.dynamic.map((x) => x.split("}")[0])).toEqual([
@@ -83,13 +87,14 @@ describe("pehredaar — nayi setting khoj me aaye", () => {
     expect([...cards.got, ...rows.got].filter((x) => !listed.has(x) && !NOT_LISTED[x])).toEqual([]);
   });
   test("har tab ke doosre naam likhe hain, aur index ka har tab asli hai", () => {
-    expect(TABS.length).toBeGreaterThan(22);
+    expect(TABS.length).toBe(21);                      // 20 page + feature maangne ka link
     expect(TABS.map((x) => x.id).filter((id) => !(id in TAB_WORDS))).toEqual([]);
     expect(Object.keys(TAB_WORDS).filter((id) => !TABS.some((x) => x.id === id))).toEqual([]);
     expect(ITEMS.filter(([id]) => !TABS.some((x) => x.id === id))).toEqual([]);
   });
   test("ITEMS ka har naam screen ke code me aaj bhi hai (purana naam na reh jaaye)", () => {
-    const gone = ITEMS.flatMap(([, n, o]) => [n, o && o.at, o && o.g]).filter(Boolean)
+    const LINKS = fs.readFileSync(path.join(__dirname, "LinkCards.js"), "utf8");
+    const gone = ITEMS.flatMap(([, n, o]) => [n, o && o.at, o && o.g]).filter(Boolean).filter((v) => !(v.k && LINKS.includes('"' + v.k + '"')))
       .filter((v) => !(v.k ? SRC.includes('t("' + v.k + '"') || SRC.includes('"' + v.k + '"') : SRC.includes(v)));
     expect(gone).toEqual([]);
     // i18n chaabi ka text sach me ho (chaabi ka naam na dikhe)
@@ -111,21 +116,31 @@ describe("khoj", () => {
     expect(tokens("sirf camera")).toEqual(["camera"]);
   });
   test("Prafull wale asli sawaal", () => {
-    expect(top("entry edit setting kahan hai", 2).sort()).toEqual(["approval: Entry Edit", "other: Apni entry khud kitni der tak badal sake?"]);
-    expect(top("pulse payment")).toEqual(["other: Pulse me payment kise dikhe"]);
-    expect(top("hazri")).toEqual(["attendance: Attendance Settings"]);
+    expect(top("entry edit setting kahan hai", 2).sort()).toEqual(["approval: Entry Edit", "entrydate: " + t("settings.mp_entrydate")]);
+    expect(top("apni entry")).toEqual(["entrydate: Apni entry khud kitni der tak badal sake?"]);
+    expect(top("pulse payment")).toEqual(["task: Pulse me payment kise dikhe"]);
+    expect(top("hazri")).toEqual(["attendance: Hazri aur Salary"]);
     expect(top("manzoori")).toEqual(["approval: Multi-Level Approval"]);
     expect(top("photo")).toEqual(["photo: Photo Settings"]);
     expect(top("password")).toEqual(["profile: Change Password"]);
-    expect(top("naya user")).toEqual(["roles: Users"]);
-    expect(top("dohra payment")[0]).toMatch(/^finance: /);
+    expect(top("naya user")).toEqual(["users: Users"]);
+    expect(top("dohra payment")[0]).toMatch(/^money: /);
+    expect(top("logo")).toEqual(["company: Company ka logo"]);
+    expect(top("salary date", 3).join()).toContain("attendance: Salary aur auto punch-out");
     expect(top("kaanta challan", 3).join()).toMatch(/weighbridge|photo/);
-    expect(top("हाजिरी")).toEqual(["attendance: Attendance Settings"]);
+    expect(top("हाजिरी")).toEqual(["attendance: Hazri aur Salary"]);
+  });
+  test("purane page ka naam likho to nayi jagah (3 Dec 2026 se pehle ke naam)", () => {
+    const old = { "task screen": "task", "back date control": "entrydate", "back-date control": "entrydate", "finance settings": "money", "wallet settings": "money",
+      "store settings": "material", "attendance settings": "attendance", "company practices": "practices", "integrations": "machine", "bank details": "bank",
+      "weighbridge": "weighbridge", "notifications": "notifications", "appearance": "profile", "feature requests": "features", "project access": "access" };
+    const got = Object.fromEntries(Object.keys(old).map((q) => [q, (searchSettings(index(), q)[0] || {}).tab]));
+    expect(got).toEqual(old);
   });
   test("kram: photo / notification ki lambi list se pehle asli setting; page se pehle seedha hissa", () => {
     const photo = [{ key: "attendance", group: "Site ka kaam", label: "Hazri (attendance)", hint: "" }];
-    expect(top("hazri", 2, { srv: { ...srvAll(), photo } })[0]).toBe("attendance: Attendance Settings");
-    expect(top("bhasha", 2)).toEqual(["profile: " + t("more.language"), "profile: My Profile"]);
+    expect(top("hazri", 2, { srv: { ...srvAll(), photo } })[0]).toBe("attendance: Hazri aur Salary");
+    expect(top("bhasha", 2)).toEqual(["profile: " + t("more.language"), "profile: Meri profile"]);
     const practices = [{ key: "grn", group: "Procurement", q: "GRN ke waqt photo me kya dikhna chahiye?", hint: "jaise: challan" }];
     expect(top("challan photo", 1, { srv: { ...srvAll(), practices } })).toEqual(["photo: Vendor ka challan (kaante par)"]);
     expect(top("expense rejected")).toEqual(["notifications: Expense rejected"]);
@@ -145,21 +160,26 @@ describe("khoj", () => {
     expect(searchSettings(index(), "xqzwv")).toEqual([]);
     expect(searchSettings(index(), "   ")).toEqual([]);
   });
-  test("nakli (save na hone wale) switch aur tab khoj me nahi", () => {
+  test("jo switch abhi kuch nahi karte wo khoj me nahi — aur code me asli ban kar bhi nahi", () => {
     const all = index();
-    expect(all.filter((e) => TABS_NOT_WORKING.includes(e.tab))).toEqual([]);
-    for (const n of Object.keys(NOT_LISTED)) expect(all.filter((e) => e.name === n)).toEqual([]);
+    const names = Object.values(NOT_LIVE).flat().map((r) => r[0]);
+    expect(names).toHaveLength(20);
+    for (const n of names) { expect(all.filter((e) => e.name === n)).toEqual([]); expect(SRC.includes(n)).toBe(false); }
+    expect(SRC.includes("{<SaveBtn />}")).toBe(false);             // bina onClick ka Save button dobara na aaye
   });
-  test("server wali: hazri ke mode dobara nahi, zimmedari Store Settings me, anjaan heading ka workflow nahi", () => {
+  test("server wali: hazri ke mode dobara nahi, zimmedari Material aur Store me, anjaan heading ka workflow nahi", () => {
     const all = index();
     expect(all.filter((e) => e.name === "Company labour ki hazri" || e.name === "MR me Kahan se aaye")).toEqual([]);
-    expect(all.find((e) => e.name === "Material ki zimmedari kab tak").tab).toBe("warehouse");
+    expect(all.find((e) => e.name === "Material ki zimmedari kab tak").tab).toBe("material");
     expect(all.filter((e) => e.name === "Chhupa hua")).toEqual([]);
     expect(all.filter((e) => e.name === "Road Level Change")).toHaveLength(1);
   });
-  test("Role-wise notification sirf jise Users & Roles dikhta hai", () => {
-    expect(index().filter((e) => e.sub === "roles")).toHaveLength(1);
-    expect(index({ canRoles: false }).filter((e) => e.sub === "roles")).toHaveLength(0);
+  test("jo page is aadmi ko nahi dikhta uski setting khoj me nahi; sirf-Admin card bhi nahi", () => {
+    const tabs = ["profile", "machine"].map((id) => ({ id, name: t(nameKey(id)), desc: "" }));
+    const few = index({ tabs, isAdmin: false });
+    expect([...new Set(few.map((e) => e.tab))].sort()).toEqual(["machine", "profile"]);
+    expect(few.some((e) => e.name === t("trip_stock.title"))).toBe(false);
+    expect(index().some((e) => e.name === t("trip_stock.title"))).toBe(true);
   });
   test("mila hua hissa mota", () => {
     expect(marks("Entry Edit", "edit")).toEqual([{ text: "Entry ", on: false }, { text: "Edit", on: true }]);
@@ -183,7 +203,7 @@ describe("screen par", () => {
   const hitBox = () => box.querySelector("[data-setting-hit]");
 
   beforeEach(async () => {
-    mockRoles = true;
+    mockRoles = true; mockRole = "admin";
     api.get.mockImplementation(async (u) => SRV[u] || { success: true, data: [] });
     api.put.mockResolvedValue({ success: true });
     box = document.createElement("div"); document.body.appendChild(box);
@@ -194,13 +214,13 @@ describe("screen par", () => {
   afterEach(async () => { await act(async () => root.unmount()); box.remove(); });
 
   test("khoj khaali = poora menu; likho = nateeje; Esc = menu wapas", async () => {
-    expect(rowBtn("Number Sequences")).toBeTruthy();
-    await type("entry edit");
-    expect(rowBtn("Number Sequences")).toBeFalsy();
-    expect(rowBtn("Apni entry khud kitni der").textContent).toContain("Task Screen › Entry edit");
+    expect(rowBtn("Recycle Bin")).toBeTruthy();
+    await type("apni entry");
+    expect(rowBtn("Recycle Bin")).toBeFalsy();
+    expect(rowBtn("Apni entry khud kitni der").textContent).toContain("Entry badalna aur purani tareekh › Entry edit");
     await key("Escape");
     expect(input().value).toBe("");
-    expect(rowBtn("Number Sequences")).toBeTruthy();
+    expect(rowBtn("Recycle Bin")).toBeTruthy();
   });
   test("server list khoj se pehle nahi, aur ek hi baar", async () => {
     const n = () => api.get.mock.calls.filter(([u]) => u === "/settings/practices").length;
@@ -217,17 +237,17 @@ describe("screen par", () => {
     await type("entry edit");
     await act(async () => rowBtn("Apni entry khud").click());
     await tick(200);
-    expect(title()).toContain("Task Screen");
+    expect(title()).toContain("Entry badalna aur purani tareekh");
     expect(hitBox().textContent).toContain("Apni entry khud kitni der tak badal sake?");
     expect(hitBox().querySelector("input")).toBeTruthy();
     expect(rowBtn("Apni entry khud").getAttribute("aria-current")).toBe("true");
   });
-  test("Users → Roles & Access ka Users tab; adhikar ki line → Permissions", async () => {
+  test("naya user → Users page (All Users); adhikar ki line → Roles & Access ka Permissions", async () => {
     await type("naya user");
     await act(async () => rowBtn("Users").click());
     await tick(50);
-    expect(title()).toContain("Roles & Access");
-    expect(box.textContent).toMatch(/Users — /);
+    expect(title()).toContain("Users");
+    expect(box.textContent).toMatch(/Users — All Users/);
     await type("fuel");
     await act(async () => [...box.querySelectorAll("nav button")].find((b) => b.textContent.includes("Roles & Access › Permissions")).click());
     await tick(200);
@@ -238,7 +258,7 @@ describe("screen par", () => {
     await type("expense rejected");
     await act(async () => rowBtn("Expense rejected").click());
     await tick(400);
-    expect(title()).toContain("Notifications");
+    expect(title()).toContain("Meri notification");
     expect(hitBox().textContent).toContain("Expense rejected");
   });
   test("↓ ↓ Enter keyboard se; menu se tab kholo to ghera / andar ka tab nahi chipakta", async () => {
@@ -253,6 +273,83 @@ describe("screen par", () => {
     expect(title()).toContain("Company Profile");
     expect(hitBox()).toBeFalsy();
   });
+  test("Settings kholte hi 6 hisse; page par click → raasta upar; Settings par click → wapas", async () => {
+    const heads = [...box.querySelectorAll("section h3")].map((h) => h.textContent);
+    expect(heads).toEqual(GROUPS.map((g) => t(g.k)));
+    expect(box.querySelectorAll("section button")).toHaveLength(20);
+    await act(async () => [...box.querySelectorAll("section button")].find((b) => b.textContent.startsWith("Material aur Store")).click());
+    await tick(20);
+    expect(title()).toContain("Kaam ke rules");
+    expect(box.textContent).toContain("MR Fulfillment Flow");
+    expect(box.textContent).toContain(t("settings.nl_title"));
+    await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === t("common.settings")).click());
+    expect(box.querySelectorAll("section h3")).toHaveLength(6);
+  });
+  test("bina haq wala: home nahi, seedha Meri profile; purana / band page maange to bhi", async () => {
+    mockRoles = false; mockRole = "supervisor";
+    for (const start of [undefined, "company", "finance", "profile"]) {
+      const b2 = document.createElement("div"); document.body.appendChild(b2); const r2 = createRoot(b2);
+      await act(async () => { r2.render(<SettingsModule initialSection={start} />); });
+      expect([...b2.querySelectorAll("nav button")].map((x) => x.textContent)).toEqual(["Meri profile", "Meri notification"]);
+      expect(b2.querySelector("[aria-current=page]").textContent).toBe("Meri profile");
+      await act(async () => r2.unmount()); b2.remove();
+    }
+  });
+  test("bahar wali setting ka card: abhi kya set hai + Kholo seedha us module ke tab par", async () => {
+    const onOpen = jest.fn();
+    const b2 = document.createElement("div"); document.body.appendChild(b2); const r2 = createRoot(b2);
+    api.get.mockImplementation(async (u) => (u === "/payroll/settings" ? { success: true, data: { salary_day: 5, working_days: 26 } } : SRV[u] || { success: true, data: [] }));
+    await act(async () => { r2.render(<SettingsModule initialSection="attendance" onOpenModule={onOpen} />); });
+    await tick(20);
+    expect(b2.textContent).toContain("Salary ki tareekh: 5 · Kaam ke din: 26");
+    const opens = [...b2.querySelectorAll("button")].filter((x) => x.textContent === "Kholo");
+    await act(async () => opens[0].click()); await act(async () => opens[1].click());
+    expect(onOpen.mock.calls).toEqual([["payroll", "config"], ["payroll", "daily"]]);
+    await act(async () => r2.unmount()); b2.remove();
+  });
+  test("logo: galat file / badi file ruke; sahi file upload → turant save + App ko khabar; Hatao = ''", async () => {
+    api.get.mockImplementation(async (u) => (u === "/settings/company" ? { success: true, data: { name: "Green Box", logo_url: "" } } : SRV[u] || { success: true, data: [] }));
+    await act(async () => rowBtn("Company Profile").click()); await tick(20);
+    const heard = []; const on = (e) => heard.push(e.detail); window.addEventListener("sanchalan:profile-updated", on);
+    const put = async (name, type, size) => {
+      const f = new File(["x"], name, { type }); Object.defineProperty(f, "size", { value: size });
+      const el = box.querySelector("input[type=file]"); Object.defineProperty(el, "files", { value: [f], configurable: true });
+      await act(async () => { el.dispatchEvent(new Event("change", { bubbles: true })); });
+    };
+    uploadManager.add.mockClear(); api.put.mockClear();
+    await put("a.pdf", "application/pdf", 10);
+    expect(box.querySelector("[role=alert]").textContent).toBe(t("settings.logo_err_image"));
+    await put("a.png", "image/png", 3 * 1024 * 1024);
+    expect(box.querySelector("[role=alert]").textContent).toBe(t("settings.logo_err_size"));
+    expect(uploadManager.add).not.toHaveBeenCalled();
+    await put("a.png", "image/png", 1000);
+    expect(box.textContent).toContain(t("settings.logo_uploading"));
+    await act(async () => { await uploadManager.add.mock.calls[0][0].onDone("https://res.cloudinary.com/x/logo.png"); });
+    expect(api.put).toHaveBeenCalledWith("/settings/company", { logo_url: "https://res.cloudinary.com/x/logo.png" });
+    expect(heard).toEqual([{ logo_url: "https://res.cloudinary.com/x/logo.png", company_id: 8 }]);
+    expect(box.querySelector("img").getAttribute("src")).toContain("logo.png");
+    await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === t("settings.logo_remove")).click()); await tick(10);
+    expect(api.put).toHaveBeenLastCalledWith("/settings/company", { logo_url: "" });
+    expect(box.querySelector("img")).toBeNull();
+    api.put.mockResolvedValueOnce({ success: false, message: "Haq nahi" });
+    await put("b.png", "image/png", 1000);
+    await act(async () => { await uploadManager.add.mock.calls[1][0].onDone("https://x/y.png"); });
+    expect(box.querySelector("[role=alert]").textContent).toBe("Haq nahi");
+    expect(box.querySelector("img")).toBeNull();
+    window.removeEventListener("sanchalan:profile-updated", on);
+  });
+  test("Roles → Users → Roles par wapas: bina save kiya tick bacha rehta hai", async () => {
+    await act(async () => rowBtn("Roles & Access").click()); await tick(20);
+    const cell = () => [...box.querySelectorAll("tr")].find((r) => r.textContent.startsWith("Machinery")).querySelectorAll("button")[0];
+    const before = cell().innerHTML;
+    await act(async () => cell().click());
+    const after = cell().innerHTML;
+    expect(after).not.toBe(before);
+    await act(async () => rowBtn("Users").click()); await tick(10);
+    expect(box.textContent).toContain("Users — All Users");
+    await act(async () => rowBtn("Roles & Access").click()); await tick(10);
+    expect(cell().innerHTML).toBe(after);
+  });
   test("kuch na mile to saaf sandesh", async () => {
     await type("xqzwv");
     expect(box.querySelector("nav").textContent).toContain("xqzwv");
@@ -260,7 +357,51 @@ describe("screen par", () => {
   });
 });
 
+describe("naksha — har setting ka ek hi ghar", () => {
+  const BODY = SRC.slice(SRC.indexOf("function PageBody("), SRC.indexOf("export default function SettingsModule"));
+  test("har page ka andar hai, aur har settings component ek hi baar", () => {
+    const { ALIAS, resolvePage } = require("./menu");
+    for (const p of TABS) expect(BODY).toContain('case "' + p.id + '":');
+    const used = [...BODY.matchAll(/<([A-Z]\w+)/g)].map((m) => m[1]).filter((c) => !["LinkCards", "LinkCard", "NotLiveCard", "PrefCards"].includes(c));
+    expect(used.filter((c, i) => used.indexOf(c) !== i)).toEqual([]);
+    for (const c of ["MyProfile", "UIPreferences", "MyNotificationPrefs", "CompanySettings", "LocationsSettings", "BankDetails", "RolesAccess", "ApprovalSettings", "BackDateControl",
+      "PhotoSettings", "AttendanceSettings", "WarehouseSettings", "WeighbridgeSettings", "TripMaterialSettings", "GpsIntegrations", "FinanceSettings", "WalletSettings",
+      "CompanyPractices", "AuditSettings", "RecycleBin", "FeatureRequests"]) expect(used).toContain(c);
+    expect((SRC.match(/<NotificationRoleSettings \/>/g) || []).length).toBe(1);
+    // purane id ka jump kahin na kahin pahunche
+    for (const to of Object.values(ALIAS)) expect(to === "home" || TABS.some((p) => p.id === to)).toBe(true);
+    for (const m of SRC.matchAll(/onGoto\("(\w+)"\)/g)) expect(TABS.some((p) => p.id === resolvePage(m[1]))).toBe(true);
+  });
+  test("server ki pasand ka ghar — nayi pasand apne aap Task aur Site me", () => {
+    const { prefHome } = require("./menu");
+    expect(["entry_edit_hours", "mr_dest_choice", "custody_scope", "att_company_mode", "pulse_payments", "kal_ki_nayi"].map(prefHome))
+      .toEqual(["entrydate", "material", "material", "attendance", "task", "task"]);
+  });
+  test("kaun kya dekhe", () => {
+    const { visibleGroups } = require("./menu");
+    const can = (ticks) => ({ isAdmin: false, canAny: (m, a) => ticks.includes(m + ":" + a) });
+    const ids = (c) => visibleGroups(c).flatMap((g) => g.pages.map((p) => p.id));
+    expect(ids({ isAdmin: true, canAny: () => false })).toHaveLength(20);
+    expect(ids(can([]))).toEqual(["profile", "notifications"]);
+    expect(ids(can(["Settings:view"]))).toEqual(["profile", "notifications"]);
+    expect(ids(can(["Users & Roles:view"]))).toEqual(["profile", "notifications", "users", "roles", "access"]);
+    expect(ids(can(["Warehouse:edit"]))).toEqual(["profile", "notifications", "locations"]);
+    expect(ids(can(["Machinery:create"]))).toEqual(["profile", "notifications", "machine"]);
+  });
+});
+
 describe("revealSetting", () => {
+  test("loading wala card asli card se badle to ghera naye card par lagta hai", async () => {
+    const d = document.createElement("div"); document.body.appendChild(d);
+    d.innerHTML = '<div data-card="1" id="old"><b>Role-wise notification</b></div>';
+    revealSetting(d, ["Role-wise notification"], { gap: 5 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(d.querySelector("#old").hasAttribute("data-setting-hit")).toBe(true);
+    d.innerHTML = '<div data-card="1" id="naya"><b>Role-wise notification</b></div>';
+    await new Promise((r) => setTimeout(r, 40));
+    expect(d.querySelector("#naya").hasAttribute("data-setting-hit")).toBe(true);
+    d.remove();
+  });
   const mk = (html) => { const d = document.createElement("div"); d.innerHTML = html; document.body.appendChild(d); return d; };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   test("setting der se aaye to pehle card, phir setting; aadmi ne chhua to ruk jao", async () => {

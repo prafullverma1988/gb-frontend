@@ -2318,7 +2318,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
         savingRef.current=false; setSavingTxn(false);
         setSaveErr(
           `⚠ Insufficient balance\n\n${res.message}\n\n`+
-          `Option 1: Settings → Finance Settings → "Allow negative balance" ON karein.\n`+
+          `Option 1: Settings → ${t("settings.mp_money")} → "Allow negative balance" ON karein.\n`+
           `Option 2: Pehle is account me Bank Transfer karke balance laaye, phir payment karein.`
         );
         return;

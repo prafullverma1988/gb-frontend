@@ -1988,6 +1988,11 @@ function App(){
   // and clears it (same shape as projDeepLink).
   const [assetDeepLink,setAssetDeepLink]=useState(null);
   const clearAssetDeepLink=useCallback(()=>setAssetDeepLink(null),[]);
+  // Settings ke "Kholo" card (3 Dec 2026) → module seedha us tab par (openAt). Module chhodte hi khatam.
+  const [modGoto,setModGoto]=useState(null);         // { nav, to }
+  const openModuleAt=(n,to)=>{ setModGoto({nav:n,to}); setNav(n); };
+  useEffect(()=>{ setModGoto(g=>(g&&g.nav!==nav?null:g)); },[nav]);
+  const openAt=(n)=>(modGoto&&modGoto.nav===n?modGoto.to:null);
   const [whDeepLink,setWhDeepLink]=useState(null);   // Store GRN hatane ki ghanti (13 Oct 2026)
   const clearWhDeepLink=useCallback(()=>setWhDeepLink(null),[]);
   const [collapsed,setCollapsed]=useState(()=>window.innerWidth<768);
@@ -2058,9 +2063,9 @@ function App(){
       });
       // The company switcher renders its own list, so rename the active entry
       // there too or the dropdown keeps showing the old name.
-      if(d.company_name){
+      if(d.company_name||d.logo_url!==undefined){
         setCompanies(list=>{
-          const next=(list||[]).map(c=>String(c.id)===String(d.company_id)?{...c,name:d.company_name}:c);
+          const next=(list||[]).map(c=>String(c.id)===String(d.company_id)?{...c,...(d.company_name?{name:d.company_name}:{}),...(d.logo_url!==undefined?{logo_url:d.logo_url}:{})}:c);
           try{ localStorage.setItem("gb_companies", JSON.stringify(next)); }catch(_){}
           return next;
         });
@@ -2373,14 +2378,14 @@ function App(){
     finance:   guard("finance",  "Finance",       <FinanceModule/>),
     procurement:guard("procurement","Procurement", <ProcurementModule/>),
     design:    guard("design",   "Design",        <DesignModule/>),
-    payroll:   guard("payroll",  "Payroll",        <PayrollModule/>),
-    crm:       guard("crm",      "CRM",            <CRMModule onOpenProject={(pid,tab)=>handleNotifNav("projects","/projects/"+pid+"/"+(tab||"overview"))}/>),
+    payroll:   guard("payroll",  "Payroll",        <PayrollModule openAt={openAt("payroll")}/>),
+    crm:       guard("crm",      "CRM",            <CRMModule openAt={openAt("crm")} onOpenProject={(pid,tab)=>handleNotifNav("projects","/projects/"+pid+"/"+(tab||"overview"))}/>),
     team:      guard("team",     "My Team",  <TeamScheduleModule/>),
     mom:       guard("mom",      "MOM",            <MOMModule/>),
-    library:   guard("library",  "Library",        <MasterLibraryModule/>),
+    library:   guard("library",  "Library",        <MasterLibraryModule openAt={openAt("library")}/>),
     warehouse: guard("warehouse","Warehouse",      <WarehouseModule deepLink={whDeepLink} onDeepLinkDone={clearWhDeepLink}/>),
     fuel:      guard("fuel","Fuel",                <FuelModule/>),
-    machinery: guard("machinery","Machinery",      <MachineryModule/>),
+    machinery: guard("machinery","Machinery",      <MachineryModule openAt={openAt("machinery")}/>),
     assets:    guard("assets",   "Assets",         <AssetsModule deepLink={assetDeepLink} onDeepLinkDone={clearAssetDeepLink}/>),
     flags:     <FlagCenterModule onNavigate={handleNotifNav}/>,
     rmc:       guard("rmc",      "Production Plant",      <RMCModule/>),
@@ -2389,8 +2394,8 @@ function App(){
     reports:   guard("reports",  "Reports",        <ReportsModule/>),
     profit:    guard("profit",   "Profit Dashboard", <ProfitDashboardModule/>),
     tenders:   guard("tenders",  "Tenders",        <TendersModule onOpenProject={(pid,tab)=>handleNotifNav("projects","/projects/"+pid+"/"+(tab||"overview"))}/>),
-    settings:  <SettingsModule/>,
-    profile:   <SettingsModule initialSection="profile"/>,
+    settings:  <SettingsModule onOpenModule={openModuleAt}/>,
+    profile:   <SettingsModule initialSection="profile" onOpenModule={openModuleAt}/>,
     saas:     <SaaSModule/>,
     "saas-leads": <SaaSLeadsModule/>,
     sahayak:  <SahayakModule onNavigate={handleNotifNav} onNotifCount={setSahayakNotifCount} fromScreen={sahayakFrom}/>,

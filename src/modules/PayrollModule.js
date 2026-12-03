@@ -6224,7 +6224,7 @@ function OverviewTab({isAdmin,setTab,onOpenSalary}){
 }
 
 // ── MAIN PAYROLL MODULE ───────────────────────────────────────────
-function PayrollModule(){
+function PayrollModule({openAt}={}){
   const currentUser = (() => { try { return JSON.parse(localStorage.getItem("gb_user")) || {}; } catch { return {}; } })();
   const isAdmin = ["admin","super_admin","project_manager"].includes(currentUser.role);
   // Screen wahi dikhaye jo server karne de [HR-13]: leave review/approve, day
@@ -6237,19 +6237,20 @@ function PayrollModule(){
   const canSettle = ["admin","super_admin","accountant"].includes(currentUser.role);
 
   // Mode: "office" (permanent staff) | "daily" (daily wages labour)
-  const [mode,setMode]=useState(()=>localStorage.getItem("gb_payroll_mode")||"office");
+  // openAt = Settings ke "Kholo" card se: config | sites (office ki setting) | daily (daily wages ki)
+  const [mode,setMode]=useState(()=>openAt?(openAt==="daily"?"daily":"office"):localStorage.getItem("gb_payroll_mode")||"office");
   const setModeAndTab=(m)=>{
     setMode(m);
     localStorage.setItem("gb_payroll_mode",m);
     // Reset to first tab of the new mode
     setTab(m==="office"?"office-overview":"daily-workers");
   };
-  const [tab,setTab]=useState(()=>
+  const [tab,setTab]=useState(()=>openAt?(openAt==="daily"?"daily-settings":"office-settings"):
     (localStorage.getItem("gb_payroll_mode")||"office")==="office"?"office-overview":"daily-workers"
   );
   // Sub-tab state for grouped tabs (Salary group + Settings gear)
   const [salarySub,setSalarySub]=useState("monthly");   // monthly | run | ledger
-  const [settingsSub,setSettingsSub]=useState("config"); // config | sites
+  const [settingsSub,setSettingsSub]=useState(openAt==="sites"?"sites":"config"); // config | sites
   const [month,setMonth]=useState(CUR_MONTH);
   const [year,setYear]=useState(CUR_YEAR);
   const [loading,setLoading]=useState(true);
