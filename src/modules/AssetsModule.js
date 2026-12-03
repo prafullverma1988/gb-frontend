@@ -1871,6 +1871,17 @@ function ImportModal({ open, onClose, onDone }) {
   );
 }
 
+// Naye asset ki line me category → tracking (6 Dec 2026, RKU sheet). Category ki
+// tracking sirf tab lagti hai jab aadmi ne khud na chuni ho — pehle Bulk chun kar
+// category badalte hi chupchaap "Serialized" ho jaata tha. Category se lagi ho to
+// khaane ke neeche likha aata hai (track_cat). track_set / track_cat server ko nahi jaate.
+export const pickTracking = (l, v) => ({ ...l, tracking_mode: v, track_set: true, track_cat: null });
+export const pickCategory = (l, id, c) => ({
+  ...l, category_id: id, unit: c && c.default_unit ? c.default_unit : l.unit,
+  ...(c && !l.track_set ? { tracking_mode: c.tracking_mode, track_cat: c.name } : {}),
+});
+const trackCatHint = (l) => (l.track_cat ? t("assets.tracking_from_cat", { name: l.track_cat }) : undefined);
+
 // ══════════════════════════════════════════════════════════════════
 // GRN — vendor se naya asset
 // ══════════════════════════════════════════════════════════════════
@@ -2000,15 +2011,15 @@ function GrnForm({ open, meta, pickers, cats, canAll, onClose, onSaved }) {
                 <Field label={t("assets.item_name")}><input value={l.name} onChange={(e) => updLine(i, { ...l, name: e.target.value })} style={inp} placeholder={t("assets.item_name_ph")} /></Field>
                 <Field label={t("assets.spec")}><input value={l.spec} onChange={(e) => updLine(i, { ...l, spec: e.target.value })} style={inp} placeholder={t("assets.spec_ph")} /></Field>
                 <Field label={t("assets.unit")}><UnitSelect value={l.unit} onChange={(v) => updLine(i, { ...l, unit: v })} style={inp} /></Field>
-                <Field label={t("assets.tracking")}>
-                  <PickSelect value={l.tracking_mode} onChange={(e) => updLine(i, { ...l, tracking_mode: e.target.value })} style={inp}>
+                <Field label={t("assets.tracking")} hint={trackCatHint(l)}>
+                  <PickSelect value={l.tracking_mode} onChange={(e) => updLine(i, pickTracking(l, e.target.value))} style={inp}>
                     <option value="bulk">{t("assets.tracking_bulk")}</option>
                     <option value="serialized">{t("assets.tracking_serialized")}</option>
                   </PickSelect>
                 </Field>
                 <Field label={t("assets.category")}>
                   <PickSelect value={l.category_id} style={inp}
-                    onChange={(e) => { const c = catOf(e.target.value); updLine(i, { ...l, category_id: e.target.value, tracking_mode: c ? c.tracking_mode : l.tracking_mode, unit: c && c.default_unit ? c.default_unit : l.unit }); }}>
+                    onChange={(e) => updLine(i, pickCategory(l, e.target.value, catOf(e.target.value)))}>
                     <option value="">—</option>
                     {(cats || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </PickSelect>
@@ -2171,15 +2182,15 @@ function NewPurchaseModal({ open, meta, pickers, cats, canAll, onClose, onSaved 
                 <Field label={t("assets.item_name")}><input value={l.name} onChange={(e) => updLine(i, { ...l, name: e.target.value })} style={inp} placeholder={t("assets.item_name_ph")} /></Field>
                 <Field label={t("assets.spec")}><input value={l.spec} onChange={(e) => updLine(i, { ...l, spec: e.target.value })} style={inp} placeholder={t("assets.spec_ph")} /></Field>
                 <Field label={t("assets.unit")}><UnitSelect value={l.unit} onChange={(v) => updLine(i, { ...l, unit: v })} style={inp} /></Field>
-                <Field label={t("assets.tracking")}>
-                  <PickSelect value={l.tracking_mode} onChange={(e) => updLine(i, { ...l, tracking_mode: e.target.value })} style={inp}>
+                <Field label={t("assets.tracking")} hint={trackCatHint(l)}>
+                  <PickSelect value={l.tracking_mode} onChange={(e) => updLine(i, pickTracking(l, e.target.value))} style={inp}>
                     <option value="bulk">{t("assets.tracking_bulk")}</option>
                     <option value="serialized">{t("assets.tracking_serialized")}</option>
                   </PickSelect>
                 </Field>
                 <Field label={t("assets.category")}>
                   <PickSelect value={l.category_id} style={inp}
-                    onChange={(e) => { const c = catOf(e.target.value); updLine(i, { ...l, category_id: e.target.value, tracking_mode: c ? c.tracking_mode : l.tracking_mode, unit: c && c.default_unit ? c.default_unit : l.unit }); }}>
+                    onChange={(e) => updLine(i, pickCategory(l, e.target.value, catOf(e.target.value)))}>
                     <option value="">—</option>
                     {(cats || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </PickSelect>
@@ -3125,8 +3136,8 @@ function AddAssetForm({ open, meta, pickers, cats, me, onClose, onSaved }) {
             <Field label={t("assets.item_name")}><input value={f.name || ""} onChange={(e) => upd("name", e.target.value)} style={inp} placeholder={t("assets.item_name_ph")} /></Field>
             <Field label={t("assets.spec")}><input value={f.spec || ""} onChange={(e) => upd("spec", e.target.value)} style={inp} placeholder={t("assets.spec_ph")} /></Field>
             <Field label={t("assets.unit")}><UnitSelect value={f.unit} onChange={(v) => upd("unit", v)} style={inp} /></Field>
-            <Field label={t("assets.tracking")}>
-              <PickSelect value={f.tracking_mode || "bulk"} onChange={(e) => upd("tracking_mode", e.target.value)} style={inp}>
+            <Field label={t("assets.tracking")} hint={trackCatHint(f)}>
+              <PickSelect value={f.tracking_mode || "bulk"} onChange={(e) => setF((p) => pickTracking(p, e.target.value))} style={inp}>
                 <option value="bulk">{t("assets.tracking_bulk")}</option>
                 <option value="serialized">{t("assets.tracking_serialized")}</option>
               </PickSelect>
@@ -3134,8 +3145,8 @@ function AddAssetForm({ open, meta, pickers, cats, me, onClose, onSaved }) {
             <Field label={t("assets.category")}>
               <PickSelect value={f.category_id || ""} style={inp}
                 onChange={(e) => {
-                  const c = catOf(e.target.value);
-                  setF((p) => ({ ...p, category_id: e.target.value, tracking_mode: c ? c.tracking_mode : p.tracking_mode, unit: c && c.default_unit ? c.default_unit : p.unit }));
+                  const id = e.target.value;
+                  setF((p) => pickCategory(p, id, catOf(id)));
                 }}>
                 <option value="">—</option>
                 {(cats || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

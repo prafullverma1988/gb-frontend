@@ -1031,6 +1031,7 @@ const dict = {
   "assets.total_amount":                                       "Total amount",
   "assets.tracking":                                           "Tracking",
   "assets.tracking_bulk":                                      "Bulk",
+  "assets.tracking_from_cat":                                  "\"{name}\" category se aaya — badal sakte ho",
   "assets.tracking_serialized":                                "Serialized",
   "assets.transfer_save":                                      "Transfer karo",
   "assets.transfer_sub":                                       "Site se site, ya store se store — lene wala accept karega",
