@@ -6,8 +6,13 @@ import MapPicker from "../components/MapPicker";
 import RecycleBin from "./shared/RecycleBin";
 import { t, getLang, setLang, LANGS } from "../i18n";
 import { BackClose } from "../utils/backNav";
-import { canAny } from "../utils/perms";
+import { canAny, currentUser } from "../utils/perms";
 import BrowserPush from "../components/BrowserPush";
+import uploadManager from "../utils/uploadManager";
+import { GROUPS, FOOT_PAGES, nameKey, descKey, resolvePage, prefHome, visibleGroups } from "./settings/menu";
+import { NOT_LIVE } from "./settings/notLive";
+import LinkCards, { LinkCard } from "./settings/LinkCards";
+import SettingsHome from "./settings/SettingsHome";
 import { buildIndex, searchSettings, revealSetting } from "./settings/searchIndex";
 import { SearchBox, SearchResults } from "./settings/SettingsSearch";
 
@@ -32,7 +37,6 @@ const STORE_UI = { tint: "#F7F6F2", head: "#57534E", line: "#E7E5E4" };
 const IcCamera     = (p) => <Icon {...p} d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2zM12 17a4 4 0 100-8 4 4 0 000 8z" />;
 const IcDollar     = (p) => <Icon {...p} d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />;
 const IcBell       = (p) => <Icon {...p} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />;
-const IcHash       = (p) => <Icon {...p} d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18" />;
 const IcClipboard  = (p) => <Icon {...p} d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2M9 2h6a1 1 0 011 1v2a1 1 0 01-1 1H9a1 1 0 01-1-1V3a1 1 0 011-1z" />;
 const IcCheck      = (p) => <Icon {...p} d="M20 6L9 17l-5-5" />;
 const IcChevR      = (p) => <Icon {...p} d="M9 18l6-6-6-6" />;
@@ -41,13 +45,13 @@ const IcTrash      = (p) => <Icon {...p} d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0
 const IcPlus       = (p) => <Icon {...p} d="M12 5v14M5 12h14" />;
 const IcUsers      = (p) => <Icon {...p} d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75M9 7a4 4 0 100 8 4 4 0 000-8z" />;
 const IcLock       = (p) => <Icon {...p} d="M19 11H5a2 2 0 00-2 2v7a2 2 0 002 2h14a2 2 0 002-2v-7a2 2 0 00-2-2zM7 11V7a5 5 0 0110 0v4" />;
-const IcGlobe      = (p) => <Icon {...p} d="M12 2a10 10 0 100 20 10 10 0 000-20zM2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10A15.3 15.3 0 0112 2z" />;
 const IcTool       = (p) => <Icon {...p} d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" />;
 const IcSave       = (p) => <Icon {...p} d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2zM17 21v-8H7v8M7 3v5h8" />;
 const IcX          = (p) => <Icon {...p} d="M18 6L6 18M6 6l12 12" />;
 const IcPhone      = (p) => <Icon {...p} d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.362 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0122 16.92z" />;
 const IcFolder     = (p) => <Icon {...p} d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />;
 const IcLayout     = (p) => <Icon {...p} d="M3 3h18v18H3zM3 9h18M9 21V9" />;
+const IcChat       = (p) => <Icon {...p} d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />;
 const IcScale      = (p) => <Icon {...p} d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 006 0zM19 7l-3 6a3 3 0 006 0z" />;
 
 // ─── BALANCED THEME TOKENS ───────────────────────────────────────────
@@ -401,6 +405,25 @@ function SectionCard({ title, desc, children, action }) {
       </div>
       <div style={{ padding: "10px 22px 18px" }}>{children}</div>
     </div>
+  );
+}
+
+// Jo switch abhi kuch nahi karte (settings/notLive.js) — band aur saaf likha hua.
+function NotLiveCard({ id }) {
+  const rows = NOT_LIVE[id] || [];
+  if (!rows.length) return null;
+  return (
+    <SectionCard title={t("settings.nl_title")} desc={t("settings.nl_desc")}>
+      {rows.map(([name, desc], i) => (
+        <div key={name} style={{ display: "flex", alignItems: "center", gap: 14, padding: "11px 0", borderTop: i ? `1px solid ${T.borderLight}` : "none" }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: T.textMid }}>{name}</div>
+            <div style={{ fontSize: 12, color: T.textLight, marginTop: 1 }}>{desc}</div>
+          </div>
+          <Toggle value={false} onChange={() => {}} disabled />
+        </div>
+      ))}
+    </SectionCard>
   );
 }
 
@@ -927,6 +950,30 @@ function CompanySettings() {
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
 
+  // ── Logo (3 Dec 2026) — "Upload New Logo" par pehle onClick hi nahi tha; server
+  // PUT /settings/company logo_url hamesha se leta hai. Chunte hi upload + save;
+  // App ko batao to menu / company switcher me turant badle. '' = logo hatao.
+  const logoRef = useRef(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoErr, setLogoErr] = useState("");
+  const saveLogo = async (url) => {
+    const r = await api.put("/settings/company", { logo_url: url }).catch(() => null);
+    setLogoBusy(false);
+    if (!r || !r.success) { setLogoErr((r && r.message) || t("settings.logo_failed")); return; }
+    upd("logo_url", url);
+    try { window.dispatchEvent(new CustomEvent("sanchalan:profile-updated", { detail: { logo_url: url, company_id: (currentUser() || {}).company_id } })); } catch (e) { /* */ }
+  };
+  const pickLogo = (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!/^image\/(png|jpe?g|webp)$/.test(f.type || "")) { setLogoErr(t("settings.logo_err_image")); return; }
+    if (f.size > 2 * 1024 * 1024) { setLogoErr(t("settings.logo_err_size")); return; }
+    setLogoBusy(true); setLogoErr("");
+    uploadManager.add({ file: f, folder: "gb_buildcon/company-logos", label: t("settings.logo_title"),
+      onDone: saveLogo, onError: () => { setLogoBusy(false); setLogoErr(t("settings.logo_failed")); } });
+  };
+
   // This form had NO save handler at all — <SaveBtn /> was rendered without
   // an onClick, so every edit here was silently discarded. PUT /settings/company
   // already accepted these fields; only the call was missing.
@@ -976,13 +1023,26 @@ function CompanySettings() {
     <div>
       <SectionCard title="Company Profile" desc="Basic company information visible on invoices and reports" action={<>{saveMsg && <span style={{ fontSize: 12, color: saveMsg.startsWith("✓") ? T.green : T.red, marginRight: 8 }}>{saveMsg}</span>}<SaveBtn onClick={saveCompany} label={saving ? "Saving…" : "Save Changes"} /></>}>
         <div style={{ display: "flex", gap: 20, alignItems: "center", padding: "14px 0 20px", borderBottom: `1px solid ${T.borderLight}`, marginBottom: 16 }}>
-          <div style={{ width: 80, height: 80, borderRadius: 14, background: "linear-gradient(135deg, #1565C0, #FF6F00)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 14px rgba(21,101,192,0.3)" }}>
-            <span style={{ color: "white", fontSize: 28, fontWeight: 800 }}>{(company.name || "CO").split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase()}</span>
-          </div>
+          {company.logo_url
+            ? <img src={company.logo_url} alt={t("settings.logo_title")} style={{ width: 80, height: 80, borderRadius: 14, objectFit: "contain", background: "white", border: `1px solid ${T.border}` }} />
+            : <div style={{ width: 80, height: 80, borderRadius: 14, background: "linear-gradient(135deg, #1565C0, #FF6F00)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <span style={{ color: "white", fontSize: 28, fontWeight: 800 }}>{(company.name || "CO").split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase()}</span>
+              </div>}
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Company Logo</div>
-            <div style={{ fontSize: 12, color: T.textLight, marginTop: 2, marginBottom: 10 }}>PNG, JPG up to 2MB. Recommended 200x200px.</div>
-            <button style={{ padding: "6px 16px", borderRadius: 6, border: `1.5px solid ${T.border}`, background: "white", fontSize: 12, fontWeight: 600, color: T.textMid, cursor: "pointer" }}>Upload New Logo</button>
+            <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{t("settings.logo_title")}</div>
+            <div style={{ fontSize: 12, color: T.textLight, marginTop: 2, marginBottom: 10 }}>{t("settings.logo_hint")}</div>
+            <input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={pickLogo} style={{ display: "none" }} />
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <button type="button" onClick={() => logoRef.current && logoRef.current.click()} disabled={logoBusy}
+                style={{ padding: "6px 16px", borderRadius: 6, border: `1.5px solid ${T.border}`, background: "white", fontSize: 12, fontWeight: 600, color: T.textMid, cursor: logoBusy ? "wait" : "pointer", fontFamily: "inherit" }}>
+                {logoBusy ? t("settings.logo_uploading") : t(company.logo_url ? "settings.logo_change" : "settings.logo_upload")}
+              </button>
+              {company.logo_url && !logoBusy && (
+                <button type="button" onClick={() => { setLogoBusy(true); setLogoErr(""); saveLogo(""); }}
+                  style={{ padding: "6px 12px", borderRadius: 6, border: "none", background: "transparent", fontSize: 12, fontWeight: 600, color: T.red, cursor: "pointer", fontFamily: "inherit" }}>{t("settings.logo_remove")}</button>
+              )}
+              {logoErr && <span role="alert" style={{ fontSize: 12, color: T.red }}>{logoErr}</span>}
+            </div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
@@ -1007,17 +1067,6 @@ function CompanySettings() {
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
           <FormField label="Email" value={company.email} onChange={v => upd("email", v)} half />
           <FormField label="Website" value={company.website} onChange={v => upd("website", v)} half />
-        </div>
-      </SectionCard>
-      <SectionCard title="Regional Settings" desc="Currency, date format, and locale preferences">
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", paddingTop: 8 }}>
-          <FormSelect label="Currency" value="INR" onChange={() => {}} options={[{ value: "INR", label: "INR (Rs.)" }, { value: "USD", label: "USD ($)" }]} half />
-          <FormSelect label="Date Format" value="DD/MM/YYYY" onChange={() => {}} options={["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"]} half />
-        </div>
-        <div style={{ height: 14 }} />
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-          <FormSelect label="Financial Year Start" value="April" onChange={() => {}} options={["January", "April"]} half />
-          <FormSelect label="Timezone" value="IST" onChange={() => {}} options={[{ value: "IST", label: "IST (UTC+5:30)" }, { value: "UTC", label: "UTC" }]} half />
         </div>
       </SectionCard>
 
@@ -1413,7 +1462,9 @@ function MobileLayoutTab({ roleName, dbRole, perms, isAdmin, isViewer, coModules
   );
 }
 
-function RolesAccess({ focus } = {}) {
+// page: "roles" (Permission | App ka layout | Notification) · "users" · "access" — 3 Dec 2026 se
+// teen alag page, par component wahi: page badalne par bina save kiye tick nahi jaate.
+function RolesAccess({ focus, page = "roles" } = {}) {
   const [allProjects, setAllProjects] = useState([]);
   useEffect(() => {
     api.get("/projects").then(r => {
@@ -1460,16 +1511,19 @@ function RolesAccess({ focus } = {}) {
 
   useEffect(() => { loadUsers(); }, []);
 
-  const [selectedRole, setSelectedRole] = useState("project_manager");
-  const [tab, setTab] = useState("permissions"); // permissions | mobile | users | projects
-  // Settings ki khoj se aaye (2 Dec 2026): andar ka tab kholo. Permissions / Mobile
-  // ek role ke hote hain — "All Users" chuna ho to wahan kuch dikhta hi nahi.
+  // Roles page par hamesha koi ek role; Users / Access page par "All Users" se shuru.
+  const [rolePick, setRolePick] = useState("project_manager");
+  const [userPick, setUserPick] = useState("all");
+  const selectedRole = page === "roles" ? rolePick : userPick;
+  const setSelectedRole = page === "roles" ? setRolePick : setUserPick;
+  const [roleTab, setRoleTab] = useState("permissions"); // permissions | mobile | notif
+  const tab = page === "users" ? "users" : page === "access" ? "projects" : roleTab;
+  // Settings ki khoj se aaye (2 Dec 2026): andar ka tab kholo.
   useEffect(() => {
-    if (!focus || !focus.sub) return;
-    setTab(focus.sub);
-    if (focus.sub === "permissions" || focus.sub === "mobile") setSelectedRole(r => (r === "all" ? "project_manager" : r));
+    if (page !== "roles" || !focus || !focus.sub) return;
+    setRoleTab(focus.sub);
     if (focus.sub === "permissions") setCollapsedGroups({});
-  }, [focus]);
+  }, [focus, page]);
   const [showRoleModal, setShowRoleModal] = useState(false);
   const [editingRole, setEditingRole] = useState(null);
   const [showUserModal, setShowUserModal] = useState(false);
@@ -2045,8 +2099,7 @@ function RolesAccess({ focus } = {}) {
   const tabs = [
     { id: "permissions", label: "Permissions" },
     { id: "mobile", label: t("settings.mlay_tab") },
-    { id: "users", label: `Users (${roleUsers.length})` },
-    { id: "projects", label: allStores && allStores.length ? "Project & Store Access" : "Project Access" },
+    { id: "notif", label: t("settings.roles_tab_notif") },
   ];
 
   return (
@@ -2056,13 +2109,13 @@ function RolesAccess({ focus } = {}) {
           kaam (permission table) screen se neeche chala jaata tha. Ab ek-line
           chip: naam + user ki ginti, aur pencil sirf chune hue ya custom role
           par. Chhoti screen par khud wrap ho jaate hain. */}
-      <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
+      {tab !== "notif" && <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
         {/* All Users — shows every user across roles (Project Access matrix) */}
-        <button onClick={() => { setSelectedRole("all"); setTab("projects"); }}
+        {page !== "roles" && <button onClick={() => setSelectedRole("all")}
           style={roleChip(isAllUsers, T.blue, T.blueSoft)}>
           All Users
           <span style={chipCount(isAllUsers, T.blue)}>{users.length}</span>
-        </button>
+        </button>}
         {roles.map(r => {
           const on = selectedRole === r.id;
           return (
@@ -2071,7 +2124,7 @@ function RolesAccess({ focus } = {}) {
               {!r.isSystem && <span style={{ width: 6, height: 6, borderRadius: "50%", background: r.color, flexShrink: 0 }} />}
               {r.name}
               <span style={chipCount(on, r.color)}>{users.filter(u => userInRole(u, r.id)).length}</span>
-              {(!r.isSystem || on) && (
+              {page === "roles" && (!r.isSystem || on) && (
                 <span onClick={(e) => { e.stopPropagation(); openEditRole(r); }} title="Role edit karo"
                   style={{ display: "inline-flex", cursor: "pointer", opacity: 0.75 }}>
                   <IcEdit size={12} color={on ? r.color : T.textLight} />
@@ -2080,16 +2133,16 @@ function RolesAccess({ focus } = {}) {
             </div>
           );
         })}
-        <button onClick={openCreateRole} title="Naya role banao"
+        {page === "roles" && <button onClick={openCreateRole} title="Naya role banao"
           style={{ ...roleChip(false, T.blue, T.blueSoft), border: `1.5px dashed ${T.border}`, color: T.textLight }}>
           <IcPlus size={13} color={T.textLight} /> New
-        </button>
-      </div>
+        </button>}
+      </div>}
 
       {/* ── Tabs ── */}
-      <div style={{ display: "flex", gap: 0, marginBottom: 16, background: T.card, borderRadius: 10, border: `1px solid ${T.border}`, overflow: "hidden" }}>
+      {page === "roles" && <div style={{ display: "flex", gap: 0, marginBottom: 16, background: T.card, borderRadius: 10, border: `1px solid ${T.border}`, overflow: "hidden" }}>
         {tabs.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
+          <button key={t.id} onClick={() => setRoleTab(t.id)}
             style={{
               flex: 1, padding: "9px 16px", fontSize: 12.5, fontWeight: tab === t.id ? 700 : 500,
               color: tab === t.id ? T.blue : T.textMid,
@@ -2098,16 +2151,12 @@ function RolesAccess({ focus } = {}) {
               transition: "all 0.15s",
             }}>{t.label}</button>
         ))}
-      </div>
+      </div>}
+
+      {/* Role ko kaunsi notification — 3 Dec 2026 tak Settings → Notifications me tha */}
+      {tab === "notif" && <NotificationRoleSettings />}
 
       {/* ── TAB: Permissions ── */}
-      {tab === "permissions" && isAllUsers && (
-        <SectionCard title="Module Permissions" desc="Permissions har role ke liye alag hote hain">
-          <div style={{ background: T.blueSoft, borderRadius: 8, padding: "12px 14px", marginTop: 8, fontSize: 12.5, color: T.blue, display: "flex", gap: 8, alignItems: "center" }}>
-            <IcShield size={15} color={T.blue} /> Permissions ek specific role ke liye set hote hain. Upar se koi ek role card chunein.
-          </div>
-        </SectionCard>
-      )}
       {tab === "permissions" && !isAllUsers && (
         <SectionCard title={`Module Permissions — ${activeRole?.name || ""}`} desc={activeRole?.desc}
           action={<SaveBtn label={permSaving ? "Saving..." : "Update Permissions"} onClick={savePermissions} />}>
@@ -2206,13 +2255,6 @@ function RolesAccess({ focus } = {}) {
       )}
 
       {/* ── TAB: Mobile — phone par kis role ko kya dikhe ── */}
-      {tab === "mobile" && isAllUsers && (
-        <SectionCard title={t("settings.mlay_tab")} desc={t("settings.mlay_desc")}>
-          <div style={{ background: T.blueSoft, borderRadius: 8, padding: "12px 14px", marginTop: 8, fontSize: 12.5, color: T.blue, display: "flex", gap: 8, alignItems: "center" }}>
-            <IcShield size={15} color={T.blue} /> {t("settings.mlay_all_users")}
-          </div>
-        </SectionCard>
-      )}
       {tab === "mobile" && !isAllUsers && (
         <MobileLayoutTab roleName={activeRole?.name} dbRole={dbRoleOf(selectedRole)}
           perms={permMatrix[selectedRole] || {}} coModules={coModules}
@@ -3440,15 +3482,6 @@ function BankDetails() {
         ))}
       </SectionCard>
 
-      <SectionCard title="Payment Methods" desc="Configure accepted payment methods">
-        <div style={{ paddingTop: 8 }}>
-          <ToggleRow icon={<IcBank size={17} color={T.blue} />} label="Bank Transfer (NEFT/RTGS/IMPS)" desc="Accept direct bank transfers" value={true} onChange={() => {}} />
-          <ToggleRow icon={<IcGlobe size={17} color={T.blue} />} label="UPI Payments" desc="Accept UPI-based payments" value={true} onChange={() => {}} />
-          <ToggleRow icon={<IcDollar size={17} color={T.blue} />} label="Cheque Payments" desc="Accept cheque with clearance tracking" value={true} onChange={() => {}} />
-          <ToggleRow icon={<IcDollar size={17} color={T.blue} />} label="Cash Payments" desc="Accept cash with mandatory receipt generation" value={false} onChange={() => {}} />
-        </div>
-      </SectionCard>
-
       {/* ── Edit / Create Bank Modal ── */}
       <Modal open={showModal} onClose={() => setShowModal(false)} title={editBank ? "Edit Account" : "Add Account"} desc="Bank or Cash account — used for Payment Made / Received" width={580}>
         {/* Category — Bank vs Cash */}
@@ -3505,44 +3538,9 @@ function BankDetails() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// MATERIAL SETTINGS (unchanged)
-// ═══════════════════════════════════════════════════════════════════════
-function MaterialSettings() {
-  const [m, setM] = useState({ restrictUsage: true, restrictSubcontractor: true, restrictTransfer: true, restrictProduction: false, mrRestriction: false, poRestriction: false, lowStockAlert: true, lowStockThreshold: 10, requireGRN: true, trackBatches: true, wasteTracking: true, wasteThreshold: 5 });
-  const upd = (k, v) => setM(p => ({ ...p, [k]: v }));
-  return (
-    <div>
-      <SectionCard title="Negative Stock Restrictions" desc="Prevent using materials beyond available stock" action={<SaveBtn />}>
-        <ToggleRow icon={<IcBox size={17} color={T.blue} />} label="Restrict Material Usage" desc="Cannot issue materials exceeding current stock" value={m.restrictUsage} onChange={v => upd("restrictUsage", v)} />
-        <ToggleRow icon={<IcUsers size={17} color={T.blue} />} label="Restrict Subcontractor Material Issue" desc="Cannot issue to subcontractors beyond stock" value={m.restrictSubcontractor} onChange={v => upd("restrictSubcontractor", v)} />
-        <ToggleRow icon={<IcLayers size={17} color={T.blue} />} label="Restrict Material Transfer" desc="Cannot transfer between sites if stock insufficient" value={m.restrictTransfer} onChange={v => upd("restrictTransfer", v)} />
-        <ToggleRow icon={<IcTool size={17} color={T.blue} />} label="Restrict Production Material" desc="Cannot use in production beyond stock" value={m.restrictProduction} onChange={v => upd("restrictProduction", v)} />
-      </SectionCard>
-      <SectionCard title="Request & PO Restrictions" desc="Prevent exceeding estimated quantities">
-        <ToggleRow icon={<IcClipboard size={17} color={T.blue} />} label="Material Request Restriction" desc="Cannot request more than BOQ estimated quantity" value={m.mrRestriction} onChange={v => upd("mrRestriction", v)} />
-        <ToggleRow icon={<IcClipboard size={17} color={T.blue} />} label="Material PO Restriction" desc="Cannot create PO exceeding approved request quantity" value={m.poRestriction} onChange={v => upd("poRestriction", v)} />
-      </SectionCard>
-      <SectionCard title="Inventory Alerts & Tracking" desc="Smart stock management features">
-        <ToggleRow icon={<IcBell size={17} color={T.blue} />} label="Low Stock Alerts" desc="Get notified when material stock falls below threshold" value={m.lowStockAlert} onChange={v => upd("lowStockAlert", v)} />
-        {m.lowStockAlert && <div style={{ marginLeft: 50, marginBottom: 8 }}><FormSelect label="Alert threshold" value={String(m.lowStockThreshold)} onChange={v => upd("lowStockThreshold", parseInt(v))} options={[{value:"5",label:"5%"},{value:"10",label:"10%"},{value:"15",label:"15%"},{value:"20",label:"20%"}]} half /></div>}
-        <ToggleRow icon={<IcClipboard size={17} color={T.blue} />} label="Require GRN" desc="Mandatory GRN before stock update" value={m.requireGRN} onChange={v => upd("requireGRN", v)} />
-        <ToggleRow icon={<IcHash size={17} color={T.blue} />} label="Batch/Lot Tracking" desc="Track materials by batch numbers" value={m.trackBatches} onChange={v => upd("trackBatches", v)} />
-      </SectionCard>
-      <SectionCard title="Waste Tracking" desc="Monitor material wastage against estimates">
-        <ToggleRow icon={<IcTrash size={17} color={T.blue} />} label="Enable Waste Tracking" desc="Track and categorize material wastage" value={m.wasteTracking} onChange={v => upd("wasteTracking", v)} />
-        {m.wasteTracking && <div style={{ marginLeft: 50, marginBottom: 8 }}><FormSelect label="Flag when waste exceeds" value={String(m.wasteThreshold)} onChange={v => upd("wasteThreshold", parseInt(v))} options={[{value:"3",label:"3%"},{value:"5",label:"5%"},{value:"8",label:"8%"},{value:"10",label:"10%"}]} half /></div>}
-      </SectionCard>
-    </div>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-// FINANCE SETTINGS (unchanged)
+// FINANCE SETTINGS — sirf asli card; jo save nahi hote the wo settings/notLive.js me
 // ═══════════════════════════════════════════════════════════════════════
 function FinanceSettings() {
-  const [f, setF] = useState({ gstEnabled: true, gstRate: "18", tdsEnabled: true, tdsRate: "2", autoInvoiceNum: true, invoicePrefix: "GB-INV", retentionEnabled: true, retentionPct: "5", advanceTracking: true, budgetWarning: true, budgetThreshold: 90, cashLimit: 10000 });
-  const upd = (k, v) => setF(p => ({ ...p, [k]: v }));
-
   // Duplicate Payment Detection — real, company-level setting.
   const [dupEnabled, setDupEnabled] = useState(true);
   const [dupDays, setDupDays] = useState(4);
@@ -3625,18 +3623,6 @@ function FinanceSettings() {
           </div>
         </div>
       </SectionCard>
-      <SectionCard title="Tax Configuration" desc="GST, TDS settings" action={<SaveBtn />}>
-        <ToggleRow icon={<IcDollar size={17} color={T.blue} />} label="GST Enabled" desc="Apply GST on invoices and POs" value={f.gstEnabled} onChange={v => upd("gstEnabled", v)} />
-        {f.gstEnabled && <div style={{ marginLeft: 50, marginBottom: 12, display: "flex", gap: 16 }}><FormSelect label="Default GST Rate" value={f.gstRate} onChange={v => upd("gstRate", v)} options={[{value:"5",label:"5%"},{value:"12",label:"12%"},{value:"18",label:"18%"},{value:"28",label:"28%"}]} half /></div>}
-        <ToggleRow icon={<IcDollar size={17} color={T.blue} />} label="TDS Deduction" desc="Auto-calculate TDS on payments" value={f.tdsEnabled} onChange={v => upd("tdsEnabled", v)} />
-        {f.tdsEnabled && <div style={{ marginLeft: 50, marginBottom: 8 }}><FormSelect label="Default TDS Rate" value={f.tdsRate} onChange={v => upd("tdsRate", v)} options={[{value:"1",label:"1% (194C - Ind)"},{value:"2",label:"2% (194C - Others)"},{value:"10",label:"10% (194J - Prof)"}]} half /></div>}
-      </SectionCard>
-      <SectionCard title="Invoice & Billing" desc="Auto-numbering and billing preferences">
-        <ToggleRow icon={<IcHash size={17} color={T.blue} />} label="Auto Invoice Numbering" desc="System-generated sequential numbers" value={f.autoInvoiceNum} onChange={v => upd("autoInvoiceNum", v)} />
-        {f.autoInvoiceNum && <div style={{ marginLeft: 50, marginBottom: 12 }}><FormField label="Invoice Prefix" value={f.invoicePrefix} onChange={v => upd("invoicePrefix", v)} half /><div style={{ fontSize: 11, color: T.textLight, marginTop: 4 }}>Preview: {f.invoicePrefix}-2026-0001</div></div>}
-        <ToggleRow icon={<IcDollar size={17} color={T.blue} />} label="Retention Money Tracking" desc="Auto-hold retention from running bills" value={f.retentionEnabled} onChange={v => upd("retentionEnabled", v)} />
-        {f.retentionEnabled && <div style={{ marginLeft: 50, marginBottom: 8 }}><FormSelect label="Retention %" value={f.retentionPct} onChange={v => upd("retentionPct", v)} options={[{value:"3",label:"3%"},{value:"5",label:"5%"},{value:"10",label:"10%"}]} half /></div>}
-      </SectionCard>
       <SectionCard title="Negative Balance Policy"
         desc="Bank / cash account negative jaane par kya ho. Default OFF — hard block (recommended). ON karne par soft warning aati hai aur admin override karke aage badh sakta hai. Wallets ka apna alag overdraft rule hai — yeh setting unko affect nahi karti."
         action={
@@ -3667,11 +3653,6 @@ function FinanceSettings() {
             : "Qty input remaining qty pe clamp ho jata hai. Over-bill block. Strict RA-bill semantics."}
           value={overbillEnabled} onChange={setOverbillEnabled} />
       </SectionCard>
-      <SectionCard title="Budget & Controls" desc="Financial safeguards">
-        <ToggleRow icon={<IcBell size={17} color={T.blue} />} label="Budget Overrun Warning" desc="Alert when spending approaches budget" value={f.budgetWarning} onChange={v => upd("budgetWarning", v)} />
-        {f.budgetWarning && <div style={{ marginLeft: 50, marginBottom: 12 }}><FormSelect label="Warn at" value={String(f.budgetThreshold)} onChange={v => upd("budgetThreshold", parseInt(v))} options={[{value:"80",label:"80%"},{value:"85",label:"85%"},{value:"90",label:"90%"},{value:"95",label:"95%"}]} half /></div>}
-        <ToggleRow icon={<IcCheck size={17} color={T.blue} />} label="Advance Payment Tracking" desc="Track advances to suppliers/contractors" value={f.advanceTracking} onChange={v => upd("advanceTracking", v)} />
-      </SectionCard>
     </div>
   );
 }
@@ -3681,27 +3662,6 @@ function FinanceSettings() {
 // ═══════════════════════════════════════════════════════════════════════
 // Role-wise tab sirf Users & Roles wale ko dikhta hai — server bhi wahi tick
 // (strict) maangta hai. Niyam backend utils/notify.js me (roleDefault).
-function NotificationSettings({ focus } = {}) {
-  const canRoles = canAny("Users & Roles", "view", { strict: true });
-  const [tab, setTab] = useState("mine");
-  useEffect(() => { if (focus && focus.sub) setTab(focus.sub); }, [focus]);
-  const tabs = [["mine", t("settings.notif_tab_mine")], ["roles", t("settings.notif_tab_roles")]];
-  return (
-    <div>
-      {canRoles && (
-        <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${T.border}`, marginBottom: 18 }}>
-          {tabs.map(([id, label]) => (
-            <button key={id} onClick={() => setTab(id)}
-              style={{ padding: "8px 14px", border: "none", background: "transparent", cursor: "pointer", fontSize: 13, fontWeight: tab === id ? 650 : 500, color: tab === id ? T.blue : T.textMid, borderBottom: `2px solid ${tab === id ? T.blue : "transparent"}`, marginBottom: -1 }}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      {canRoles && tab === "roles" ? <NotificationRoleSettings /> : <MyNotificationPrefs focus={focus} />}
-    </div>
-  );
-}
 
 function MyNotificationPrefs({ focus } = {}) {
   const [catalog, setCatalog] = useState([]);
@@ -4050,43 +4010,6 @@ function NotificationRoleSettings() {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-// NUMBER SEQUENCES (unchanged)
-// ═══════════════════════════════════════════════════════════════════════
-function NumberSequences() {
-  const sequences = [
-    { module: "Purchase Order", prefix: "GB-PO", year: true, digits: 4, next: "GB-PO-2026-0047", reset: "Yearly" },
-    { module: "Material Request", prefix: "GB-MR", year: true, digits: 4, next: "GB-MR-2026-0112", reset: "Yearly" },
-    { module: "Invoice", prefix: "GB-INV", year: true, digits: 4, next: "GB-INV-2026-0023", reset: "Yearly" },
-    { module: "RFQ", prefix: "GB-RFQ", year: false, digits: 5, next: "GB-RFQ-00089", reset: "Never" },
-    { module: "Expense Voucher", prefix: "GB-EXP", year: true, digits: 4, next: "GB-EXP-2026-0201", reset: "Yearly" },
-    { module: "Challan", prefix: "GB-CH", year: true, digits: 4, next: "GB-CH-2026-0034", reset: "Yearly" },
-    { module: "Payment Receipt", prefix: "GB-REC", year: true, digits: 4, next: "GB-REC-2026-0015", reset: "Yearly" },
-  ];
-  return (
-    <SectionCard title="Auto Number Sequences" desc="Configure automatic numbering for all transaction types" action={<SaveBtn />}>
-      <div style={{ overflowX: "auto", marginTop: 8 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-          <thead><tr>
-            {["Module","Prefix","Year","Digits","Reset","Next"].map(h => <th key={h} style={{ textAlign: "left", padding: "10px 12px", fontSize: 11, fontWeight: 700, color: T.textLight, borderBottom: `2px solid ${T.border}`, textTransform: "uppercase", letterSpacing: "0.5px" }}>{h}</th>)}
-            <th style={{ width: 40, borderBottom: `2px solid ${T.border}` }} />
-          </tr></thead>
-          <tbody>{sequences.map((s, i) => (
-            <tr key={i} style={{ borderBottom: `1px solid ${T.borderLight}` }}>
-              <td style={{ padding: "12px", fontWeight: 600, color: T.text }}>{s.module}</td>
-              <td style={{ padding: "12px" }}><code style={{ fontSize: 12, background: T.borderLight, padding: "3px 8px", borderRadius: 4, color: T.blue, fontWeight: 600 }}>{s.prefix}</code></td>
-              <td style={{ padding: "12px", textAlign: "center" }}>{s.year ? <IcCheck size={16} color={T.green} /> : <span style={{ color: T.textLight }}>—</span>}</td>
-              <td style={{ padding: "12px", color: T.textMid }}>{s.digits}</td>
-              <td style={{ padding: "12px" }}><Badge text={s.reset} color={s.reset === "Yearly" ? T.blue : T.textMid} bg={s.reset === "Yearly" ? T.blueSoft : T.borderLight} /></td>
-              <td style={{ padding: "12px" }}><code style={{ fontSize: 12.5, fontWeight: 600, color: T.green, fontFamily: "monospace" }}>{s.next}</code></td>
-              <td style={{ padding: "12px" }}><button style={{ background: "none", border: "none", cursor: "pointer", padding: 4 }}><IcEdit size={14} color={T.textLight} /></button></td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-    </SectionCard>
-  );
-}
 
 // ═══════════════════════════════════════════════════════════════════════
 // AUDIT SETTINGS (unchanged)
@@ -4912,13 +4835,6 @@ function WarehouseSettings({ onGoto }) {
 
       <CustodyScopeCard/>
 
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "12px 16px", borderRadius: T.radius, border: `1px solid ${T.border}`, background: T.card, marginBottom: 20 }}>
-        <div style={{ fontSize: 12.5, color: T.textMid, lineHeight: 1.5 }}>{t("weigh.settings_moved")}</div>
-        <button onClick={() => onGoto && onGoto("weighbridge")}
-          style={{ padding: "7px 14px", borderRadius: 8, background: T.blueSoft, color: T.blue, border: `1px solid ${T.blue}33`, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
-          {t("weigh.settings_open")}
-        </button>
-      </div>
     </div>
   );
 }
@@ -5125,17 +5041,6 @@ function TripMaterialSettings() {
 // WALLET SETTINGS — staff-wallet photo policy (per category)
 // ═══════════════════════════════════════════════════════════════════════
 function WalletSettings({ onGoto }) {
-  const CATS = [
-    { key: "site_exp",  label: "Site expense",  desc: "Site par hua kharch — receipt / material photo" },
-    { key: "party_pay", label: "Party payment", desc: "Vendor / labour ko wallet se payment" },
-    { key: "salary",    label: "Salary",        desc: "Staff salary wallet se" },
-    { key: "petrol",    label: "Petrol",        desc: "Staff ka travel kharch" },
-    { key: "fuel",      label: "Diesel",        desc: "Machine ka diesel — pump ki slip" },
-    { key: "service",   label: "Service",       desc: "Machine ki service / repair ka bill" },
-    { key: "transfer",  label: "Wallet transfer", desc: "Ek staff wallet se doosre wallet me" },
-  ];
-  // Sirf dikhane ke liye — badalna Photo Settings tab se hota hai.
-  const [policy, setPolicy] = useState({ site_exp: "required", party_pay: "required", salary: "optional", petrol: "optional", fuel: "required", service: "required", transfer: "optional" });
   const [loading, setLoading] = useState(true);
 
   // ── Wallet kharch kitne tak apne aap approve — sirf DIKHANA (WAL-07) ──
@@ -5153,7 +5058,6 @@ function WalletSettings({ onGoto }) {
 
   useEffect(() => {
     Promise.all([
-      api.get("/wallets/photo-policy").then(r => { if (r?.success && r.data) setPolicy(p => ({ ...p, ...r.data })); }).catch(() => {}),
       api.get("/wallets/auto-limits").then(r => { if (r?.success && r.data?.ceilings) setLimits(r.data); }).catch(() => {}),
       api.get("/wallets/settings").then(r => { if (r?.success && r.data) setRules({ days: String(r.data.wallet_auto_cancel_days ?? 7), neg: String(r.data.wallet_default_negative_limit ?? 0) }); }).catch(() => {}),
     ]).finally(() => setLoading(false));
@@ -5191,29 +5095,6 @@ function WalletSettings({ onGoto }) {
 
   return (
     <div>
-      {/* Photo policy ab yahan nahi hai — poori company ki ek hi jagah
-          Settings → Photo Settings. Ye card sirf abhi ka haal batata hai
-          taaki koi purani jagah dhoondhta na reh jaaye. */}
-      <SectionCard title="Photo required for approval"
-        desc='Ye ab "Photo Settings" tab me chala gaya hai — "Paisa" heading ke neeche. Wahan har category ko photo-zaroori ke saath camera-only aur location ka control bhi milta hai.'>
-        {CATS.map(c => (
-          <div key={c.key} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 0", borderBottom: `1px solid ${T.borderLight}` }}>
-            <div style={{ width: 36, height: 36, borderRadius: 8, background: T.blueSoft, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <IcShield size={17} color={T.blue} />
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text }}>{c.label}</div>
-              <div style={{ fontSize: 12, color: T.textLight, marginTop: 2 }}>{c.desc}</div>
-            </div>
-            <span style={{ fontSize: 11.5, fontWeight: 700, padding: "4px 10px", borderRadius: 20,
-              background: policy[c.key] === "required" ? T.amberSoft : T.borderLight,
-              color: policy[c.key] === "required" ? T.amber : T.textLight }}>
-              {policy[c.key] === "required" ? "Zaroori" : policy[c.key] === "off" ? "Band" : "Marzi"}
-            </span>
-          </div>
-        ))}
-      </SectionCard>
-
       <SectionCard title={t("settings.wallet_rules_title")} desc={t("settings.wallet_rules_desc")}
         action={
           <button onClick={saveRules} disabled={rulesSaving}
@@ -5405,109 +5286,6 @@ function PhotoSettings() {
         </SectionCard>
       ))}
     </div>
-  );
-}
-
-// ── Task screen ke chaar step ki photo policy ───────────────────────
-// Prafull (2026-09-09): "task screen setting me sabko photo policy set
-// karane ka option dedo." Poori list Settings → Photo Settings me hai
-// (25 jagah); yahan sirf wo chaar jo task kholne par saamne aate hain,
-// taaki ek hi screen ke sab faisle ek jagah milein. Data dono jagah ek
-// hi API se aata-jaata hai, isliye kahin bhi badlo — dono me dikhega.
-const TASK_PHOTO_KEYS = ["task_progress", "task_material", "attendance", "grn"];
-
-function TaskPhotoPolicy() {
-  const [locations, setLocations] = useState([]);
-  const [settings, setSettings] = useState({});
-  const [dirty, setDirty] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [savedTick, setSavedTick] = useState(false);
-
-  useEffect(() => {
-    api.get("/settings/photo").then(r => {
-      if (r?.success && r.data) {
-        const byKey = new Map((r.data.locations || []).map(l => [l.key, l]));
-        // Kram wahi jo task screen par hai — pehle progress, phir material,
-        // phir hazri, phir GRN. Server ka apna kram alag hai (Maal pehle).
-        setLocations(TASK_PHOTO_KEYS.map(k => byKey.get(k)).filter(Boolean));
-        setSettings(r.data.settings || {});
-      }
-    }).catch(() => {}).finally(() => setLoading(false));
-  }, []);
-
-  const patch = (key, field, value) => {
-    setSettings(s => ({ ...s, [key]: { ...s[key], [field]: value } }));
-    setDirty(d => ({ ...d, [key]: true }));
-  };
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      const body = {};
-      Object.keys(dirty).forEach(k => { if (settings[k]) body[k] = settings[k]; });
-      const r = await api.put("/settings/photo", { settings: body });
-      clearPhotoPolicyCache();
-      if (r?.success && r.data?.settings) setSettings(r.data.settings);
-      setDirty({});
-      setSavedTick(true);
-      setTimeout(() => setSavedTick(false), 1800);
-    } catch (e) { window.alert(e?.message || "Save failed"); }
-    setSaving(false);
-  };
-
-  if (loading || !locations.length) return null;
-  const changed = Object.keys(dirty).length;
-
-  return (
-    <SectionCard
-      title="Photo — kis step par kya"
-      desc="Task kholne par jo chaar kaam hote hain, unme photo lagani zaroori hai ya nahi, gallery se lag sakti hai ya sirf live camera se, aur photo ke saath location darj ho ya nahi. Yahi settings Photo Settings page par bhi hain."
-      action={
-        <button onClick={save} disabled={saving || !changed}
-          style={{ padding: "8px 18px", borderRadius: 8, background: savedTick ? T.green : (changed ? `linear-gradient(135deg, ${T.blue}, ${T.blueMid})` : T.border), color: changed || savedTick ? "white" : T.textLight, fontSize: 13, fontWeight: 600, border: "none", cursor: saving ? "wait" : (changed ? "pointer" : "default"), opacity: saving ? 0.7 : 1 }}>
-          {savedTick ? "✓ Saved" : saving ? "Saving..." : changed ? `Save (${changed})` : "Save"}
-        </button>
-      }>
-      <div style={{ overflowX: "auto" }}>
-        <div style={{ minWidth: 620 }}>
-          <div style={{ display: "flex", gap: 12, padding: "0 0 8px", borderBottom: `1px solid ${T.borderLight}` }}>
-            <div style={{ flex: "1 1 220px", fontSize: 11, fontWeight: 700, color: T.textLight, textTransform: "uppercase", letterSpacing: ".5px" }}>Jagah</div>
-            <div style={{ width: 186, fontSize: 11, fontWeight: 700, color: T.textLight, textTransform: "uppercase", letterSpacing: ".5px" }}>Photo</div>
-            <div style={{ width: 168, fontSize: 11, fontWeight: 700, color: T.textLight, textTransform: "uppercase", letterSpacing: ".5px" }}>Kahan se</div>
-            <div style={{ width: 86, fontSize: 11, fontWeight: 700, color: T.textLight, textTransform: "uppercase", letterSpacing: ".5px" }}>Location</div>
-          </div>
-          {locations.map(l => {
-            const st = settings[l.key] || { mode: "optional", source: "both", geo: true };
-            const off = st.mode === "off";
-            return (
-              <div key={l.key} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderBottom: `1px solid ${T.borderLight}` }}>
-                <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 600, color: off ? T.textLight : T.text }}>{l.label}</div>
-                  {l.hint && <div style={{ fontSize: 11.5, color: T.textLight, marginTop: 2, lineHeight: 1.45 }}>{l.hint}</div>}
-                </div>
-                <Segmented width={186} value={st.mode} disabled={false}
-                  options={[
-                    { v: "off", l: "Band" },
-                    { v: "optional", l: "Marzi" },
-                    { v: "required", l: "Zaroori", tone: T.amber },
-                  ]}
-                  onChange={v => patch(l.key, "mode", v)} />
-                <Segmented width={168} value={st.source} disabled={off}
-                  options={[
-                    { v: "both", l: "Gallery bhi" },
-                    { v: "camera", l: "Sirf camera", tone: T.amber },
-                  ]}
-                  onChange={v => patch(l.key, "source", v)} />
-                <div style={{ width: 86, display: "flex", justifyContent: "flex-start", opacity: off ? 0.4 : 1, pointerEvents: off ? "none" : "auto" }}>
-                  <Toggle value={!!st.geo} onChange={v => patch(l.key, "geo", v)} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </SectionCard>
   );
 }
 
@@ -5774,7 +5552,8 @@ function CompanyPractices() {
 // Company Practices, which are free-text answers feeding the support bot.
 // The catalogue lives on the server; this screen only renders what it sends,
 // so adding a switch later needs no change here.
-function OtherSettings() {
+// home = kis page ki pasand (settings/menu.js prefHome) — 3 Dec 2026 tak sab "Task Screen" me the.
+function PrefCards({ home }) {
   const [prefs, setPrefs]   = useState([]);
   const [loading, setLoad]  = useState(true);
   const [saving, setSaving] = useState("");
@@ -5783,13 +5562,10 @@ function OtherSettings() {
 
   useEffect(() => {
     api.get("/settings/prefs").then(r => {
-      // Hazri ke mode (att_*) isi catalogue me rehte hain par unka ghar
-      // "Attendance Settings" tab hai — yahan dobara dikhana bhram tha.
-      // Ye page sirf task screen ki baat karta hai.
       const rows = r?.success && Array.isArray(r.data) ? r.data : [];
-      setPrefs(rows.filter(x => !String(x.key).startsWith("att_")));
+      setPrefs(rows.filter(x => prefHome(x.key) === home));
     }).finally(() => setLoad(false));
-  }, []);
+  }, [home]);
 
   const save = async (key, value) => {
     setPrefs(p => p.map(x => x.key === key ? { ...x, value, is_default: false } : x));
@@ -5869,9 +5645,6 @@ function OtherSettings() {
           ))}
         </div>
       ))}
-      {/* Photo ki policy usi screen ke saath — switch upar, photo neeche.
-          Ye Photo Settings page se alag copy nahi hai, wahi API hai. */}
-      <TaskPhotoPolicy/>
     </div>
   );
 }
@@ -6140,61 +5913,59 @@ function GpsIntegrations() {
   );
 }
 
-const settingsSections = [
-  { id: "profile",       label: "My Profile",           Icon: IcUsers,     Comp: MyProfile,              section: "ACCOUNT" },
-  { id: "company",       label: "Company Profile",      Icon: IcBuilding,  Comp: CompanySettings,        section: "GENERAL" },
-  { id: "roles",         label: "Roles & Access",       Icon: IcShield,    Comp: RolesAccess,            section: null },
-  { id: "approval",      label: "Multi-Level Approval", Icon: IcLayers,    Comp: ApprovalSettings,       section: null },
-  { id: "practices",     label: "Company Practices",    Icon: IcClipboard, Comp: CompanyPractices,       section: null },
-  { id: "other",         label: "Task Screen",          Icon: IcLayers,    Comp: OtherSettings,          section: null },
-  { id: "backdate",      labelKey: "backdate.tab",      Icon: IcCalendar,  Comp: BackDateControl,        section: null },
-  { id: "photo",         label: "Photo Settings",       Icon: IcCamera,    Comp: PhotoSettings,          section: null },
-  { id: "attendance",    label: "Attendance Settings",  Icon: IcCalendar,  Comp: AttendanceSettings,     section: null },
-  { id: "locations",     label: "Office & Store",   Icon: IcBuilding,  Comp: LocationsSettings,      section: null },
-  { id: "appearance",    label: "Appearance",           Icon: IcLayout,    Comp: UIPreferences,          section: "PERSONALIZATION" },
-  { id: "bank",          label: "Bank Details",         Icon: IcBank,      Comp: BankDetails,            section: "FINANCE & MATERIAL" },
-  { id: "material",      label: "Material Settings",    Icon: IcBox,       Comp: MaterialSettings,       section: null },
-  { id: "finance",       label: "Finance Settings",     Icon: IcDollar,    Comp: FinanceSettings,        section: null },
-  { id: "warehouse",     label: "Store Settings",   Icon: IcBox,       Comp: WarehouseSettings,      section: null },
-  // Kaante ki settings apne tab me (2 Oct 2026) — naam t() se, baaki sidebar abhi English hai.
-  { id: "weighbridge",   labelKey: "weigh.settings_tab", Icon: IcScale,     Comp: WeighbridgeSettings,    section: null },
-  { id: "tripmaterial",  labelKey: "trip_stock.settings_tab", Icon: IcBox,  Comp: TripMaterialSettings,   section: null },
-  { id: "wallet",        label: "Wallet Settings",      Icon: IcDollar,    Comp: WalletSettings,         section: null },
-  // GPS / telematics vendor account (P4, 17 Oct 2026) — dashboard Machinery → GPS me
-  { id: "integrations",  labelKey: "settings.tg_tab",   Icon: IcGlobe,     Comp: GpsIntegrations,        section: "INTEGRATIONS" },
-  { id: "notifications", label: "Notifications",        Icon: IcBell,      Comp: NotificationSettings,   section: "SYSTEM" },
-  { id: "sequences",     label: "Number Sequences",     Icon: IcHash,      Comp: NumberSequences,        section: null },
-  { id: "audit",         label: "Audit Trail",          Icon: IcClipboard, Comp: AuditSettings,          section: null },
-  { id: "recyclebin",    label: "Recycle Bin",          Icon: IcClipboard, Comp: RecycleBin,             section: null },
-  { id: "features",      label: "Feature Requests",     Icon: IcEdit,      Comp: FeatureRequests,        section: "FEEDBACK" },
-];
+// ════════════════════════════════════════════════════════════════
+// SHELL — menu ka naksha settings/menu.js me (hissa, page, kaun dekhe)
+// ════════════════════════════════════════════════════════════════
+const PAGE_ICON = {
+  home: IcLayout,
+  profile: IcUsers, notifications: IcBell,
+  company: IcBuilding, locations: IcStore, bank: IcBank,
+  users: IcUsers, roles: IcShield, access: IcFolder,
+  approval: IcLayers, entrydate: IcEdit, photo: IcCamera,
+  task: IcCheck, attendance: IcCalendar, material: IcBox, weighbridge: IcScale, machine: IcTool, money: IcDollar,
+  practices: IcChat, audit: IcClipboard, recyclebin: IcTrash, features: IcPlus,
+};
 
-export default function SettingsModule({ initialSection = "company" } = {}) {
-  const [activeSection, setActiveSection] = useState(initialSection);
-  const ActiveComp = settingsSections.find(s => s.id === activeSection)?.Comp || CompanySettings;
-  const labelOf = (s) => (s.labelKey ? t(s.labelKey) : s.label);
-  const activeSec = settingsSections.find(s => s.id === activeSection);
-  const activeLabel = activeSec ? labelOf(activeSec) : "Settings";
-  const descMap = {
-    recyclebin: "Permanently hataye gaye project/tender — 30 din tak wapas laye ja sakte hain",
-    profile: "Manage your personal account and password",
-    company: "Manage your company profile and regional settings", roles: "Configure user roles, permissions and project access",
-    approval: "Set up multi-level approval workflows", backdate: t("backdate.tab_desc"),
-    practices: "Aapki company ka apna tareeka — Sahayak inhi jawabon se madad karta hai",
-    other: "Task kholne par kya dikhe — % bar, note, mic, Mark Used / MR / GRN ke button; aur progress qty me ya % me",
-    attendance: "Configure attendance mode and payment cycle for each labour type",
-    appearance: "Choose layout style and other visual preferences",
-    bank: "Manage bank accounts and payment methods", material: "Configure material stock and inventory rules",
-    finance: "Tax, invoicing, duplicate-payment guard and financial controls",
-    warehouse: "Procurement mode, GRN photo policy and MR fulfillment flow",
-    weighbridge: t("weigh.settings_tab_desc"),
-    tripmaterial: t("trip_stock.settings_tab_desc"),
-    wallet: "Staff wallet photo policy + auto-approve limits",
-    integrations: t("settings.tg_tab_desc"),
-    notifications: "Choose which in-app notifications you receive",
-    sequences: "Configure auto-numbering for transactions", audit: "Audit trail and data retention settings",
-    features: "Request new features and track their status",
-  };
+// Page ka andar. onOpenModule = App ka openModuleAt (doosre module ki setting par seedha).
+function PageBody({ id, isAdmin, focus, goPage, onOpenModule }) {
+  const links = (...ids) => <LinkCards T={T} ids={ids} onOpen={onOpenModule} />;
+  switch (id) {
+    case "profile":       return <><MyProfile /><UIPreferences /></>;
+    case "notifications": return <MyNotificationPrefs focus={focus} />;
+    case "company":       return <><CompanySettings />{links("letterhead")}</>;
+    case "locations":     return <><LocationsSettings />{isAdmin && links("geofence")}</>;
+    case "bank":          return <><BankDetails /><NotLiveCard id="bank" /></>;
+    case "users": case "roles": case "access":
+      return <RolesAccess page={id} focus={focus} />;
+    case "approval":      return <ApprovalSettings />;
+    case "entrydate":     return <><PrefCards home="entrydate" /><BackDateControl /></>;
+    case "photo":         return <PhotoSettings />;
+    case "task":          return <><PrefCards home="task" />
+      <LinkCard T={T} title={t("settings.lk_taskphoto")} desc={t("settings.lk_taskphoto_d")} onOpen={() => goPage("photo")} /></>;
+    case "attendance":    return <><AttendanceSettings />{links("payroll", "daily")}</>;
+    case "material":      return <><WarehouseSettings onGoto={goPage} /><NotLiveCard id="material" /></>;
+    case "weighbridge":   return <WeighbridgeSettings />;
+    case "machine":       return <>{isAdmin && <TripMaterialSettings />}{(isAdmin || canAny("Machinery", "create", { strict: true })) && <GpsIntegrations />}{links("machinery")}</>;
+    case "money":         return <><FinanceSettings /><WalletSettings onGoto={goPage} />{links("expense")}<NotLiveCard id="money" /></>;
+    case "practices":     return <CompanyPractices />;
+    case "audit":         return <AuditSettings />;
+    case "recyclebin":    return <RecycleBin />;
+    case "features":      return <FeatureRequests />;
+    default:              return null;
+  }
+}
+
+export default function SettingsModule({ initialSection = "home", onOpenModule } = {}) {
+  const isAdmin = ["admin", "super_admin"].includes((currentUser() || {}).role);
+  const groups = visibleGroups({ isAdmin, canAny });
+  const hasHome = groups.length > 1;                 // sirf apna account ho to home ka kya kaam
+  const allowed = new Set([...groups.flatMap(g => g.pages), ...FOOT_PAGES].map(p => p.id));
+  const landing = hasHome ? "home" : "profile";
+  const safe = (raw) => { const id = resolvePage(raw); return id === "home" ? landing : allowed.has(id) ? id : landing; };
+  const [openPage, setOpenPage] = useState(initialSection);
+  const activeSection = safe(openPage);
+  const activeGroup = GROUPS.find(g => g.pages.some(p => p.id === activeSection));
+  const activeLabel = t(nameKey(activeSection));
 
   // ── Khoj (2 Dec 2026, Prafull: "kaunsi setting kahan hai dhundhna mushkil") ──
   // Server wali list pehli baar khoj par hi aati hai — jo na mile (haq nahi) wo
@@ -6222,17 +5993,16 @@ export default function SettingsModule({ initialSection = "company" } = {}) {
   const searching = q.trim() !== "";
   const index = useMemo(() => (searching ? buildIndex({
     t, srv,
-    tabs: settingsSections.map(s => ({ id: s.id, name: labelOf(s), desc: descMap[s.id] })),
+    tabs: [...allowed].map(id => ({ id, name: t(nameKey(id)), desc: t(descKey(id)) })),
     approvals: APPROVAL_DEFAULTS,
     approvalGroup: cat => (APPROVAL_CATS.includes(cat) ? approvalCatTitle(cat) : null),
-    perms: Object.keys(PERM_ROW_LABEL).map(name => ({ name, text: permRowLabel(name) })),
-    canRoles: canAny("Users & Roles", "view", { strict: true }),
-  }) : []), [searching, srv]); // eslint-disable-line react-hooks/exhaustive-deps
+    perms: Object.keys(PERM_ROW_LABEL).map(name => ({ name, text: permRowLabel(name) })), isAdmin,
+  }) : []), [searching, srv, [...allowed].join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const results = useMemo(() => searchSettings(index, q), [index, q]);
   const changeQ = (v) => { loadSrv(); setQ(v); setCursor(0); };
   const pick = (r, i) => {
     setCursor(i);
-    setActiveSection(r.tab);
+    setOpenPage(r.tab);
     setPicked(p => ({ n: (p ? p.n : 0) + 1, id: r.id, tab: r.tab, sub: r.sub, module: r.module, at: r.isTab ? null : r.at }));
   };
   // Tab badalne ke baad us setting tak scroll + ghera (apne aap hat jaata hai).
@@ -6241,57 +6011,71 @@ export default function SettingsModule({ initialSection = "company" } = {}) {
     if (!picked.at) { contentRef.current.scrollTop = 0; return undefined; }
     return revealSetting(contentRef.current, picked.at);
   }, [picked]);
-  // Menu se haath se tab kholna = khoj ka nishaan khatam (andar ka tab bhi na badle).
-  const openTab = (id) => { setPicked(null); setActiveSection(id); };
+  // Menu se haath se page kholna = khoj ka nishaan khatam (andar ka tab bhi na badle).
+  const goPage = (id) => { setPicked(null); setOpenPage(id); if (contentRef.current) contentRef.current.scrollTop = 0; };
+
+  const navBtn = (id, label) => {
+    const on = activeSection === id;
+    const Ic = PAGE_ICON[id];
+    return (
+      <button key={id} type="button" onClick={() => goPage(id)} aria-current={on ? "page" : undefined}
+        style={{ width: "100%", display: "flex", alignItems: "center", gap: 11, padding: "8px 20px", border: "none", cursor: "pointer", textAlign: "left", fontFamily: "inherit", background: on ? T.blueSoft : "transparent", borderRight: `3px solid ${on ? T.blue : "transparent"}` }}
+        onMouseEnter={e => { if (!on) e.currentTarget.style.background = T.borderLight; }}
+        onMouseLeave={e => { if (!on) e.currentTarget.style.background = "transparent"; }}>
+        <span style={{ flexShrink: 0, display: "flex" }}><Ic size={16} color={on ? T.blue : T.textLight} /></span>
+        <span style={{ fontSize: 13, lineHeight: 1.3, fontWeight: on ? 650 : 450, color: on ? T.blue : T.text }}>{label}</span>
+      </button>
+    );
+  };
 
   return (
     <div style={{ display: "flex", height: "100vh", background: T.bg, fontFamily: T.font, overflow: "hidden" }}>
-      {/* Settings Sidebar */}
-      <div style={{ width: 260, background: T.card, borderRight: `1px solid ${T.border}`, display: "flex", flexDirection: "column", overflow: "hidden", flexShrink: 0 }}>
-        <div style={{ padding: "20px 20px 16px", borderBottom: `1px solid ${T.border}` }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: T.text, letterSpacing: "-0.3px" }}>Settings</div>
-          <div style={{ fontSize: 12, color: T.textLight, marginTop: 3 }}>Company Configuration</div>
+      {/* Menu */}
+      <div style={{ width: 268, background: T.card, borderRight: `1px solid ${T.border}`, display: "flex", flexDirection: "column", overflow: "hidden", flexShrink: 0 }}>
+        <div style={{ padding: "18px 20px 14px", borderBottom: `1px solid ${T.border}` }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: T.text, letterSpacing: "-0.3px" }}>{t("common.settings")}</div>
           <SearchBox T={T} value={q} inputRef={searchRef} onChange={changeQ} onFocus={loadSrv}
             onMove={d => setCursor(c => Math.max(0, Math.min(results.length - 1, c + d)))}
             onEnter={() => { if (results[cursor]) pick(results[cursor], cursor); }} />
         </div>
-        <nav style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
+        <nav aria-label={t("common.settings")} style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
           {searching && <SearchResults T={T} q={q} results={results} cursor={cursor} pickedId={picked && picked.tab === activeSection ? picked.id : null}
-            onPick={pick} iconOf={id => settingsSections.find(s => s.id === id)?.Icon} />}
-          {!searching && settingsSections.map(item => {
-            const isActive = activeSection === item.id;
-            return (
-              <div key={item.id}>
-                {item.section && <div style={{ fontSize: 10, fontWeight: 700, color: T.textLight, letterSpacing: "1.2px", textTransform: "uppercase", padding: "16px 20px 6px" }}>{item.section}</div>}
-                <button onClick={() => openTab(item.id)}
-                  style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", border: "none", cursor: "pointer", background: isActive ? T.blueSoft : "transparent", borderRight: isActive ? `3px solid ${T.blue}` : "3px solid transparent", transition: "all 0.15s" }}
-                  onMouseEnter={e => { if (!isActive) e.currentTarget.style.background = T.borderLight; }}
-                  onMouseLeave={e => { if (!isActive) e.currentTarget.style.background = "transparent"; }}>
-                  <div style={{ width: 30, height: 30, borderRadius: 7, background: isActive ? T.blue + "15" : T.borderLight, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    <item.Icon size={16} color={isActive ? T.blue : T.textLight} />
-                  </div>
-                  <span style={{ fontSize: 13, fontWeight: isActive ? 650 : 450, color: isActive ? T.blue : T.textMid }}>{labelOf(item)}</span>
-                </button>
-              </div>
-            );
-          })}
+            onPick={pick} iconOf={id => PAGE_ICON[id]} />}
+          {!searching && hasHome && navBtn("home", t(nameKey("home")))}
+          {!searching && groups.map(g => (
+            <div key={g.id}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: T.textLight, padding: "13px 20px 4px" }}>{t(g.k)}</div>
+              {g.pages.map(p => navBtn(p.id, t(nameKey(p.id))))}
+            </div>
+          ))}
         </nav>
-        <div style={{ padding: "14px 20px", borderTop: `1px solid ${T.border}`, fontSize: 11, color: T.textLight }}>Construction Manager v2.1</div>
+        <div style={{ borderTop: `1px solid ${T.border}`, padding: "6px 0" }}>
+          {FOOT_PAGES.map(p => navBtn(p.id, t(nameKey(p.id))))}
+        </div>
       </div>
 
       {/* Content */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        <div style={{ padding: "18px 28px", background: T.card, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
+        <div style={{ padding: "18px 28px", background: T.card, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20 }}>
+          <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 17, fontWeight: 700, color: T.text }}>{activeLabel}</div>
-            <div style={{ fontSize: 12, color: T.textLight, marginTop: 2 }}>{descMap[activeSection]}</div>
+            <div style={{ fontSize: 12.5, color: T.textMid, marginTop: 2 }}>{t(descKey(activeSection))}</div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textLight }}>
-            <span>Settings</span><IcChevR size={12} color={T.textLight} /><span style={{ color: T.blue, fontWeight: 600 }}>{activeLabel}</span>
-          </div>
+          {activeSection !== "home" && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textLight, whiteSpace: "nowrap" }}>
+              {hasHome
+                ? <button type="button" onClick={() => goPage("home")} style={{ border: "none", background: "none", padding: 0, font: "inherit", color: T.textMid, cursor: "pointer" }}>{t("common.settings")}</button>
+                : <span>{t("common.settings")}</span>}
+              {activeGroup && <><IcChevR size={12} color={T.textLight} /><span>{t(activeGroup.k)}</span></>}
+              <IcChevR size={12} color={T.textLight} /><span style={{ color: T.blue, fontWeight: 600 }}>{activeLabel}</span>
+            </div>
+          )}
         </div>
         <div ref={contentRef} style={{ flex: 1, overflowY: "auto", padding: "24px 28px" }}>
-          <ActiveComp onGoto={openTab} focus={picked && picked.tab === activeSection ? picked : null} />
+          {activeSection === "home"
+            ? <SettingsHome T={T} groups={groups} iconOf={id => PAGE_ICON[id]} onOpen={goPage} />
+            : <PageBody id={activeSection} isAdmin={isAdmin} goPage={goPage} onOpenModule={onOpenModule}
+                focus={picked && picked.tab === activeSection ? picked : null} />}
         </div>
       </div>
     </div>

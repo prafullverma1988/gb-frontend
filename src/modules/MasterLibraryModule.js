@@ -7542,13 +7542,14 @@ const masterSections = [
   { id: "expense_library", get label() { return t("master_library.expense_library"); }, Icon: IcClipboard, Comp: ExpenseLibrarySection,    section: null, countKey: null, color: T.amber, perm: { base: "Finance" } },
 ];
 
-export default function MasterLibraryModule() {
+// openAt = Settings ke "Kholo" card se — section ka id
+export default function MasterLibraryModule({ openAt } = {}) {
   const [summaryCounts, setSummaryCounts] = useState({});
   const [dbProjects, setDbProjects] = useState([]);
   useEffect(() => {
     api.get("/projects").then(r => { if(r.success&&r.data) setDbProjects(r.data); }).catch(()=>{});
   }, []);
-  const [activeSection, setActiveSection] = useState("materials");
+  const [activeSection, setActiveSection] = useState(openAt || "materials");
   // Sidebar ki ginti (LIB-10) — section badalne par dobara, taaki abhi jode/hataye
   // item bhi ginti me aa jaayein.
   useEffect(() => {

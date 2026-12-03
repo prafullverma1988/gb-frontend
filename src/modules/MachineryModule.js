@@ -8604,8 +8604,9 @@ function MachineRequestsTab({ fleet, projects, cities, onChanged }) {
   );
 }
 
-function MachineryModule() {
-  const [tab, setTab] = useState("fleet");
+// openAt = Settings ke "Kholo" card se — "msettings"
+function MachineryModule({ openAt } = {}) {
+  const [tab, setTab] = useState(openAt || "fleet");
   // Machine Requests tab ka badge — kitni request abhi faisle ka intezaar kar rahi
   const [reqPending, setReqPending] = useState(0);
   const loadReqCount = useCallback(async () => {

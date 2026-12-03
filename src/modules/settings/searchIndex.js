@@ -3,46 +3,46 @@
 // mushkil — setting me universal search") — sirf hisaab, koi React nahi.
 //
 // Index teen jagah se banta hai:
-//   1. tab ke naam            — SettingsModule ki settingsSections
+//   1. page ke naam           — settings/menu.js (sirf wo page jo is aadmi ko dikhte hain)
 //   2. server ki apni list    — Task Screen (prefs), Photo, Company Practices,
 //                               Notifications, approval workflows. Nayi setting
 //                               server par jodte hi khoj me apne aap aati hai.
 //   3. ITEMS (neeche)         — jo card / switch code me likhe hain.
-// Naya SectionCard / ToggleRow jodo to uska naam ITEMS me daalo (ya NOT_LISTED
+// Page khud kahan hai: settings/menu.js. Naya SectionCard / ToggleRow jodo to uska naam ITEMS me daalo (ya NOT_LISTED
 // me wajah ke saath) — searchIndex.test.js warna laal ho jaata hai.
 // ════════════════════════════════════════════════════════════════
+import { prefHome } from "./menu";
 
-// Har tab ke doosre naam — log jis shabd se dhoondhte hain. Ye UI par nahi dikhte.
+// Har page ke doosre naam — log jis shabd se dhoondhte hain. Ye UI par nahi dikhte.
+// 3 Dec 2026 se pehle ke page ka naam bhi yahin (task screen, store settings, back-date
+// control…) — purani aadat wala bhi nayi jagah pahunche.
 export const TAB_WORDS = {
-  profile:       "mera account naam photo login password bhasha language प्रोफाइल पासवर्ड भाषा",
+  profile:       "my profile mera account naam photo login password bhasha language appearance layout look प्रोफाइल पासवर्ड भाषा",
+  notifications: "notifications ghanti alert push suchna सूचना घंटी",
   company:       "company naam gst pan pata address logo website phone firm कंपनी पता",
-  roles:         "permission adhikar haq ijazat tick access user role staff login naya user admin supervisor अधिकार यूजर रोल",
+  locations:     "office store warehouse godown jagah pata map geofence radius incharge locations स्टोर ऑफिस गोदाम",
+  bank:          "bank details khata khaata cash account upi ifsc opening balance बैंक खाता",
+  users:         "add user naya user banao staff login account mobile number password reset deactivate band karo यूजर स्टाफ",
+  roles:         "permission adhikar haq ijazat tick access role admin supervisor custom role अधिकार रोल",
+  access:        "project access store access assign kis user ko kaunsa project प्रोजेक्ट एक्सेस",
   approval:      "manzoori manjuri approve approver level limit chain kaun approve kare मंजूरी अप्रूवल",
-  practices:     "sahayak ai jawab company ka tareeka niyam",
-  // Yahan ke switch (Entry edit, Pulse…) server ki list se khud aate hain — unke naam
-  // yahan mat likho, warna setting se pehle ye page upar aata hai.
-  other:         "task progress kaam ki screen pasand other settings टास्क",
-  backdate:      "purani tareekh pichhli date back date lock mahina band month lock तारीख",
+  entrydate:     "back date control backdate purani tareekh pichhli date lock mahina band month lock entry edit तारीख एंट्री",
   photo:         "photo camera gallery tasveer gps location zaroori marzi band फोटो कैमरा",
-  attendance:    "hazri hajri haziri labour mazdoor punch name wise count ginti हाजिरी",
-  locations:     "office store warehouse godown jagah pata map geofence radius incharge स्टोर ऑफिस गोदाम",
-  appearance:    "layout look tabs sidebar side bar dikhawat",
-  bank:          "bank khata khaata cash account upi ifsc opening balance बैंक खाता",
-  material:      "",
-  finance:       "paisa payment bill invoice negative balance duplicate पैसा बिल",
-  warehouse:     "store warehouse godown mr order procurement stock hold स्टोर गोदाम",
-  weighbridge:   "kaanta kanta dharam kaanta tolai wazan challan short tare weigh कांटा तौल",
-  tripmaterial:  "trip gadi gaadi material used unload ट्रिप",
-  wallet:        "wallet kharcha kharch imprest petty cash limit वॉलेट खर्चा",
-  integrations:  "gps telematics sensor vendor token machine tracking integration",
-  notifications: "ghanti alert push suchna notification सूचना घंटी",
-  sequences:     "",
+  // Yahan ke switch (Pulse, Mark Used…) server ki list se khud aate hain — unke naam
+  // yahan mat likho, warna setting se pehle ye page upar aata hai.
+  task:          "task screen other settings progress kaam ki screen टास्क साइट",
+  attendance:    "attendance settings hazri hajri haziri labour mazdoor punch name wise count ginti salary हाजिरी सैलरी",
+  material:      "store settings warehouse settings store godown mr order procurement stock hold स्टोर गोदाम मटेरियल",
+  weighbridge:   "weighbridge kaanta kanta dharam kaanta tolai wazan challan short tare weigh कांटा तौल",
+  machine:       "integrations trip gadi gaadi gps telematics sensor vendor token tracking machinery unload ट्रिप मशीन",
+  money:         "finance settings wallet settings paisa payment bill invoice negative balance duplicate wallet kharch imprest petty cash पैसा वॉलेट बिल",
+  practices:     "company practices sahayak ai jawab company ka tareeka niyam सहायक",
   audit:         "log history kisne kiya kab record badlav इतिहास",
   recyclebin:    "delete hataya wapas restore undo project wapas laao डिलीट वापस",
-  features:      "naya feature maango sujhaav demand request",
+  features:      "feature requests naya feature maango demand request",
 };
 
-// [tab, naam, { g: card, kw: doosre naam, sub: andar ka tab, at: screen par isko dhoondho }]
+// [page, naam, { g: card, kw: doosre naam, sub: andar ka tab, at: screen par isko dhoondho }]
 // naam / g / at:  "screen par likha text"  ya  { k: "i18n.key" }
 const k = (key) => ({ k: key });
 export const ITEMS = [
@@ -50,7 +50,9 @@ export const ITEMS = [
   ["profile", k("more.language"), { kw: "bhasha hindi hinglish english भाषा हिंदी" }],
   ["profile", "Change Password", { kw: "password badlo naya password पासवर्ड बदलो" }],
 
-  ["company", "Company Profile", { kw: "company naam logo" }],
+  ["company", "Company Profile", { kw: "company naam" }],
+  ["company", k("settings.logo_title"), { g: "Company Profile", kw: "logo photo upload nishaan लोगो" }],
+  ["company", k("settings.lk_letterhead"), { kw: "letterhead quotation package pdf header लेटरहेड" }],
   ["company", "Legal Name", { g: "Company Profile" }],
   ["company", "GSTIN", { g: "Company Profile", kw: "gst number" }],
   ["company", "PAN", { g: "Company Profile", kw: "pan number" }],
@@ -61,24 +63,23 @@ export const ITEMS = [
 
   ["roles", "Permissions", { sub: "permissions", at: "Module Permissions", kw: "adhikar haq view create entry edit delete approve export tick custom role naya role" }],
   ["roles", k("settings.mlay_tab"), { sub: "mobile", kw: "phone app home button tile more nav neeche ki patti sahayak band hub layout" }],
-  ["roles", "Users", { sub: "users", kw: "add user naya user banao mobile number password reset staff login band deactivate यूजर" }],
-  ["roles", "Project & Store Access", { sub: "projects", kw: "project access kis user ko kaunsa project store assign" }],
+  ["roles", k("settings.notif_roles_title"), { sub: "notif", at: k("settings.notif_roles_title"), kw: "kis role ko kaunsi notification" }],
 
   ["approval", "Auto-approve requester's own level", { kw: "apna level apne aap" }],
   ["approval", k("settings.appr_self_label"), { kw: "self approve khud manzoor" }],
   ["approval", k("settings.appr_escalation_title"), { kw: "escalation der reminder" }],
 
   ["practices", "Sahayak ke liye aapki practice", { kw: "ai bot" }],
-  ["other", "Photo — kis step par kya", { kw: "task photo progress hazri grn" }],
+  ["task", k("settings.lk_taskphoto"), { kw: "task photo progress hazri grn" }],
 
-  ["backdate", k("backdate.sec_main"), { kw: "purani tareekh entry" }],
-  ["backdate", k("backdate.enabled"), { g: k("backdate.sec_main"), kw: "chalu band" }],
-  ["backdate", k("backdate.require_reason"), { g: k("backdate.sec_main"), kw: "wajah reason", at: k("backdate.sec_main") }],
-  ["backdate", k("backdate.lock_approved"), { g: k("backdate.sec_main"), kw: "approve ke baad lock", at: k("backdate.sec_main") }],
-  ["backdate", k("backdate.override_roles"), { g: k("backdate.sec_main"), kw: "kaun role chhoot", at: k("backdate.sec_main") }],
-  ["backdate", k("backdate.sec_modules"), { kw: "kitne din purani module wise" }],
-  ["backdate", k("backdate.sec_month"), { kw: "mahina band" }],
-  ["backdate", k("backdate.month_lock"), { g: k("backdate.sec_month"), kw: "mahina lock tareekh", at: k("backdate.sec_month") }],
+  ["entrydate", k("backdate.sec_main"), { kw: "purani tareekh entry" }],
+  ["entrydate", k("backdate.enabled"), { g: k("backdate.sec_main"), kw: "chalu band" }],
+  ["entrydate", k("backdate.require_reason"), { g: k("backdate.sec_main"), kw: "wajah reason", at: k("backdate.sec_main") }],
+  ["entrydate", k("backdate.lock_approved"), { g: k("backdate.sec_main"), kw: "approve ke baad lock", at: k("backdate.sec_main") }],
+  ["entrydate", k("backdate.override_roles"), { g: k("backdate.sec_main"), kw: "kaun role chhoot", at: k("backdate.sec_main") }],
+  ["entrydate", k("backdate.sec_modules"), { kw: "kitne din purani module wise" }],
+  ["entrydate", k("backdate.sec_month"), { kw: "mahina band" }],
+  ["entrydate", k("backdate.month_lock"), { g: k("backdate.sec_month"), kw: "mahina lock tareekh", at: k("backdate.sec_month") }],
 
   ["photo", "Photo Settings", { kw: "zaroori marzi band sirf camera gallery location" }],
 
@@ -87,23 +88,26 @@ export const ITEMS = [
   ["attendance", "Subcontractor Labour", { kw: "attendance mode subcon name wise count" }],
   ["attendance", "Labour Vendor", { kw: "attendance mode vendor name wise count" }],
   ["attendance", "Track Vendor Payment", { g: "Labour Vendor" }],
+  ["attendance", k("settings.lk_payroll"), { kw: "salary day date tareekh working days auto punch out shift ghante सैलरी" }],
+  ["attendance", k("settings.lk_daily"), { kw: "daily wages dihadi labour rate दिहाड़ी" }],
 
+  ["locations", k("settings.lk_geofence"), { adm: 1, kw: "geofence punch in daayra site" }],
   ["locations", "Office & Store Locations", { kw: "naya store banao geofence punch in radius map latitude longitude incharge store band karo" }],
-  ["appearance", "Project Page Layout", { kw: "top tabs side bar project ke tab" }],
+  ["profile", "Project Page Layout", { kw: "top tabs side bar project ke tab" }],
   ["bank", "Bank Accounts", { kw: "naya khaata jodo cash account opening balance ifsc upi" }],
 
-  ["finance", "Duplicate Payment Detection", { kw: "dohra payment do baar same vendor same amount" }],
-  ["finance", "Enable duplicate detection on payment entries", { g: "Duplicate Payment Detection", kw: "dohra payment" }],
-  ["finance", "Look-back window (days, ± from entry date)", { g: "Duplicate Payment Detection", kw: "kitne din dohra" }],
-  ["finance", "Negative Balance Policy", { kw: "minus balance khaata khaali" }],
-  ["finance", "Allow negative balance on accounts", { g: "Negative Balance Policy", kw: "minus" }],
-  ["finance", "Customer Invoice — Over-billing Policy", { kw: "zyada bill client invoice" }],
-  ["finance", "Allow over-billing on customer invoices", { g: "Customer Invoice — Over-billing Policy", kw: "zyada bill" }],
+  ["money", "Duplicate Payment Detection", { kw: "dohra payment do baar same vendor same amount" }],
+  ["money", "Enable duplicate detection on payment entries", { g: "Duplicate Payment Detection", kw: "dohra payment" }],
+  ["money", "Look-back window (days, ± from entry date)", { g: "Duplicate Payment Detection", kw: "kitne din dohra" }],
+  ["money", "Negative Balance Policy", { kw: "minus balance khaata khaali" }],
+  ["money", "Allow negative balance on accounts", { g: "Negative Balance Policy", kw: "minus" }],
+  ["money", "Customer Invoice — Over-billing Policy", { kw: "zyada bill client invoice" }],
+  ["money", "Allow over-billing on customer invoices", { g: "Customer Invoice — Over-billing Policy", kw: "zyada bill" }],
 
-  ["warehouse", "Store Procurement Mode", { kw: "order kaun kare store khud direct via procurement" }],
-  ["warehouse", "MR Fulfillment Flow", { kw: "mr kaun pura kare procurement driven store driven" }],
-  ["warehouse", "Soft-Hold TTL (days)", { g: "MR Fulfillment Flow", at: "MR Fulfillment Flow", kw: "stock reserve hold kitne din" }],
-  ["warehouse", k("mrd.set_title"), { kw: "mr kahan se aaye store ya procurement" }],
+  ["material", "Store Procurement Mode", { kw: "order kaun kare store khud direct via procurement" }],
+  ["material", "MR Fulfillment Flow", { kw: "mr kaun pura kare procurement driven store driven" }],
+  ["material", "Soft-Hold TTL (days)", { g: "MR Fulfillment Flow", at: "MR Fulfillment Flow", kw: "stock reserve hold kitne din" }],
+  ["material", k("mrd.set_title"), { kw: "mr kahan se aaye store ya procurement" }],
 
   ["weighbridge", k("weigh.set_cq_title"), { kw: "challan qty matra zaroori marzi band" }],
   ["weighbridge", k("weigh.settings_title"), { kw: "kam maal short percent tolerance chhoot" }],
@@ -112,61 +116,28 @@ export const ITEMS = [
   ["weighbridge", k("weigh.set_tare_title"), { kw: "khali gadi wazan tare" }],
   ["weighbridge", k("weigh.set_stale_label"), { g: k("weigh.set_tare_title"), kw: "purana khali wazan ghante" }],
 
-  ["tripmaterial", k("trip_stock.title"), { kw: "auto used mark used" }],
+  ["machine", k("trip_stock.title"), { adm: 1, kw: "auto used mark used" }],
 
-  ["wallet", k("settings.wallet_rules_title"), { kw: "kitne din minus wallet" }],
-  ["wallet", k("settings.wallet_rules_days_label"), { g: k("settings.wallet_rules_title"), kw: "din" }],
-  ["wallet", k("settings.wallet_rules_neg_label"), { g: k("settings.wallet_rules_title"), kw: "minus overdraft" }],
-  ["wallet", k("settings.wallet_limits_title"), { kw: "auto approve limit kitne tak bina manzoori" }],
+  ["money", k("settings.wallet_rules_title"), { kw: "kitne din minus wallet" }],
+  ["money", k("settings.wallet_rules_days_label"), { g: k("settings.wallet_rules_title"), kw: "din" }],
+  ["money", k("settings.wallet_rules_neg_label"), { g: k("settings.wallet_rules_title"), kw: "minus overdraft" }],
+  ["money", k("settings.wallet_limits_title"), { kw: "auto approve limit kitne tak bina manzoori" }],
 
-  ["integrations", k("settings.tg_title"), { kw: "vendor account token sync technoton" }],
+  ["machine", k("settings.lk_machinery"), { kw: "start stop machine ghante site rate reminder" }],
+  ["machine", k("settings.tg_title"), { kw: "vendor account token sync technoton" }],
   ["notifications", "Notification Preferences", { sub: "mine", kw: "meri notification chalu band" }],
   ["notifications", k("settings.notif_test_btn"), { sub: "mine", g: "Notification Preferences", kw: "phone par aa raha ya nahi jaanch test" }],
-  ["notifications", k("settings.notif_roles_title"), { sub: "roles", kw: "kis role ko kaunsi notification" }],
+  ["money", k("settings.lk_expense"), { kw: "expense kharch checklist company har mahine din" }],
   ["audit", "Audit Trail", { kw: "kisne kab kya kiya log" }],
   ["features", "Request a Feature", { kw: "naya feature maango" }],
 ];
 
-// Jaan-boojh kar khoj me nahi. `server` = server ki list se alag se aata hai.
-// `kaam_nahi` = card sirf screen par hilta hai, kahin save nahi hota (2 Dec 2026
-// tak) — khoj log ko nakli switch par na le jaaye. Asli bante hi ITEMS me le aao.
+// Card jo jaan-boojh kar khoj me nahi (wajah ke saath).
 export const NOT_LISTED = {
-  "Regional Settings": "kaam_nahi",
-  "Payment Methods": "kaam_nahi",
-  "Bank Transfer (NEFT/RTGS/IMPS)": "kaam_nahi",
-  "UPI Payments": "kaam_nahi",
-  "Cheque Payments": "kaam_nahi",
-  "Cash Payments": "kaam_nahi",
-  "Negative Stock Restrictions": "kaam_nahi",
-  "Restrict Material Usage": "kaam_nahi",
-  "Restrict Subcontractor Material Issue": "kaam_nahi",
-  "Restrict Material Transfer": "kaam_nahi",
-  "Restrict Production Material": "kaam_nahi",
-  "Request & PO Restrictions": "kaam_nahi",
-  "Material Request Restriction": "kaam_nahi",
-  "Material PO Restriction": "kaam_nahi",
-  "Inventory Alerts & Tracking": "kaam_nahi",
-  "Low Stock Alerts": "kaam_nahi",
-  "Require GRN": "kaam_nahi",
-  "Batch/Lot Tracking": "kaam_nahi",
-  "Waste Tracking": "kaam_nahi",
-  "Enable Waste Tracking": "kaam_nahi",
-  "Tax Configuration": "kaam_nahi",
-  "GST Enabled": "kaam_nahi",
-  "TDS Deduction": "kaam_nahi",
-  "Invoice & Billing": "kaam_nahi",
-  "Auto Invoice Numbering": "kaam_nahi",
-  "Retention Money Tracking": "kaam_nahi",
-  "Budget & Controls": "kaam_nahi",
-  "Budget Overrun Warning": "kaam_nahi",
-  "Advance Payment Tracking": "kaam_nahi",
-  "Auto Number Sequences": "kaam_nahi",
   "Module Permissions": "sub-tab 'Permissions' se",
   "k:settings.mlay_title": "sub-tab 'Mobile' se",
-  "Photo required for approval": "sirf dikhata hai — asli jagah Photo Settings",
+  "k:settings.nl_title": "abhi chalu nahi — khoj log ko nakli switch par na le jaaye (settings/notLive.js)",
 };
-// Poora tab hi aisa ho to tab ka naam bhi khoj me nahi (menu me pehle jaisa hai).
-export const TABS_NOT_WORKING = ["material", "sequences"];
 
 // ── Text ko milane layak banana ──────────────────────────────────
 // plain: chhote akshar, nishaan ki jagah space. fold: Hinglish ki alag-alag
@@ -197,7 +168,7 @@ function entry(e) {
 
 // tabs: [{ id, name, desc }] · srv: { prefs, photo, practices, notif, workflows }
 // approvals: [{ module, group }] (code ke default) · perms: [{ name, text }]
-export function buildIndex({ tabs = [], srv = {}, approvals = [], approvalGroup = () => null, perms = [], canRoles = true, t }) {
+export function buildIndex({ tabs = [], srv = {}, approvals = [], approvalGroup = () => null, perms = [], isAdmin = true, t }) {
   const out = [];
   const seen = new Set();
   const nameOf = Object.fromEntries(tabs.map((x) => [x.id, x.name]));
@@ -211,10 +182,10 @@ export function buildIndex({ tabs = [], srv = {}, approvals = [], approvalGroup 
   };
 
   for (const x of tabs) {
-    if (!TABS_NOT_WORKING.includes(x.id)) add({ tab: x.id, name: x.name, kw: TAB_WORDS[x.id], hint: x.desc, isTab: true });
+    add({ tab: x.id, name: x.name, kw: TAB_WORDS[x.id], hint: x.desc, isTab: true });
   }
   for (const [tab, name, o = {}] of ITEMS) {
-    if (o.sub === "roles" && !canRoles) continue;
+    if (o.adm && !isAdmin) continue;                 // page dikhta hai par ye card sirf Admin ko
     const n = txt(name);
     // Tab aur card ka naam ek hi (jaise "Photo Settings") — ek hi nateeja kaafi.
     if (plain(n) === plain(nameOf[tab]) && !o.sub) continue;
@@ -222,12 +193,12 @@ export function buildIndex({ tabs = [], srv = {}, approvals = [], approvalGroup 
     const at = tab === "roles" ? (o.at ? [txt(o.at)] : null) : [n, txt(o.at), txt(o.g)].filter(Boolean);
     add({ tab, name: n, group: txt(o.g), kw: o.kw, sub: o.sub, at });
   }
-  // Task Screen ke switch. Do setting Store Settings me bhi dikhti hain — wahi ghar.
-  // Hazri ke mode (att_*) Attendance Settings me card ke naam se hain (ITEMS).
+  // Server ki pasand apne ghar ke page par (menu.js prefHome). Hazri ke mode (att_*) aur
+  // MR ka raasta apne card ke naam se ITEMS me hain.
   for (const p of srv.prefs || []) {
-    if (String(p.key).startsWith("att_") || p.key === "mr_dest_choice") continue;
-    const inStore = p.key === "custody_scope";
-    add({ tab: inStore ? "warehouse" : "other", name: p.label, group: inStore ? "" : p.group,
+    const home = prefHome(p.key);
+    if (home === "attendance" || p.key === "mr_dest_choice") continue;
+    add({ tab: home, name: p.label, group: home === "material" ? "" : p.group,
       hint: [p.hint, ...(p.options || []).map((o) => o.l)].filter(Boolean).join(" "), at: [p.label, p.group].filter(Boolean) });
   }
   for (const l of srv.photo || []) add({ tab: "photo", name: l.label, group: l.group, hint: l.hint, kw: "photo", long: true, at: [l.label, l.group].filter(Boolean) });
@@ -376,11 +347,12 @@ function rowOf(el, root) {
 }
 export function revealSetting(root, targets, { tries = 25, gap = 120, onHit } = {}) {
   if (!root || !targets || !targets.length) return () => {};
-  let timer = null, left = tries, best = targets.length, unmark = null;
+  let timer = null, left = tries, best = targets.length, unmark = null, shown = null;
   const stop = () => { clearTimeout(timer); timer = null; root.removeEventListener("wheel", stop); root.removeEventListener("pointerdown", stop); };
   const show = (el) => {
     if (unmark) unmark();
     const row = rowOf(el, root);
+    shown = row;
     const keep = { outline: row.style.outline, outlineOffset: row.style.outlineOffset };
     row.style.outline = "2px solid #2563EB"; row.style.outlineOffset = "4px";
     row.setAttribute("data-setting-hit", "1");
@@ -390,12 +362,14 @@ export function revealSetting(root, targets, { tries = 25, gap = 120, onHit } = 
     if (onHit) onHit(row);
   };
   const look = () => {
+    // "Loading…" wala card asli card se badal gaya = ghera bhi gaya → dobara dhoondho.
+    if (shown && !root.contains(shown)) { shown = null; best = targets.length; }
     for (let i = 0; i < best; i++) {
       const el = findText(root, targets[i]);
       if (el) { best = i; show(el); break; }
     }
-    // Setting khud mil gayi = kaam khatam; sirf card mila to setting ka intezaar chalu.
-    if (best === 0 || --left <= 0) { stop(); return; }
+    // Card mila to setting ka intezaar chalu; setting mil gayi to bas dekho ki wo tiki rahe.
+    if (--left <= 0) { stop(); return; }
     timer = setTimeout(look, gap);
   };
   // Aadmi khud scroll / click kare to peechhe mat bhaago.

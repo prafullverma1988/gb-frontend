@@ -41,12 +41,13 @@ function PackageCard({ p, onOpen }) {
   );
 }
 
-export default function PackagesTab() {
+// openAt = Settings ke "Kholo" card se — "letterhead"
+export default function PackagesTab({ openAt } = {}) {
   const [list, setList] = useState(null);
   const [canEdit, setCanEdit] = useState(false);
   const [lh, setLh] = useState(null);
   const [err, setErr] = useState("");
-  const [view, setView] = useState({ name: "list" });
+  const [view, setView] = useState({ name: openAt === "letterhead" ? "letterhead" : "list" });
   const [menu, setMenu] = useState(false);
   const [stageLib, setStageLib] = useState(false);   // 📚 Stage Library (25 Nov 2026)
 

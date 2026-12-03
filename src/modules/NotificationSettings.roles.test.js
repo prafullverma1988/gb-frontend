@@ -45,6 +45,8 @@ const byText = (sel, s) => [...box.querySelectorAll(sel)].find((e) => e.textCont
 const byTitle = (s) => [...box.querySelectorAll("button[title]")].find((e) => e.getAttribute("title").startsWith(s));
 const click = async (el) => { await act(async () => { el.dispatchEvent(new MouseEvent("click", { bubbles: true })); }); await act(async () => {}); };
 
+// 3 Dec 2026 se role wali notification Settings → Roles & Access → Notification me
+const openRoleWise = async () => { await click(byText("button", "Roles & Access")); await click(byText("button", "Notification")); };
 beforeAll(() => loadFullPack());
 beforeEach(async () => {
   api.get.mockImplementation((url) => Promise.resolve(
@@ -102,7 +104,7 @@ test("Meri settings: Test notification — pahuncha / koi phone nahi / server ki
 });
 
 test("Role-wise: Supervisor ka poora Wallet & Finance band → Save par dono type jaate hain", async () => {
-  await click(byText("button", "Role-wise"));
+  await openRoleWise();
   expect(text()).toContain("Role-wise notification");
   // Site Engineer ka mr_created admin ne band kiya hai → 1 box default se alag
   expect(text()).toContain("1 box default se alag");
@@ -124,7 +126,7 @@ test("Role-wise: Supervisor ka poora Wallet & Finance band → Save par dono typ
 });
 
 test("Role-wise: Site Engineer ke liye default-OFF type haath se chalu, dobara dabaya to draft khaali", async () => {
-  await click(byText("button", "Role-wise"));
+  await openRoleWise();
   await click(byText("span", "Wallet & Finance"));
   const cell = () => byTitle("Site Engineer — Default: OFF");
   expect(cell().textContent).toBe("");

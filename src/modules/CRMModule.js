@@ -4647,7 +4647,7 @@ Total: ${amt} (incl. GST + 5yr maintenance)`;
 
 
 // ── MAIN CRM MODULE ──────────────────────────────────────────────
-function CRMModule({onOpenProject}={}){
+function CRMModule({onOpenProject,openAt}={}){
   const [leads,setLeads]=useState([]);
   const [solarLeads,setSolarLeads]=useState([]);
   const [selLead,setSelLead]=useState(null);
@@ -4661,7 +4661,7 @@ function CRMModule({onOpenProject}={}){
   const [showAddSolar,setShowAddSolar]=useState(false);
   const [addStage,setAddStage]=useState("lead");
   // CRM ke do hisse: Leads (kanban) · Packages (package sheet). Chuna hua yaad (sirf is browser me).
-  const [crmView,setCrmView]=useState(()=>{try{return localStorage.getItem("gb_crm_view")==="packages"?"packages":"leads";}catch(_){return "leads";}});
+  const [crmView,setCrmView]=useState(()=>{if(openAt==="letterhead") return "packages"; try{return localStorage.getItem("gb_crm_view")==="packages"?"packages":"leads";}catch(_){return "leads";}});
   const pickCrmView=(v)=>{setCrmView(v);try{localStorage.setItem("gb_crm_view",v);}catch(_){/* private window */}};
 
   // Company module type — derived from stored user domain (never stale)
@@ -4909,7 +4909,7 @@ function CRMModule({onOpenProject}={}){
       {crmView==="packages"?(
         <div style={{flex:1,minHeight:0}}>
           <Suspense fallback={<div style={{padding:30,textAlign:"center",color:T.t3,fontSize:13}}>{t("sales_pkg_ui.loading")}</div>}>
-            <PackagesTab/>
+            <PackagesTab openAt={openAt}/>
           </Suspense>
         </div>
       ):(<>
