@@ -1279,14 +1279,17 @@ function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors, projec
 // ══════════════════════════════════════════════════════════════════
 // TABS
 // ══════════════════════════════════════════════════════════════════
+// Subcon ko diya diesel: "naam — machine / kaam" (drawer jaisa); warna khaali.
+const subconTo = (r) => (r.issued_to_party_id ? [r.subcon_name, r.equipment_text].filter(Boolean).join(" — ") : "");
+
 function OverviewTab({ stores, purchases, issues, byEquipment, normMissing, onRefuel }) {
   const openEntry = useOpenEntry();
   const lowStores = stores.filter((s) => s.below_reorder);
   const overNorm = byEquipment.filter((e) => e.variance_pct != null && e.variance_pct > 15);
 
   const recent = useMemo(() => {
-    const p = purchases.map((x) => ({ id: x.id, kind: "purchase", at: x.filled_at, litres: x.litres, amount: x.amount, who: x.vendor_party_name || x.vendor_name, where: x.store_name || x.equipment_name, mode: x.payment_mode }));
-    const i = issues.map((x) => ({ id: x.id, kind: "issue", at: x.issued_at, litres: x.litres, amount: x.amount, who: x.store_name, where: x.equipment_name }));
+    const p = purchases.map((x) => ({ id: x.id, kind: "purchase", at: x.filled_at, litres: x.litres, amount: x.amount, who: x.vendor_party_name || x.vendor_name, where: subconTo(x) || x.store_name || x.equipment_name, mode: x.payment_mode }));
+    const i = issues.map((x) => ({ id: x.id, kind: "issue", at: x.issued_at, litres: x.litres, amount: x.amount, who: x.store_name, where: subconTo(x) || x.equipment_name }));
     return [...p, ...i].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 12);
   }, [purchases, issues]);
 
@@ -1406,7 +1409,7 @@ const equipHay = (x) => hayOf(x.equipment_name, x.name, x.code, x.equipment_code
 const projHay = (x) => hayOf(x.project_name, x.name, x.kind);
 const keep = (q, hay) => !q || hay.includes(q);
 
-function RefuelingTab({ purchases, issues, onRefuel }) {
+export function RefuelingTab({ purchases, issues, onRefuel }) {
   const openEntry = useOpenEntry();
   const [kind, setKind] = useState("all");
   const rows = useMemo(() => {
@@ -1430,21 +1433,21 @@ function RefuelingTab({ purchases, issues, onRefuel }) {
       {rows.length === 0 && <Empty>{t("fuel.koi_entry_nahi_mili")}</Empty>}
       {rows.length > 0 && (
         <>
-          <Row head cols="105px 80px 1.3fr 1.2fr 80px 80px 95px 90px">
+          <Row head cols="105px 104px 1.3fr 1.2fr 80px 80px 95px 90px">
             <span>{t("fuel.kab")}</span><span>{t("fuel.kya")}</span><span>{t("fuel.vendor_barrel")}</span><span>{t("fuel.machine_barrel")}</span>
             <span>{t("fuel.litres")}</span><span>{t("common.rate")}</span><span style={{ textAlign: "right" }}>{t("common.amount_2")}</span><span>{t("common.status")}</span><span />
           </Row>
           {rows.map((r) => (
-            <Row key={r._k + r.id} cols="105px 80px 1.3fr 1.2fr 80px 80px 95px 90px" onClick={() => openEntry({ kind: r._k, id: r.id })}>
+            <Row key={r._k + r.id} cols="105px 104px 1.3fr 1.2fr 80px 80px 95px 90px" onClick={() => openEntry({ kind: r._k, id: r.id })}>
               <span style={{ fontSize: 11, color: T.t3 }}>{fmtDT(r._at)}<DarjTag at={r.created_at} biz={r._at} /></span>
               <span>{r._k === "purchase"
-                ? <Pill label={r.destination === "store" ? t("fuel.barrel") : t("fuel.machine_2")} c={T.blu} bg={T.bluL} />
+                ? <Pill label={r.destination === "store" ? t("fuel.barrel") : r.destination === "subcon" ? t("fuel.subcon") : t("fuel.machine_2")} c={T.blu} bg={T.bluL} />
                 : <Pill label={t("fuel.barrel_se")} c={T.slt} bg={T.sltL} />}</span>
               <span style={{ fontSize: 11.5, color: T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {r._k === "purchase" ? (r.vendor_party_name || r.vendor_name || "—") : (r.store_name || "—")}
               </span>
               <span style={{ fontSize: 11.5, color: T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {r._k === "purchase" ? (r.store_name || r.equipment_name || "—") : (r.equipment_name || "—")}
+                {subconTo(r) || (r._k === "purchase" ? r.store_name || r.equipment_name : r.equipment_name) || "—"}
                 {r._k === "purchase" && r.fuel_type === "petrol" && <b style={{ color: T.amb }}>{" · " + t("fuel.petrol")}</b>}
                 {r.meter_flag && <b title={r.meter_note || ""} style={{ color: T.amb }}>{" · " + t("fuel.meter_shak_chhota")}</b>}
               </span>
