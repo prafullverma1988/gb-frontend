@@ -20,6 +20,7 @@ import { Pill, PBar, Stat, Panel, PHead, THead, AddBtn, SecBtn, FilterTabs, TabI
 import { t } from "../i18n";
 import { BackClose } from "../utils/backNav";
 import { can, canEntry, permRow } from "../utils/perms";
+import EstOverTag from "../components/EstOverTag";
 
 // ── "Waiting on" label ─────────────────────────────────────────────────────
 // Backend /approvals/pending bhejta hai: _waitingOn (role label, escalation ke
@@ -1315,6 +1316,7 @@ function ProjectApprovalDrawer({projectId, projectName, onClose}){
                   </div>
                   <div style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{item.title}</div>
                   <div style={{ fontSize: 10.5, color: T.t4, marginTop: 2 }}>{t("project_detail.item_by_submitted_by_namesrc", { item: item.project_name || "—", submitted_by_name: item.submitted_by_name, src: (!src || item._request_id) ? " · L" + item.current_level + "/" + item.max_level : "" })}</div>
+                  <EstOverTag o={item.est_over} />
                 </div>
                 {item.amount > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: mc, flexShrink: 0 }}>{fmtAmt(item.amount)}</span>}
               </div>

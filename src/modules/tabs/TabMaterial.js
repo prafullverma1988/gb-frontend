@@ -8,6 +8,8 @@ import MaterialFlowDrawer from "../../components/MaterialFlowDrawer";
 import MRDetailDrawer from "../../components/MRDetailDrawer";
 import MaterialTransferTab from "../../components/MaterialTransferTab";
 import MaterialCustodyTab, { CustodyLinePick, askCustodyApproval } from "./MaterialCustodyTab";
+import MaterialEstimateTab, { useEstMode, MrEstHint } from "./MaterialEstimate";
+import EstOverTag from "../../components/EstOverTag";
 import MaterialLedgerDrawer from "../../components/MaterialLedgerDrawer";
 import GrnReceive from "../../components/grn/GrnReceive";
 import WeighbridgePanel from "../../components/grn/WeighbridgePanel";
@@ -69,6 +71,7 @@ function toMrCard(m) {
     dest: m.fulfill_via === "store"
       ? (m.fulfill_warehouse_name ? t("mrd.dest_store", { name: m.fulfill_warehouse_name }) : t("mrd.dest_store_any"))
       : m.fulfill_via === "procurement" ? t("mrd.dest_proc") : "",
+    estOver: m.est_over || null,   // estimate se zyada maanga (4 Dec 2026)
   };
 }
 
@@ -215,6 +218,7 @@ function TabMaterial({ project }) {
   });
   // Kahan se aaye (24 Oct 2026) — poore MR form ka ek chunav; ek hi material ho to stock bhi.
   const [mrDest, setMrDest] = useState({ via: "", warehouseId: null });
+  const estMode = useEstMode();   // Settings → MR material ke estimate se zyada ki na ho
   const destInfo = useMrDest(projectId, (form.items || []).length === 1 ? String(form.items[0].item_name || "").trim() : "");
   // Duplicate-MR pipeline check — when user picks a material, query if the
   // same item is already in-flight for THIS project (Pending / Approved /
@@ -655,6 +659,7 @@ function TabMaterial({ project }) {
       // Each row creates its own MR. Sequential so we get a stable order
       // and a single rejection doesn't lose the rest.
       const newMaterialRows = [];
+      const failed = [];   // jo MR nahi bani — form me rehti hai, wajah ke saath
       for (const it of validItems) {
         const res = await api.post("/procurement/mrs", {
           project_id: projectId, project_name: projectName,
@@ -684,9 +689,14 @@ function TabMaterial({ project }) {
             date:new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"2-digit"}),
             vendor:null, amt:parseFloat(m.approx_amount)||0,
           });
-        }
+        } else failed.push({ it, msg: res?.message || t("material.mr_not_made", { item: it.item_name }) });
       }
-      if (newMaterialRows.length > 0) {
+      if (failed.length) {
+        if (newMaterialRows.length) { setMaterials(prev => [...newMaterialRows, ...prev]); apiCache.refreshApprovals(); }
+        setForm(p => ({ ...p, items: failed.map(f => f.it) }));
+        setMrPipelineByIdx({});
+        alert(failed.map(f => f.msg).join("\n\n"));
+      } else if (newMaterialRows.length > 0) {
         setMaterials(prev => [...newMaterialRows, ...prev]);
         setForm({
           items: [{ item_name:"", quantity:"", unit:"Bags", approx_amount:"" }],
@@ -722,7 +732,7 @@ function TabMaterial({ project }) {
   // Inventory tab merged into Material Inventory — the ledger accordion
   // already shows per-material Received/Used/Balance + GRN/Used entries,
   // plus an inline Mark-Used form. Separate Inventory tab dropped.
-  const TABS = [{id:"requests",l:t("common.requests")},{id:"ledger",l:t("material.material_inventory")},{id:"transfer",l:t("projects.transfer")},{id:"custody",l:t("custody.title")}];
+  const TABS = [{id:"requests",l:t("common.requests")},{id:"ledger",l:t("material.material_inventory")},{id:"transfer",l:t("projects.transfer")},{id:"custody",l:t("custody.title")},...(estMode!=="off"?[{id:"estimate",l:t("matest.tab")}]:[])];
 
   return (
     <div style={{padding:"14px 18px"}}>
@@ -870,6 +880,7 @@ function TabMaterial({ project }) {
                       {stockU && it.unit && !sameStockU(stockU, it.unit) && (
                         <div style={{margin:"2px 14px 6px",padding:"5px 10px",borderRadius:6,background:"#FFFBEB",border:"1px solid #FDE68A",fontSize:11,color:"#92400E"}}>{t("unit.order_stock_hint", { material: it.item_name, stock: stockU, unit: it.unit })}</div>
                       )}
+                      <MrEstHint projectId={projectId} name={it.item_name} unit={it.unit} qty={it.quantity}/>
                       {pipe && pipe.in_pipeline && (
                         <div style={{margin:"2px 14px 8px",padding:"7px 11px",borderRadius:6,background:"#FFFBEB",border:`1.5px solid #FDE68A`,fontSize:11,color:"#92400E",lineHeight:1.5}}>
                           <div style={{fontWeight:700,marginBottom:3}}>{t("material.already_in_pipeline_pending")} <b>{pipe.total_pending_qty} {pipe.unit||""}</b></div>
@@ -1410,6 +1421,7 @@ function TabMaterial({ project }) {
                     </div>
                     <div style={{fontSize:11,color:T.t4}}>{m.date}<DarjTag at={m.createdAt} biz={m.biz}/> · {m.by}</div>
                     {m.dest && <div style={{fontSize:11.5,color:T.t3,marginTop:2}}>{m.dest}</div>}
+                    <EstOverTag o={m.estOver}/>
                   </div>
                   <div style={{padding:"7px 12px",borderTop:"1px solid "+T.b1,background:T.surfaceB,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                     <span style={{fontSize:11,color:T.t4}}>{t("material.by_m", { m: (m.by||"—").split(" ")[0] })}</span>
@@ -1432,7 +1444,7 @@ function TabMaterial({ project }) {
                 <div key={m.id} style={{display:"grid",gridTemplateColumns:"2fr 90px 110px 130px 110px 110px",padding:"9px 15px",borderBottom:"1px solid "+T.b1,alignItems:"center",borderLeft:"3px solid "+ss.c+"44",transition:"background .1s"}}
                   onMouseEnter={e=>e.currentTarget.style.background=T.surfaceB}
                   onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-                  <span style={{fontSize:12.5,fontWeight:600,color:T.t1}}>{m.name}</span>
+                  <span style={{fontSize:12.5,fontWeight:600,color:T.t1}}>{m.name}{m.estOver&&<div><EstOverTag o={m.estOver}/></div>}</span>
                   <span style={{fontSize:12,color:T.t2}}>{m.qty}
                     {m.partialPct!=null&&<div style={{fontSize:9,fontWeight:700,color:"#B45309"}}>{t("procurement.partial_pct", { pct: m.partialPct })}</div>}
                   </span>
@@ -1911,6 +1923,9 @@ function TabMaterial({ project }) {
       {activeTab==="custody"&&(
         <MaterialCustodyTab projectId={projectId} onReceive={(d)=>{ const k=d&&d.id?"i"+d.id:null; setGrnFocus(k); setInOpen(k?{[k]:true}:{}); setGrnTab("ordered"); setShowGRN(true); }}/>
       )}
+
+      {/* TAB 6: MATERIAL ESTIMATE — kul kitna lagega vs MR me maanga (4 Dec 2026) */}
+      {activeTab==="estimate"&&<MaterialEstimateTab projectId={projectId} unitOpts={unitOptsMR} library={matLibReal}/>}
 
       {/* ── MATERIAL LEDGER DRAWER (material click → GRN/Used/MR tabs) ── */}
       <MaterialLedgerDrawer

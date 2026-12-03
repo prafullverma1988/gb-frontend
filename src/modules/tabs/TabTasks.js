@@ -17,6 +17,7 @@ import { cld } from "../../utils/cloudinary";
 import { GrnPhotoTiles } from "../../components/grn/GrnPhotoBox";
 import { can, canAny, canEntry, currentUser, can as canPerm, canEntry as canPermEntry } from "../../utils/perms";
 import { CustodyLinePick, askCustodyApproval } from "./MaterialCustodyTab";
+import { MrEstHint } from "./MaterialEstimate";
 import { fetchEditMode, editUi, saveWithEditRule } from "../../utils/entryEdit";
 
 // Tasks ka CSV/Excel import — common sudhaar screen (components/ImportFileModal),
@@ -3165,6 +3166,7 @@ function TaskMRModal({task, prefill, projectId, onClose, onSaved}){
         {(()=>{ const su=(stockU[ptStockKey(form.item_name)]||{}).unit; return su&&form.unit&&!ptSameStockUnit(su,form.unit)?(
           <div style={{marginBottom:10,padding:"6px 10px",borderRadius:6,background:"#FFFBEB",border:"1px solid #FDE68A",fontSize:11,color:"#92400E"}}>{t("unit.order_stock_hint",{material:form.item_name,stock:su,unit:form.unit})}</div>
         ):null; })()}
+        <MrEstHint projectId={projectId} name={form.item_name} unit={form.unit} qty={form.quantity} style={{margin:"0 0 10px"}}/>
         <div style={{marginBottom:14}}>
           <label style={{fontSize:9.5,fontWeight:700,color:"#64748B",display:"block",marginBottom:4,textTransform:"uppercase"}}>{t("common.notes")}</label>
           <textarea value={form.notes} onChange={e=>setForm(p=>({...p,notes:e.target.value}))} rows={2} placeholder={t("tasks.special_requirements")}

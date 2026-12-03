@@ -19,6 +19,7 @@ import { cld } from "../utils/cloudinary";
 import { GrnPhotoTiles, grnPhotosOff, GRN_NO_PHOTO_BODY } from "../components/grn/GrnPhotoBox";
 import { itemName, specOf, photoLinks } from "../utils/vendorShare";
 import uploadManager from "../utils/uploadManager";
+import EstOverTag from "../components/EstOverTag";
 
 const Ic=({d,size=18,color="currentColor",sw=1.8,fill="none"})=>(
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"><path d={d}/></svg>
@@ -1603,6 +1604,7 @@ function MRApprovalCard({mr, onApprove, onReject}){
           <div style={{fontSize:12.5,fontWeight:700,color:T.t1}}>{mr.item_name}</div>
           <div style={{fontSize:11,color:T.t4,marginTop:2}}>{mr.project_name||"—"} · {mr.quantity} {mr.unit}</div>
           {taskInfo&&<div style={{fontSize:10.5,color:T.blu,marginTop:2,fontWeight:600}}>📌 {taskInfo}</div>}
+          <EstOverTag o={mr.est_over}/>
           <div style={{display:"flex",alignItems:"center",gap:8,marginTop:3,flexWrap:"wrap"}}>
             <Credit label={t("projects.by")} name={mr.requested_by||"Site Team"} time={mr.created_at}/>
             <span style={{fontSize:10.5,color:T.t4,fontFamily:"monospace"}}>{mr.mr_number}</span>
@@ -1751,6 +1753,7 @@ function MRFlowCard({mr, stage, onApprove, onReject, acting, rejectId, setReject
           <Credit label={t("common.requested_by")} name={mr.requested_by||"Site Team"} time={mr.created_at}/>
           {mr.required_date&&<span style={{fontSize:11,color:T.t4}}>{t("projects.expected_fmtdate", { fmtDate: fmtDate(mr.required_date) })}</span>}
         </div>
+        <EstOverTag o={mr.est_over}/>
         {mr.notes&&<div style={{fontSize:11,color:T.t3,fontStyle:"italic",marginTop:2}}>"{mr.notes}"</div>}
         {mr.mr_number&&<div style={{fontSize:10,color:T.t4,marginTop:3}}>{mr.mr_number}</div>}
         <PhotoStrip photos={mr.photo_urls} accent={sc.c}/>
@@ -2744,6 +2747,7 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
             </div>
             <div style={{fontSize:12.5,fontWeight:700,color:T.t1}}>{item.title}</div>
             <div style={{fontSize:10.5,color:T.t4,marginTop:2}}>{t("projects.item_by_submitted_by_namesrc", { item: item.project_name||"—", submitted_by_name: item.submitted_by_name, src: (!src||item._request_id)?" · L"+item.current_level+"/"+item.max_level:"" })}</div>
+            <EstOverTag o={item.est_over}/>
             {/* Design — show drawing-status pill, view link, and last revision comment */}
             {src==="design"&&(
               <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6,alignItems:"center"}}>

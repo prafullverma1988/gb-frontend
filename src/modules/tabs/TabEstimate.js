@@ -17,6 +17,7 @@ import GroupBillModal from "./GroupBill";
 import PackageEstimateModal from "../crm/PackageEstimateModal";
 import AmendDiffView, { AmendTotals, BoqTotalBar, boqTotals, diffFromApplied, diffFromProposal } from "./AmendDiff";
 import { groupWorks, expandWork } from "./boqWorks";
+import { useDefaultGst } from "../../utils/defaultGst";
 import UnitSelect, { DEFAULT_UNIT, isLumpUnit, withUnit } from "../crm/EstimateUnit";
 
 function TabEstimate({ project }) {
@@ -101,6 +102,9 @@ function TabEstimate({ project }) {
     sections: [{ title: t("estimate.section_1"), items: [{ description:"", unit:DEFAULT_UNIT, qty:"", rate:"" }] }],
   });
   // Form state — New Invoice (milestone OR manual)
+  const gstDef = useDefaultGst();   // Settings → Paisa aur Wallet; khaali / 0 wale naye form me hi
+  const withGst = (f) => (gstDef != null && !Number(f.tax_pct) ? { ...f, tax_pct: gstDef } : f);
+  const openManualInv = () => { setInvForm(p => withGst({ ...p, source: "manual" })); setShowNewInv(true); };
   const [invForm, setInvForm] = useState({
     source: "milestone", invoice_date: localYMD(), remark: "",
     items: [],  // milestone-based: [{milestone_id, this_qty}] (PS-17: qty per click, not cumulative)
@@ -1498,7 +1502,7 @@ function TabEstimate({ project }) {
                       const hit = pickCustomer(customers, project.client_name);
                       setEstForm(p => ({...p, customer_id: hit.id === PROJ_CLIENT ? "" : hit.id, customer_name: hit.name}));
                     }
-                    setShowNewEst(true); setEstChooserOpen(false); }}
+                    setEstForm(withGst); setShowNewEst(true); setEstChooserOpen(false); }}
                     style={{padding:"10px 12px",cursor:"pointer"}}
                     onMouseEnter={e=>e.currentTarget.style.background="#F8FAFC"}
                     onMouseLeave={e=>e.currentTarget.style.background="white"}>
@@ -1568,7 +1572,7 @@ function TabEstimate({ project }) {
 
         {/* "+ Manual Invoice" — available even without an estimate */}
         {eCreate && <div style={{padding:"10px 12px",borderTop:"1px solid "+T.b1,marginTop:8}}>
-          <button onClick={()=>{ setInvForm(p=>({...p,source:"manual"})); setShowNewInv(true); }}
+          <button onClick={openManualInv}
             style={{width:"100%",background:T.purL,color:T.pur,border:"1.5px dashed "+T.pur,borderRadius:6,padding:"7px",fontSize:11,fontWeight:700,cursor:"pointer"}}>
            {t("estimate.manual_invoice")}
           </button>
@@ -1815,7 +1819,7 @@ function TabEstimate({ project }) {
                   style={{background:T.blu,color:"white",border:"none",borderRadius:5,padding:"5px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}}>
                  {t("estimate.invoice")}
                 </button>
-                <button onClick={()=>{ setInvForm(p=>({...p,source:"manual"})); setShowNewInv(true); }}
+                <button onClick={openManualInv}
                   style={{background:T.purL,color:T.pur,border:"1px solid "+T.pur,borderRadius:5,padding:"5px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}}>
                  {t("estimate.manual_2")}
                 </button>
