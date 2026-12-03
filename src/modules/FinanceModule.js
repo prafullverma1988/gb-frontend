@@ -1595,6 +1595,15 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   const [note,setNote]=useState("");
   // Pre-fill amount from settlesRef (e.g. "Pay" button on Pending Payments)
   const [payAmt,setPayAmt]=useState(settlesRef?.amount?String(settlesRef.amount):"");
+  // GST bill (3 Dec 2026) — vendor mahine me jitna PAID hua uska GST bill deta hai.
+  // Sirf party ko paisa bahar (Payment Made / Advance Payment). Jab tak user ne
+  // Haan/Nahi ya amount nahi chhua, default niyam chalta hai (server wala hi):
+  // vendor Regular ya type tay nahi ('unset') + khaata bank + mode cash nahi →
+  // poora amount, warna 0.
+  const isGstPayOut=type==="Payment Made"||type==="Advance Payment";
+  const [gstTouched,setGstTouched]=useState(false);
+  const [gstOnPick,setGstOnPick]=useState(false);
+  const [gstAmtPick,setGstAmtPick]=useState(null);   // null = poora payment amount
   // Petty Cash (28 Nov 2026) — mobile wallet ke "Site kharch" jaisa: Quick / Material
   // tab, party Library se YA likha naam, material ki line (stock me jaati hain),
   // "Actual paid" (round-off / discount) aur dukaan ki parchi ki photo se bharna.
@@ -2036,6 +2045,16 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   const lbl=(text,color)=>(
     <label style={{fontSize:9.5,fontWeight:700,color:color||T.t4,textTransform:"uppercase",letterSpacing:".3px",display:"block",marginBottom:3}}>{text}</label>
   );
+  // GST bill row — derived values (state upar payAmt ke paas)
+  const gstParty=isGstPayOut&&payPartyObj&&Number(payPartyObj.is_staff)!==1?payPartyObj:null;
+  // 'unset' = type kisi ne chuna nahi aur GSTIN bhi nahi — bank payment par bill maano
+  const gstTypeEff=gstParty?(gstParty.gst_type_eff||gstParty.gst_type||(gstParty.gstin?"regular":"unset")):"none";
+  const gstAccObj=(dbAccounts||[]).find(a=>String(a.name||"").toLowerCase().trim()===String(account||"").toLowerCase().trim());
+  const gstAccType=gstAccObj?(gstAccObj.acType||gstAccObj.type||gstAccObj.account_type||""):"";
+  const gstAuto=(gstTypeEff==="regular"||gstTypeEff==="unset")&&gstAccType==="bank"&&mop!=="Cash";
+  const gstOn=gstTouched?gstOnPick:gstAuto;
+  const gstAmt=gstAmtPick==null?String(payAmt||""):gstAmtPick;
+  const gstOver=gstOn&&Number(gstAmt)>(Number(payAmt)||0)+0.005;
   const [saveErr,setSaveErr]=useState("");
   const [savingTxn,setSavingTxn]=useState(false);
   const savingRef = useRef(false); // ref-based guard against rapid double-click (state lags)
@@ -2070,6 +2089,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
     // City ya Central chunna zaroori. Apne aap "Central" maan lete to sab
     // aalas me wahi chhod dete aur city ka hisaab phir khaali reh jaata.
     if(showCity&&!cityChoice){ setCityErr(true); setSaveErr(t("finance.city_ya_central_zaroori")); return; }
+    if(gstParty&&gstOn&&(gstOver||!(Number(gstAmt)>=0)||String(gstAmt).trim()==="")){ setSaveErr(t("fin_gst.amt_invalid")); return; }
     // Bina-GRN row ki unit site ke stock se alag (wazan nahi) aur factor khaali →
     // yahin rok, row par laal (10 Oct 2026, D.4). Server bhi yahi rokta hai.
     if(isMaterial){
@@ -2201,6 +2221,10 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
         // Tender RA bill this receipt settles (optional). Backend validates the
         // bill is ours, submitted, and billed to this same party.
         ...(backType==="receipt"&&raBillId?{ra_bill_id:raBillId}:{}),
+        // GST bill kitne ka lena hai (Payment Made / Advance Payment, party chuni ho).
+        // User ne chhua hi nahi → mat bhejo: server NULL rakhta hai = "auto" (wahi
+        // niyam jo upar dikha), aur baad me vendor ka type badle to auto dobara lagta hai.
+        ...(gstParty&&gstTouched?{gst_bill_amount:gstOn?Math.round((Number(gstAmt)||0)*100)/100:0}:{}),
       };
 
       // Material bill — payment due date (from party credit days, user-overridable)
@@ -2940,6 +2964,32 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                 <input value={note} onChange={e=>setNote(e.target.value)} placeholder={t("finance.what_is_this_payment_for")}
                   style={inp()} onFocus={e=>e.target.style.borderColor=T.blu} onBlur={e=>e.target.style.borderColor=T.b1}/>
               </div>
+            </div>
+          )}
+          {/* GST bill lena hai? — ek chhoti line, sirf party ko paisa bahar */}
+          {gstParty&&!peMat&&(
+            <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",margin:"-4px 0 12px",padding:"0 2px",fontSize:12,color:T.t2}}>
+              <span style={{fontWeight:600}}>{t("fin_gst.q")}</span>
+              <div role="radiogroup" aria-label={t("fin_gst.q")} style={{display:"inline-flex",border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden"}}>
+                {[[true,t("fin_gst.yes")],[false,t("fin_gst.no")]].map(([v,l])=>(
+                  <button key={l} type="button" role="radio" aria-checked={gstOn===v}
+                    onClick={()=>{setGstTouched(true);setGstOnPick(v);}}
+                    style={{padding:"3px 12px",border:"none",fontSize:11.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit",
+                      background:gstOn===v?T.indL:T.surface,color:gstOn===v?T.ind:T.t3}}>{l}</button>
+                ))}
+              </div>
+              {gstOn&&(
+                <label style={{display:"inline-flex",alignItems:"center",gap:6,color:T.t3}}>
+                  {t("fin_gst.amt_label")}
+                  <input type="number" min="0" step="any" inputMode="decimal" value={gstAmt}
+                    onChange={e=>{const v=e.target.value; if(v===""||Number(v)>=0){setGstTouched(true);setGstOnPick(true);setGstAmtPick(v);}}}
+                    onKeyDown={e=>{if(e.key==="-"||e.key==="e"||e.key==="E") e.preventDefault();}}
+                    onWheel={e=>e.currentTarget.blur()}
+                    style={inp({width:120,height:26,borderColor:gstOver?T.red:T.b1})}/>
+                </label>
+              )}
+              {!gstTouched&&<span style={{fontSize:11,color:T.t4}}>{t("fin_gst.auto_hint")}</span>}
+              {gstOver&&<span style={{fontSize:11,color:T.red}}>{t("fin_gst.amt_over")}</span>}
             </div>
           )}
 
@@ -4420,6 +4470,10 @@ function FinanceModule(){
       // thi. category_ids = Party Category ka naam/filter.
       roles: p.roles || null,
       category_ids: p.category_ids || null,
+      // GST bill ka default (Payment Made / Advance Payment form) — 3 Dec 2026
+      gstin: p.gstin || null,
+      gst_type: p.gst_type || null,
+      gst_type_eff: p.gst_type_eff || null,
     };
   };
 
@@ -4593,6 +4647,8 @@ function FinanceModule(){
     balance:parseFloat(a.live_balance ?? a.current_balance ?? a.balance ?? 0)||0,
     // FIN-10: khaate ka asli opening (Settings → Bank) — Cash Book yahin se shuru
     opening:parseFloat(a.opening_balance)||0,
+    // bank / cash — GST bill ka default isi se (CreateTransactionModal)
+    acType:a.type||a.account_type||null,
     color:a.type==="bank"||a.account_type==="bank"?C.p:
           a.type==="cash"||a.account_type==="cash"?C.g:C.teal,
   });

@@ -10,6 +10,7 @@ import PartyLedger from "./reports/PartyLedger";
 import ProjectPnl from "./reports/ProjectPnl";
 import AccountStatement from "./reports/AccountStatement";
 import CompanyExpenseReport from "./reports/CompanyExpenseReport";
+import GstBillReport from "./reports/GstBillReport";
 import { daysAgoISO } from "../utils/today";
 import { canonUnit } from "../components/grn/weigh";
 
@@ -1380,6 +1381,8 @@ export default function ReportsModule(){
     ...(canSeeFinancials() ? [{id:"pnl",l:t("reports.pnl_tab"),desc:t("reports.pnl_desc"),icon:IcBar}] : []),
     // Company ka kharcha (bina project) + aage ki dues + chhoote + company P&L (21 Oct 2026)
     ...(can("Finance","view") ? [{id:"cexp",l:t("cxr.tab"),desc:t("cxr.tab_desc"),icon:IcSheet}] : []),
+    // Vendor ko mahine ka payment + kitne ka GST bill lena hai (GST Phase A, 3 Dec 2026)
+    ...(can("Finance","view") ? [{id:"gstbill",l:t("gstr.tab"),desc:t("gstr.tab_desc"),icon:IcSheet}] : []),
     // Khaate ka hisaab (kisne kya daala) — sirf admin; khaata-access wala hisaab yahin se
     ...(["admin","super_admin"].includes(currentUser()?.role) ? [{id:"acctstmt",l:t("acctstmt.title"),desc:t("acctstmt.desc"),icon:IcSheet}] : []),
   ];
@@ -1420,6 +1423,7 @@ export default function ReportsModule(){
         {tab==="pledger"  && <PartyLedger/>}
         {tab==="pnl"      && <ProjectPnl/>}
         {tab==="cexp"     && <CompanyExpenseReport/>}
+        {tab==="gstbill"  && <GstBillReport/>}
         {tab==="acctstmt" && <AccountStatement/>}
         {!tab && <div style={{padding:"60px 20px",textAlign:"center",color:T.t4,fontSize:13}}>{t("reports.no_report_access")}</div>}
       </div>
