@@ -17,6 +17,7 @@ import { companyName } from "../utils/companyName";
 import { todayISO } from "../utils/today";
 import { darjTime, darjRowSuffix, darjDetailLine } from "../utils/darjTime";
 import { BackClose } from "../utils/backNav";
+import EstOverTag from "../components/EstOverTag";
 import { itemName, vendorLines, photoList, waUrl, vendorPhone } from "../utils/vendorShare";
 
 // Vendor ko jaane wale message ka contacts wala hissa — WhatsApp / Email /
@@ -3262,6 +3263,7 @@ function ProcurementModule(){
                           {m.requestedBy&&<span>· {m.requestedBy}</span>}
                           <MrPrio p={m.priority}/>
                         </div>
+                        <EstOverTag o={m.est_over}/>
                       </div>
                       {/* Total */}
                       <div style={{textAlign:"right"}}>

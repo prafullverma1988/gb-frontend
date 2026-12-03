@@ -23,6 +23,7 @@ import { inr } from "./pkgUtil";
 import { QBASE, QStatusChip, normLines, normSchedule, previewCompute, rupee, scopeLabel } from "./quoteUtil";
 import { QuoteLinesTable } from "./QuoteLines";
 import QuoteSchedule from "./QuoteSchedule";
+import { useDefaultGst } from "../../utils/defaultGst";
 import EstimateNewItems, { cleanItem, hasBadItem, validItems } from "./EstimateNewItems";
 
 // Lead ka naam project ke naam se milta hai? ("Naveen & Prakash" ↔ lead "naveen")
@@ -57,6 +58,9 @@ export default function PackageEstimateModal({ project, projectId, customers, on
     return { id: hit.id === PROJ_CLIENT ? "" : hit.id, name: hit.name };
   });
   const [pct, setPct] = useState({ retention_pct: "", tds_pct: "", tax_pct: "" });
+  // Company ka default GST % (4 Dec 2026) — khaali khaane me hi.
+  const gstDef = useDefaultGst();
+  useEffect(() => { if (gstDef != null) setPct((p) => (p.tax_pct === "" ? { ...p, tax_pct: String(gstDef) } : p)); }, [gstDef]);
   const [desc, setDesc] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");

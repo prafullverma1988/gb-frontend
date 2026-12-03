@@ -15,6 +15,7 @@ import LinkCards, { LinkCard } from "./settings/LinkCards";
 import SettingsHome from "./settings/SettingsHome";
 import { buildIndex, searchSettings, revealSetting } from "./settings/searchIndex";
 import { SearchBox, SearchResults } from "./settings/SettingsSearch";
+import DocNumbers from "./settings/DocNumbers";
 
 // ─── ICON COMPONENT ──────────────────────────────────────────────────
 const Icon = ({ d, size = 20, color = "currentColor", fill = "none", strokeWidth = 1.8 }) => (
@@ -5555,7 +5556,7 @@ function CompanyPractices() {
 // home = kis page ki pasand (settings/menu.js prefHome) — 3 Dec 2026 tak sab "Task Screen" me the.
 // "Abhi ka haal" (GET /settings/prefs/status): jis setting ka asar data par tika hai uske neeche
 // ek line — jaise kitne item me Min qty bhari hai. Switch chalu ho par data na ho to yahin dikhe.
-const PREF_STATUS = { material: "site_stock_block,low_stock_alert", money: "budget_alert_pct" };
+const PREF_STATUS = { material: "site_stock_block,low_stock_alert,mr_estimate_limit", money: "budget_alert_pct,default_gst_pct" };
 function PrefStatus({ s }) {
   if (!s) return null;
   return <div style={{ fontSize: 12, lineHeight: 1.5, marginTop: 5, fontWeight: s.warn ? 600 : 400, color: s.warn ? "#B45309" : "#6B7280" }}>{s.text}</div>;
@@ -5966,7 +5967,8 @@ function PageBody({ id, isAdmin, focus, goPage, onOpenModule }) {
     case "material":      return <><WarehouseSettings onGoto={goPage} /><PrefCards home="material" /><NotLiveCard id="material" /></>;
     case "weighbridge":   return <WeighbridgeSettings />;
     case "machine":       return <>{isAdmin && <TripMaterialSettings />}{(isAdmin || canAny("Machinery", "create", { strict: true })) && <GpsIntegrations />}{links("machinery")}</>;
-    case "money":         return <><FinanceSettings /><PrefCards home="money" /><WalletSettings onGoto={goPage} />{links("expense")}<NotLiveCard id="money" /></>;
+    case "money":         return <><FinanceSettings /><PrefCards home="money" />
+      <SectionCard title={t("settings.dn_title")} desc={t("settings.dn_desc")}><DocNumbers T={T} /></SectionCard><WalletSettings onGoto={goPage} />{links("expense")}<NotLiveCard id="money" /></>;
     case "practices":     return <CompanyPractices />;
     case "audit":         return <AuditSettings />;
     case "recyclebin":    return <RecycleBin />;

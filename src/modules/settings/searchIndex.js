@@ -48,6 +48,8 @@ const PREF_WORDS = {
   po_mr_limit:      "restrict po limit purchase order mr se zyada rok पीओ रोक",
   low_stock_alert:  "low stock alert minimum min qty khatam notification स्टॉक अलर्ट",
   budget_alert_pct: "budget overrun warning alert over budget project tender kharch zyada बजट अलर्ट",
+  mr_estimate_limit: "material request restriction mr boq estimate quantity se zyada rok limit एस्टीमेट रोक",
+  default_gst_pct:  "gst enabled default gst tax percent bill estimate 18 जीएसटी",
 };
 
 // [page, naam, { g: card, kw: doosre naam, sub: andar ka tab, at: screen par isko dhoondho }]
@@ -125,6 +127,8 @@ export const ITEMS = [
   ["weighbridge", k("weigh.set_stale_label"), { g: k("weigh.set_tare_title"), kw: "purana khali wazan ghante" }],
 
   ["machine", k("trip_stock.title"), { adm: 1, kw: "auto used mark used" }],
+
+  ["money", k("settings.dn_title"), { kw: "auto invoice numbering bill number invoice number prefix series serial po number agla number tally बिल नंबर" }],
 
   ["money", k("settings.wallet_rules_title"), { kw: "kitne din minus wallet" }],
   ["money", k("settings.wallet_rules_days_label"), { g: k("settings.wallet_rules_title"), kw: "din" }],

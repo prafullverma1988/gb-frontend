@@ -19,6 +19,7 @@ import UnitCardEditor, { unitCardProblem, cleanCard } from "../components/UnitCa
 import { loadUnitCards } from "../components/grn/weigh";
 import { dropUnitCardCache } from "../components/UnitConv";
 import uploadManager from "../utils/uploadManager";
+import { useDefaultGst } from "../utils/defaultGst";
 
 // ─── ROLES & ACCESS (5 Oct 2026) ─────────────────────────────────────
 // Pehle is poore module me ek bhi tick check nahi tha — Library ka sirf View
@@ -849,7 +850,8 @@ function MaterialMasterSection() {
   const [saving, setSaving] = useState(false);
   const [gstOpen, setGstOpen] = useState(false);
   const lc = useLibCan();
-  const emptyForm = { name: "", code: "", category: "", unit: "Kg", hsnCode: "", gstRate: "18", baseRate: 0, lastRate: 0, supplier: "", minStock: 0 };
+  const gstDef = useDefaultGst();   // company ka default GST %; nahi chuna → 18
+  const emptyForm = { name: "", code: "", category: "", unit: "Kg", hsnCode: "", gstRate: String(gstDef ?? 18), baseRate: 0, lastRate: 0, supplier: "", minStock: 0 };
   const [form, setForm] = useState(emptyForm);
   const upd = (k, v) => setForm(p => ({ ...p, [k]: v }));
   // ── Unit card (19 Oct 2026) — naam se: saved card + sujhaav (TMT / gitti / cement) ──

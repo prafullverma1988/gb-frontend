@@ -45,9 +45,15 @@ const SRV = {
     { key: "site_stock_block", label: "Site ke stock se zyada na nikle", hint: "Used, transfer", group: "Stock ki rok", type: "bool", value: "off", options: ONOFF },
     { key: "low_stock_alert", label: "Store me stock kam ho to notification", hint: "Min qty", group: "Stock ki rok", type: "bool", value: "on", options: ONOFF },
     { key: "budget_alert_pct", label: "Expense budget ke paas pahunche to notification", hint: "subah 8", group: "Budget ki notification", type: "choice", value: "off", options: [{ v: "off", l: "Band" }, { v: "80", l: "80% par" }] },
+    { key: "mr_estimate_limit", label: "MR material ke estimate se zyada ki na ho", hint: "Project me Estimate", group: "Stock ki rok", type: "choice", value: "off", options: [{ v: "off", l: "Band" }, { v: "flag", l: "Banne do, approver ko dikhao" }, { v: "block", l: "Rok do" }] },
+    { key: "default_gst_pct", label: "Naye estimate aur bill me GST %", hint: "", group: "GST", type: "choice", value: "off", options: [{ v: "off", l: "Band (jaisa abhi)" }, { v: "18", l: "18%" }] },
   ] },
-  "/settings/prefs/status?keys=site_stock_block,low_stock_alert": { success: true, data: { low_stock_alert: { text: "Abhi kisi item me Min qty nahi bhari", warn: true }, site_stock_block: { text: "Koi site minus me nahi", warn: false } } },
-  "/settings/prefs/status?keys=budget_alert_pct": { success: true, data: { budget_alert_pct: { text: "Abhi 2 tender ka budget likha hai.", warn: false } } },
+  "/settings/doc-numbers": { success: true, data: [
+    { key: "inv_milestone", label: "Milestone / schedule ka bill", hint: "Estimate se bane bill.", max: 5, def: "INV", yearly: true, prefix: "INV", last: 2, next: 3, sample: "INV/26-27/003", fy: "26-27" },
+    { key: "po", label: "Purchase Order (PO)", hint: "Ginti lagataar", max: 10, def: "PO", yearly: false, pad: 0, prefix: "PO", last: 41, next: 42, sample: "PO-42" },
+  ] },
+  "/settings/prefs/status?keys=site_stock_block,low_stock_alert,mr_estimate_limit": { success: true, data: { low_stock_alert: { text: "Abhi kisi item me Min qty nahi bhari", warn: true }, site_stock_block: { text: "Koi site minus me nahi", warn: false } } },
+  "/settings/prefs/status?keys=budget_alert_pct,default_gst_pct": { success: true, data: { budget_alert_pct: { text: "Abhi 2 tender ka budget likha hai.", warn: false } } },
   "/settings/photo": { success: true, data: { locations: [{ key: "weigh_challan", group: "Maal", label: "Vendor ka challan (kaante par)", hint: "Bhari gadi ke saath" }], settings: {} } },
   "/settings/practices": { success: true, data: [{ key: "tds", group: "Subcontractor", q: "Subcontractor par TDS rate kya lagta hai?", value: "" }] },
   "/notifications/preferences": { success: true, preferences: {}, locked: [], catalog: [{ module: "wallets", label: "Wallet & Finance", events: [{ type: "wallet_rejected", label: "Expense rejected", desc: "Your wallet expense was rejected" }] }] },
@@ -169,7 +175,7 @@ describe("khoj", () => {
   test("jo switch abhi kuch nahi karte wo khoj me nahi — aur code me asli ban kar bhi nahi", () => {
     const all = index();
     const names = Object.values(NOT_LIVE).flat().map((r) => r[0]);
-    expect(names).toHaveLength(15);                                // 20 the; 5 asli bane (3 Dec 2026)
+    expect(names).toHaveLength(12);                                // 20 the; 5 (3 Dec) aur 3 (4 Dec 2026) asli bane
     for (const n of names) { expect(all.filter((e) => e.name === n)).toEqual([]); expect(SRC.includes(n)).toBe(false); }
     expect(SRC.includes("{<SaveBtn />}")).toBe(false);             // bina onClick ka Save button dobara na aaye
   });
@@ -324,6 +330,35 @@ describe("screen par", () => {
     await act(async () => [...box.querySelectorAll("input[name=budget_alert_pct]")][1].click()); await tick(5);
     expect(api.put).toHaveBeenCalledWith("/settings/prefs", { budget_alert_pct: "80" });
   });
+  test("purane khaali switch ka naam likho to asli setting (4 Dec 2026)", () => {
+    expect(top("material request restriction")).toEqual(["material: MR material ke estimate se zyada ki na ho"]);
+    expect(top("gst enabled")).toEqual(["money: Naye estimate aur bill me GST %"]);
+    expect(top("auto invoice numbering")).toEqual(["money: " + t("settings.dn_title")]);
+    expect(top("po prefix")).toEqual(["money: " + t("settings.dn_title")]);
+    const off = Object.values(NOT_LIVE).flat().map(([n]) => n);
+    expect(off).toHaveLength(12);
+    for (const n of ["Material Request Restriction", "GST Enabled", "Auto Invoice Numbering"]) expect(off).not.toContain(n);
+  });
+  test("bill ka number: prefix likhte hi namoona, save, server ki wajah, khaali prefix nahi", async () => {
+    await type("bill number");
+    await act(async () => rowBtn(t("settings.dn_title")).click()); await tick(200);
+    expect(title()).toContain("Paisa aur Wallet");
+    const row = box.querySelector('[data-doc-no="inv_milestone"]');
+    const [pre, next] = row.querySelectorAll("input"); const save = row.querySelector("button");
+    const put = async (el, v) => { await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); }); };
+    expect(row.textContent).toContain("INV/26-27/003"); expect(next.placeholder).toBe("3"); expect(save.disabled).toBe(true);
+    await put(pre, "gb/c "); expect(pre.value).toBe("GBC"); expect(row.textContent).toContain("GBC/26-27/001");
+    await put(next, "151"); expect(row.textContent).toContain("GBC/26-27/151");
+    api.put.mockClear(); api.put.mockResolvedValueOnce({ success: false, message: "Agla number 200 ya usse aage" });
+    await act(async () => save.click()); await tick(5);
+    expect(api.put).toHaveBeenCalledWith("/settings/doc-numbers", { key: "inv_milestone", prefix: "GBC", next: "151" });
+    expect(row.textContent).toContain("Agla number 200 ya usse aage"); expect(pre.value).toBe("GBC");
+    api.put.mockResolvedValueOnce({ success: true, data: { key: "inv_milestone", prefix: "GBC", last: 150, next: 151, sample: "GBC/26-27/151", fy: "26-27" } });
+    await act(async () => save.click()); await tick(5);
+    expect(row.textContent).toContain(t("settings.dn_saved", { no: "GBC/26-27/151" }));
+    await put(pre, ""); expect(save.disabled).toBe(true);
+    const po = box.querySelector('[data-doc-no="po"]'); await put(po.querySelector("input"), "gb-po"); expect(po.textContent).toContain("GB-PO-1");
+  });
   test("bina haq wala: home nahi, seedha Meri profile; purana / band page maange to bhi", async () => {
     mockRoles = false; mockRole = "supervisor";
     for (const start of [undefined, "company", "finance", "profile"]) {
@@ -415,7 +450,7 @@ describe("naksha — har setting ka ek hi ghar", () => {
     const { prefHome } = require("./menu");
     expect(["entry_edit_hours", "mr_dest_choice", "custody_scope", "att_company_mode", "pulse_payments", "kal_ki_nayi"].map(prefHome))
       .toEqual(["entrydate", "material", "material", "attendance", "task", "task"]);
-    expect(["site_stock_block", "po_mr_limit", "low_stock_alert", "budget_alert_pct"].map(prefHome)).toEqual(["material", "material", "material", "money"]);
+    expect(["site_stock_block", "po_mr_limit", "low_stock_alert", "budget_alert_pct", "mr_estimate_limit", "default_gst_pct"].map(prefHome)).toEqual(["material", "material", "material", "money", "material", "money"]);
   });
   test("kaun kya dekhe", () => {
     const { visibleGroups } = require("./menu");

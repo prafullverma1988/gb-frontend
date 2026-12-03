@@ -17,7 +17,8 @@
 // adds Estimate-specific header fields: customer party picker,
 // retention %, TDS %, GST %, start/end dates, terms, internal notes.
 // ───────────────────────────────────────────────────────────────────
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useDefaultGst } from "../utils/defaultGst";
 import PickSelect from "../components/PickSelect";
 import api from "../config/api";
 import SearchSelect from "../components/SearchSelect";
@@ -134,6 +135,10 @@ export default function EstimateBuilderModal({
   const [retentionPct, setRetentionPct]   = useState(5);
   const [tdsPct, setTdsPct]               = useState(1);
   const [taxPct,  setTaxPct]              = useState(0);
+  // Company ka default GST % (4 Dec 2026) — jab tak khaane ko haath na lage.
+  const gstDef = useDefaultGst();
+  const gstTouched = useRef(false);
+  useEffect(() => { if (gstDef != null && !gstTouched.current) setTaxPct(gstDef); }, [gstDef]);
   const [startDate, setStartDate]         = useState("");
   const [endDate, setEndDate]             = useState("");
   const [customers, setCustomers]         = useState([]);
@@ -1191,7 +1196,7 @@ export default function EstimateBuilderModal({
                     </div>
                     <div>
                       <label style={lblC}>{t("estimate_builder.gst")}</label>
-                      <input type="number" value={taxPct} onChange={e => setTaxPct(e.target.value)} style={inpN}/>
+                      <input type="number" value={taxPct} onChange={e => { gstTouched.current = true; setTaxPct(e.target.value); }} style={inpN}/>
                     </div>
                     <div>
                       <label style={lblC}>{t("common.start_date")}</label>
