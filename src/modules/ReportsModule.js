@@ -11,6 +11,7 @@ import ProjectPnl from "./reports/ProjectPnl";
 import AccountStatement from "./reports/AccountStatement";
 import CompanyExpenseReport from "./reports/CompanyExpenseReport";
 import GstBillReport from "./reports/GstBillReport";
+import ItcRegister from "./reports/ItcRegister";
 import { daysAgoISO } from "../utils/today";
 import { canonUnit } from "../components/grn/weigh";
 
@@ -1383,6 +1384,8 @@ export default function ReportsModule(){
     ...(can("Finance","view") ? [{id:"cexp",l:t("cxr.tab"),desc:t("cxr.tab_desc"),icon:IcSheet}] : []),
     // Vendor ko mahine ka payment + kitne ka GST bill lena hai (GST Phase A, 3 Dec 2026)
     ...(can("Finance","view") ? [{id:"gstbill",l:t("gstr.tab"),desc:t("gstr.tab_desc"),icon:IcSheet}] : []),
+    // Har GST bill portal (GSTR-2B) me mila ya nahi (GST Phase B, 4 Dec 2026)
+    ...(can("Finance","view") ? [{id:"itcreg",l:t("itcr.tab"),desc:t("itcr.tab_desc"),icon:IcSheet}] : []),
     // Khaate ka hisaab (kisne kya daala) — sirf admin; khaata-access wala hisaab yahin se
     ...(["admin","super_admin"].includes(currentUser()?.role) ? [{id:"acctstmt",l:t("acctstmt.title"),desc:t("acctstmt.desc"),icon:IcSheet}] : []),
   ];
@@ -1392,7 +1395,7 @@ export default function ReportsModule(){
   return(
     <div style={{minHeight:"100vh",background:T.bg,fontFamily:"'Segoe UI',system-ui,sans-serif",display:"flex",flexDirection:"column"}}>
       {/* Header */}
-      <div style={{background:T.sb,padding:"14px 22px",display:"flex",alignItems:"center",gap:14,flexShrink:0}}>
+      <div style={{background:T.sb,padding:"14px 22px",display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px 10px",flexShrink:0}}>
         <div style={{width:36,height:36,borderRadius:9,background:"linear-gradient(135deg,#2563EB,#FF6F00)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round"><path d="M3 21V8l9-5 9 5v13M9 21v-6h6v6"/></svg>
         </div>
@@ -1424,6 +1427,7 @@ export default function ReportsModule(){
         {tab==="pnl"      && <ProjectPnl/>}
         {tab==="cexp"     && <CompanyExpenseReport/>}
         {tab==="gstbill"  && <GstBillReport/>}
+        {tab==="itcreg"   && <ItcRegister/>}
         {tab==="acctstmt" && <AccountStatement/>}
         {!tab && <div style={{padding:"60px 20px",textAlign:"center",color:T.t4,fontSize:13}}>{t("reports.no_report_access")}</div>}
       </div>
