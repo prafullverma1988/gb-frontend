@@ -2,6 +2,7 @@
 // Mahine ke ant me har GST bill ko portal (GSTR-2B) se milana: mila / fark hai /
 // nahi mila. Isme vendor ke GST bill + GST wale Company Expense dono, aur purane
 // mahine ke wo bill jo abhi tak portal me nahi mile.
+// Do view: bill ki list (haath se), aur 2B ki file se milaan (Gstr2bMatch.js).
 // Server: GET /gst-invoices/register?month · PATCH /gst-invoices/itc
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import { T } from "../shared/tokens";
 import { t } from "../../i18n";
 import { can } from "../../utils/perms";
 import GstInvoiceModal from "./GstInvoiceModal";
+import Gstr2bMatch from "./Gstr2bMatch";
 
 const inr = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
 const inr2 = (n) => "₹" + (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -25,6 +27,7 @@ const rowSt = (r) => (Number(r.itc_eligible) ? r.itc_status : "no_itc");
 export default function ItcRegister() {
   const prompt = usePrompt();
   const [month, setMonth] = useState(thisMonth());
+  const [view, setView] = useState("list");   // list | match
   const [filter, setFilter] = useState("all");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -45,7 +48,8 @@ export default function ItcRegister() {
     setLoading(false);
     if (r && r.success) setData(r.data); else setErr((r && r.message) || t("itcr.load_fail"));
   }, [month]);
-  useEffect(() => { setSel({}); load(false); }, [load]);
+  // Milaan se wapas aane par bhi naye status ke saath
+  useEffect(() => { if (view === "list") { setSel({}); load(false); } }, [load, view]);
 
   const all = useMemo(() => (data && data.rows) || [], [data]);
   const counts = useMemo(() => all.reduce((m, r) => { const s = rowSt(r); m[s] = (m[s] || 0) + 1; return m; }, {}), [all]);
@@ -111,19 +115,27 @@ export default function ItcRegister() {
           <input type="month" value={month} max={thisMonth()} onChange={(e) => e.target.value && setMonth(e.target.value)}
             style={{ height: 30, padding: "0 8px", borderRadius: 6, border: `1.5px solid ${T.b1}`, fontSize: 12.5, fontFamily: "inherit", color: T.t1, background: T.surface }} />
         </label>
-        <div role="radiogroup" aria-label={t("itcr.c_status")} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <div role="tablist" style={{ display: "flex", border: `1.5px solid ${T.b1}`, borderRadius: 7, overflow: "hidden" }}>
+          {[["list", t("itc2b.view_list")], ["match", t("itc2b.view_match")]].map(([v, l]) => (
+            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
+              style={{ border: "none", padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", background: view === v ? T.indL : T.surface, color: view === v ? T.ind : T.t3 }}>{l}</button>
+          ))}
+        </div>
+        {view === "list" && <div role="radiogroup" aria-label={t("itcr.c_status")} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {["all", "pending", "matched", "mismatch", "missing", "no_itc"].map((s) => (
             <button key={s} type="button" role="radio" aria-checked={filter === s} onClick={() => { setFilter(s); setSel({}); }}
               style={{ padding: "4px 10px", borderRadius: 6, border: `1px solid ${filter === s ? T.ind : T.b1}`, background: filter === s ? T.indL : T.surface, color: filter === s ? T.ind : T.t3, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
               {s === "all" ? t("itcr.all") : stText(s)} {s === "all" ? all.length : counts[s] || 0}
             </button>
           ))}
-        </div>
+        </div>}
         <div style={{ flex: 1 }} />
-        {canExport && <button type="button" onClick={exportXlsx} disabled={!rows.length}
+        {view === "list" && canExport && <button type="button" onClick={exportXlsx} disabled={!rows.length}
           style={{ padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, border: `1px solid ${T.grnM}`, background: T.grnL, color: T.grn, cursor: rows.length ? "pointer" : "default", fontFamily: "inherit" }}>{t("common.excel")}</button>}
       </div>
 
+      {view === "match" && <Gstr2bMatch month={month} setMonth={setMonth} />}
+      {view === "list" && (<>
       {err && <div style={{ ...card, color: T.red, background: T.redL, fontSize: 12.5 }}>{err}</div>}
       {loading && <div style={{ ...card, textAlign: "center", color: T.t4, fontSize: 12.5 }}>{t("itcr.loading")}</div>}
 
@@ -190,6 +202,7 @@ export default function ItcRegister() {
           )}
           <div style={{ padding: "8px 14px", fontSize: 11, color: T.t4, borderTop: `1px solid ${T.b1}`, lineHeight: 1.5 }}>{t("itcr.note")}</div>
         </div>
+      </>)}
       </>)}
       {openId && <GstInvoiceModal id={openId} onClose={() => setOpenId(null)} onSaved={() => { setOpenId(null); setSel({}); load(true); }} />}
     </div>
