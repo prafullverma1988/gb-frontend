@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, useCallback, useRef, createContext, useContext } from "react";
 import ExpenseLibrarySection from "./library/ExpenseLibrarySection";
 import SubconStdRates from "./library/SubconStdRates";
+import MaterialGstUpdate from "./library/MaterialGstUpdate";
+import { GST_SLABS, GST_MAX, gstText, gstLabel } from "../utils/gstRates";
 import PickSelect from "../components/PickSelect";
 import api from "../config/api";
 import SearchSelect from "../components/SearchSelect";
@@ -845,7 +847,9 @@ function MaterialMasterSection() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
-  const emptyForm = { name: "", code: "", category: "", unit: "Kg", hsnCode: "", gstRate: 18, baseRate: 0, lastRate: 0, supplier: "", minStock: 0 };
+  const [gstOpen, setGstOpen] = useState(false);
+  const lc = useLibCan();
+  const emptyForm = { name: "", code: "", category: "", unit: "Kg", hsnCode: "", gstRate: "18", baseRate: 0, lastRate: 0, supplier: "", minStock: 0 };
   const [form, setForm] = useState(emptyForm);
   const upd = (k, v) => setForm(p => ({ ...p, [k]: v }));
   // ── Unit card (19 Oct 2026) — naam se: saved card + sujhaav (TMT / gitti / cement) ──
@@ -918,7 +922,7 @@ function MaterialMasterSection() {
     setForm({
       name: m.name || "", code: m.code || "", category: m.category_name || m.category || "",
       unit: m.unit || "Kg", hsnCode: m.hsn_code || m.hsnCode || "",
-      gstRate: m.gst_rate ?? m.gstRate ?? 18,
+      gstRate: gstText(m.gst_rate),   // "18.00" → "18"; bhara nahi → empty
       baseRate: m.base_rate ?? m.baseRate ?? 0,
       lastRate: m.last_rate ?? m.lastRate ?? 0,
       supplier: m.preferred_supplier || m.supplier || "",
@@ -939,12 +943,16 @@ function MaterialMasterSection() {
       category_id: catObj ? catObj.id : null,
       unit: form.unit,
       hsn_code: form.hsnCode,
-      gst_rate: form.gstRate,
+      gst_rate: form.gstRate === "" ? null : Number(form.gstRate),
       base_rate: form.baseRate,
       last_rate: form.lastRate,
       preferred_supplier: form.supplier,
       min_stock: form.minStock,
     };
+    // GST / HSN chhua hi nahi to bhejo hi nahi: page purana khula ho aur beech me
+    // "GST % update" se rate badla ho to ye save use wapas purana na kar de.
+    if (editing && gstText(editing.gst_rate) === form.gstRate) delete payload.gst_rate;
+    if (editing && (editing.hsn_code || "") === form.hsnCode) delete payload.hsn_code;
     const res = await apiSave(payload, editing?.id);
     // Unit card alag save (naam se judta hai). Naam badla aur card hai to naye naam par bhi.
     const renamed = editing && String(editing.name || "").trim().toLowerCase() !== form.name.trim().toLowerCase();
@@ -962,13 +970,13 @@ function MaterialMasterSection() {
   const matTemplateConfig = {
     headers: ["Material Name", "Code", "Category", "Unit", "HSN Code", "GST Rate %", "Base Rate (Rs.)", "Last Purchase Rate", "Preferred Supplier", "Min Stock Level", "Current Stock"],
     sampleRows: [
-      ["OPC Cement 53 Grade", "MAT-001", "Cement & Binding", "Bag (50kg)", "2523", "28", "380", "385", "UltraTech", "100", "450"],
+      ["OPC Cement 53 Grade", "MAT-001", "Cement & Binding", "Bag (50kg)", "2523", "18", "380", "385", "UltraTech", "100", "450"],
       ["TMT Steel Bar 12mm Fe500D", "MAT-002", "Steel & Rebar", "Kg", "7214", "18", "62", "64", "Tata Tiscon", "5000", "12000"],
       ["River Sand (Fine)", "MAT-003", "Sand & Aggregates", "CFT", "2505", "5", "45", "48", "Local Supplier", "500", "1200"],
     ],
     filename: "gb_materials_export.csv",
     templateFilename: "gb_template_materials.csv",
-    instructions: "Instructions: Fill Material Name (required), Category (required), Unit (required), Base Rate (required). GST Rate: 0, 5, 12, 18, or 28.",
+    instructions: "Instructions: Fill Material Name (required), Category (required), Unit (required), Base Rate (required). GST Rate: 0, 5, 18 or 40 (any rate up to 40 works).",
     mapRow: (m) => [m.name, m.code, m.category_name || m.category, m.unit, m.hsn_code, m.gst_rate, m.base_rate, m.last_rate, "", m.min_stock, ""],
     importUrl: "/library/import/materials",
     fields: [
@@ -977,7 +985,7 @@ function MaterialMasterSection() {
       { key: "category", col: "Category", type: "list", options: (L) => L.categories, same: true, required: true },
       { key: "unit", col: "Unit", type: "list", options: (L) => [...new Set([...units, ...(L.units || [])])], same: true, required: true },
       { key: "hsn_code", col: "HSN Code", aliases: ["hsn"] },
-      { key: "gst_rate", col: "GST Rate %", aliases: ["gst", "gst rate"], type: "select", options: ["0", "5", "12", "18", "28"], same: true },
+      { key: "gst_rate", col: "GST Rate %", aliases: ["gst", "gst rate"], type: "list", options: GST_SLABS.map(String), same: true },
       { key: "base_rate", col: "Base Rate (Rs.)", aliases: ["base rate"], type: "number", required: true },
       { key: "last_rate", col: "Last Purchase Rate", aliases: ["last rate"], type: "number" },
       { key: "min_stock", col: "Min Stock Level", aliases: ["min stock"], type: "number" },
@@ -996,7 +1004,7 @@ function MaterialMasterSection() {
     // GET /library/materials snake_case deta hai (hsn_code, gst_rate, base_rate…). Pehle
     // camelCase padhne se HSN khaali, GST "%", rate "Rs.undefined" aur stock hamesha 0 (LIB-09).
     { key: "hsn_code", label: "HSN", minW: 60, render: r => <span style={{ fontFamily: "monospace", fontSize: 12 }}>{r.hsn_code || "—"}</span> },
-    { key: "gst_rate", label: "GST", minW: 50, align: "center", render: r => <span style={{ fontWeight: 600, fontSize: 12 }}>{r.gst_rate == null || r.gst_rate === "" ? "—" : `${Number(r.gst_rate)}%`}</span> },
+    { key: "gst_rate", label: "GST", minW: 50, align: "center", render: r => <span style={{ fontWeight: 600, fontSize: 12 }}>{gstLabel(r.gst_rate)}</span> },
     { key: "base_rate", label: t("master_library.base_rate"), minW: 80, align: "right", render: r => <span style={{ fontWeight: 700, color: T.text }}>{t("master_library.rs_baserate", { baseRate: rate2(r.base_rate) })}</span> },
     { key: "last_rate", label: t("master_library.last_rate"), minW: 80, align: "right", render: r => <span style={{ fontWeight: 600, color: Number(r.last_rate) > Number(r.base_rate) ? T.red : T.green }}>{t("master_library.rs_lastrate", { lastRate: rate2(r.last_rate) })}</span> },
     // Stock ka koi field is API me hai hi nahi — asli stock godown-wise Warehouse me dikhta hai.
@@ -1008,12 +1016,16 @@ function MaterialMasterSection() {
     <div>
       <ToolbarWithIO search={search} setSearch={setSearch} count={filtered.length} label="materials" onAdd={openCreate} addLabel="Add Material"
         templateConfig={matTemplateConfig} currentData={materials}
-        filterEl={
+        filterEl={<>
           <div style={{ minWidth: 180 }}>
             <SearchSelect value={filterCat} options={allCats} onChange={setFilterCat} placeholder={t("master_library.filter_category")}/>
           </div>
-        }
+          {lc("edit") && (
+            <button type="button" onClick={() => setGstOpen(true)} style={{ padding: "8px 12px", borderRadius: 8, border: `1.5px solid ${T.border}`, background: "white", fontSize: 12, fontWeight: 600, color: T.textMid, cursor: "pointer", whiteSpace: "nowrap" }}>{t("gstup.open")}</button>
+          )}
+        </>}
       />
+      {gstOpen && <MaterialGstUpdate canExport={lc("export")} onClose={() => setGstOpen(false)} onSaved={reload} />}
       <DataTable columns={columns} data={filtered} onEdit={openEdit} onDelete={del} />
       <Modal open={showModal} onClose={() => setShowModal(false)} title={editing ? t("master_library.edit_material") : t("master_library.add_material")} desc={t("master_library.enter_material_details_rates_and_stock")} width={640}>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
@@ -1026,7 +1038,14 @@ function MaterialMasterSection() {
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
           <FormField label={t("master_library.hsn_code")} value={form.hsnCode} onChange={v => upd("hsnCode", v)} placeholder="e.g. 2523" half />
-          <FormSelect label={t("master_library.gst_rate")} value={String(form.gstRate)} onChange={v => upd("gstRate", parseInt(v))} options={[{value:"0",label:"0%"},{value:"5",label:"5%"},{value:"12",label:"12%"},{value:"18",label:"18%"},{value:"28",label:"28%"}]} half />
+          {/* Likh bhi sakte ho: sarkar naya slab laaye to list ka intezaar nahi */}
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <label htmlFor="mat-gst" style={{ fontSize: 12, fontWeight: 600, color: T.textMid, display: "block", marginBottom: 6 }}>{t("master_library.gst_rate")} (%)</label>
+            <input id="mat-gst" type="number" min="0" max={GST_MAX} step="any" list="mat-gst-slabs" value={form.gstRate} placeholder={t("gstup.not_set")}
+              onWheel={e => e.currentTarget.blur()} onChange={e => upd("gstRate", e.target.value)}
+              style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: `1.5px solid ${T.border}`, fontSize: 13, color: T.text, background: "white", outline: "none", boxSizing: "border-box", fontFamily: T.font }} />
+            <datalist id="mat-gst-slabs">{GST_SLABS.map(r => <option key={r} value={r} />)}</datalist>
+          </div>
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
           <FormField label={t("master_library.base_rate_rs")} value={form.baseRate || ""} onChange={v => upd("baseRate", parseFloat(v) || 0)} type="number" half required />

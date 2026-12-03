@@ -27,6 +27,8 @@
 //   cols        = [{ head, cell(raw) }] — item ke baad apne column (Assets: Qty/Kahan/Kiske paas)
 //   rowAction(r)= { label, onClick } — us row par ek chhota link (Assets: example row)
 //   skippedHint = Skip wali rows ki apni baat (default: "pehle se app me hain")
+//   okChip      = "theek" rows ka filter chip (Material GST: 500 me se jo 12 badlengi wahi dekho)
+//   noteHead    = "Dikkat" column ka apna naam
 import { useState } from "react";
 import PickSelect from "./PickSelect";
 import SearchSelect from "./SearchSelect";
@@ -223,13 +225,14 @@ function RowEditor({ r, rows, lists, fields, onSet, onSame }) {
 
 // title(raw) / sub(raw): row ki pehchaan (jaise naam, aur neeche code/category).
 // adjust: useImportFix().setRaw ko jaata hai — judi hui values theek karne ke liye.
-export default function ImportFixPanel({ fx, fields, title, sub, adjust, cols = [], rowAction, skippedHint }) {
+export default function ImportFixPanel({ fx, fields, title, sub, adjust, cols = [], rowAction, skippedHint, okChip, noteHead }) {
   const { rows, lists, message, filter, setFilter, stale, counts } = fx;
   const shown = rows.filter((x) => (filter === "all" ? true : filter === "removed" ? x.removed : !x.removed && x.status === filter));
   const tone = (s) => (s === "ok" ? [C.grn, C.grnL] : s === "error" ? [C.red, C.redL] : [C.slt, C.sltL]);
   const warn = stale || counts.error > 0;
   const chips = [
     ["all", t("import_fix.filter_all", { n: counts.total })],
+    ...(okChip ? [["ok", okChip]] : []),
     ["error", t("import_fix.filter_error", { n: counts.error })],
     ["skipped", t("import_fix.filter_skipped", { n: counts.skipped })],
     ["removed", t("import_fix.filter_removed", { n: counts.removed })],
@@ -270,7 +273,7 @@ export default function ImportFixPanel({ fx, fields, title, sub, adjust, cols = 
               <span>{t("import_fix.col_status")}</span>
               <span>{t("import_fix.col_item")}</span>
               {cols.map((c, i) => <span key={i}>{c.head}</span>)}
-              <span>{t("import_fix.col_problem")}</span>
+              <span>{noteHead || t("import_fix.col_problem")}</span>
               <span />
             </div>
             {shown.length === 0 && (

@@ -13,12 +13,12 @@ import { usePrompt } from "../../components/PromptDialog";
 import { T } from "../shared/tokens";
 import { t } from "../../i18n";
 import { can } from "../../utils/perms";
+import { GST_SLABS } from "../../utils/gstRates";
 import { preview, lineBase, MAX_ROUND } from "./gstInvoiceMath";
 
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const inr2 = (n) => "₹" + (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/;
-const RATES = [0, 5, 12, 18, 28, 40];
 const sv = (v) => (v == null ? "" : String(v));
 let seq = 0;
 const newLine = (kind) => ({ k: ++seq, kind, material_id: "", item_name: "", hsn_code: "", unit: "", qty: "", rate: "", base_amount: "", gst_rate: "" });
@@ -241,7 +241,7 @@ export default function GstInvoiceModal({ id, preset, onClose, onSaved }) {
               ) : Seg({ label: t("gsti.tax_kind"), value: f.intra, onPick: (v) => set("intra", v), opts: [[true, "CGST + SGST"], [false, "IGST"]] })}
             </div>
 
-            <datalist id="gsti-rates">{RATES.map((r) => <option key={r} value={r} />)}</datalist>
+            <datalist id="gsti-rates">{GST_SLABS.map((r) => <option key={r} value={r} />)}</datalist>
             {f.mode === "total" ? (
               <div style={grid}>
                 <div><label style={L} htmlFor="gsti-base">{f.includes ? t("gsti.base_incl") : t("gsti.base_excl")} *</label>
