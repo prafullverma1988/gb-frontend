@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, Fragment } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import PickSelect from "../components/PickSelect";
 import api, { getUser } from "../config/api";
 import { clearPhotoPolicyCache } from "../utils/photoPolicy";
@@ -9,7 +9,7 @@ import { BackClose } from "../utils/backNav";
 import { canAny, currentUser } from "../utils/perms";
 import BrowserPush from "../components/BrowserPush";
 import uploadManager from "../utils/uploadManager";
-import { GROUPS, FOOT_PAGES, nameKey, descKey, resolvePage, prefHome, visibleGroups } from "./settings/menu";
+import { GROUPS, FOOT_PAGES, nameKey, descKey, resolvePage, prefHome, OWN_CARD, visibleGroups } from "./settings/menu";
 import { NOT_LIVE } from "./settings/notLive";
 import LinkCards, { LinkCard } from "./settings/LinkCards";
 import SettingsHome from "./settings/SettingsHome";
@@ -5553,7 +5553,19 @@ function CompanyPractices() {
 // The catalogue lives on the server; this screen only renders what it sends,
 // so adding a switch later needs no change here.
 // home = kis page ki pasand (settings/menu.js prefHome) — 3 Dec 2026 tak sab "Task Screen" me the.
+// "Abhi ka haal" (GET /settings/prefs/status): jis setting ka asar data par tika hai uske neeche
+// ek line — jaise kitne item me Min qty bhari hai. Switch chalu ho par data na ho to yahin dikhe.
+const PREF_STATUS = { material: "site_stock_block,low_stock_alert", money: "budget_alert_pct" };
+function PrefStatus({ s }) {
+  if (!s) return null;
+  return <div style={{ fontSize: 12, lineHeight: 1.5, marginTop: 5, fontWeight: s.warn ? 600 : 400, color: s.warn ? "#B45309" : "#6B7280" }}>{s.text}</div>;
+}
 function PrefCards({ home }) {
+  const [status, setStatus] = useState({});
+  const loadStatus = useCallback(() => {
+    if (PREF_STATUS[home]) api.get("/settings/prefs/status?keys=" + PREF_STATUS[home]).then(r => { if (r?.success && r.data) setStatus(r.data); }).catch(() => {});
+  }, [home]);
+  useEffect(loadStatus, [loadStatus]);
   const [prefs, setPrefs]   = useState([]);
   const [loading, setLoad]  = useState(true);
   const [saving, setSaving] = useState("");
@@ -5563,23 +5575,29 @@ function PrefCards({ home }) {
   useEffect(() => {
     api.get("/settings/prefs").then(r => {
       const rows = r?.success && Array.isArray(r.data) ? r.data : [];
-      setPrefs(rows.filter(x => prefHome(x.key) === home));
+      setPrefs(rows.filter(x => prefHome(x.key) === home && !OWN_CARD.has(x.key)));
     }).finally(() => setLoad(false));
   }, [home]);
 
   const save = async (key, value) => {
-    setPrefs(p => p.map(x => x.key === key ? { ...x, value, is_default: false } : x));
+    const was = prefs.find(x => x.key === key);
+    const put = (row) => setPrefs(p => p.map(x => x.key === key ? { ...x, ...row } : x));
+    put({ value, is_default: false });
     setSaving(key);
-    const r = await api.put("/settings/prefs", { [key]: value });
+    const r = await api.put("/settings/prefs", { [key]: value }).catch(() => null);
     setSaving("");
-    if (!r?.success) { flash(r?.message || "Save nahi hua", "error"); return; }
+    // Save nahi hua to switch bhi wapas — warna rok chalu dikhe par hoti nahi.
+    if (!r?.success) { put({ value: was?.value, is_default: was?.is_default }); flash(r?.message || "Save nahi hua", "error"); return; }
+    loadStatus();
     flash("Setting save ho gayi");
   };
 
   if (loading) return <div style={{ padding: 40, textAlign: "center", color: "#6B7280", fontSize: 13 }}>Loading…</div>;
+  if (!prefs.length && home !== "task") return null;   // page ke baaki card apni jagah hain
+  const wide = !!PREF_STATUS[home];   // jin page par baaki card poori chaudai ke hain
 
   return (
-    <div style={{ maxWidth: 760 }}>
+    <div style={{ maxWidth: wide ? undefined : 760 }}>
       {toast && (
         <div style={{ position: "fixed", top: 18, right: 22, zIndex: 9999, padding: "10px 16px", borderRadius: 9,
           fontSize: 13, fontWeight: 600, background: toast.t === "error" ? "#FEF2F2" : "#ECFDF5",
@@ -5609,9 +5627,10 @@ function PrefCards({ home }) {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13.5, fontWeight: 600, color: "#111827" }}>{p.label}</div>
                       {p.hint && <div style={{ fontSize: 12, color: "#6B7280", marginTop: 3, lineHeight: 1.5 }}>{p.hint}</div>}
+                      <PrefStatus s={status[p.key]} />
                     </div>
                     <button onClick={() => save(p.key, on ? "off" : "on")} disabled={saving === p.key}
-                      title={on ? "Dikh raha hai" : "Chhupa hai"}
+                      title={((p.options || []).find(o => o.v === (on ? "on" : "off")) || {}).l} aria-label={p.label} aria-pressed={on}
                       style={{ width: 44, height: 25, borderRadius: 13, border: "none", flexShrink: 0, marginTop: 2,
                         background: on ? "#4B45C4" : "#D1D5DB", cursor: saving === p.key ? "wait" : "pointer",
                         padding: 0, position: "relative", transition: "background .15s" }}>
@@ -5627,6 +5646,7 @@ function PrefCards({ home }) {
             <div key={p.key} style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 12, padding: "16px 18px", marginBottom: 12 }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: "#111827" }}>{p.label}</div>
               {p.hint && <div style={{ fontSize: 12, color: "#6B7280", marginTop: 4, lineHeight: 1.55 }}>{p.hint}</div>}
+              <PrefStatus s={status[p.key]} />
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
                 {(p.options || []).map(o => {
                   const on = p.value === o.v;
@@ -5943,10 +5963,10 @@ function PageBody({ id, isAdmin, focus, goPage, onOpenModule }) {
     case "task":          return <><PrefCards home="task" />
       <LinkCard T={T} title={t("settings.lk_taskphoto")} desc={t("settings.lk_taskphoto_d")} onOpen={() => goPage("photo")} /></>;
     case "attendance":    return <><AttendanceSettings />{links("payroll", "daily")}</>;
-    case "material":      return <><WarehouseSettings onGoto={goPage} /><NotLiveCard id="material" /></>;
+    case "material":      return <><WarehouseSettings onGoto={goPage} /><PrefCards home="material" /><NotLiveCard id="material" /></>;
     case "weighbridge":   return <WeighbridgeSettings />;
     case "machine":       return <>{isAdmin && <TripMaterialSettings />}{(isAdmin || canAny("Machinery", "create", { strict: true })) && <GpsIntegrations />}{links("machinery")}</>;
-    case "money":         return <><FinanceSettings /><WalletSettings onGoto={goPage} />{links("expense")}<NotLiveCard id="money" /></>;
+    case "money":         return <><FinanceSettings /><PrefCards home="money" /><WalletSettings onGoto={goPage} />{links("expense")}<NotLiveCard id="money" /></>;
     case "practices":     return <CompanyPractices />;
     case "audit":         return <AuditSettings />;
     case "recyclebin":    return <RecycleBin />;
