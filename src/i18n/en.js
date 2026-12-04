@@ -1029,6 +1029,7 @@ const dict = {
   "assets.total_amount":                                       "Total amount",
   "assets.tracking":                                           "Tracking",
   "assets.tracking_bulk":                                      "Bulk",
+  "assets.tracking_from_cat":                                  "Set by category \"{name}\" — you can change it",
   "assets.tracking_serialized":                                "Serialized",
   "assets.transfer_save":                                      "Transfer",
   "assets.transfer_sub":                                       "Site to site, or store to store — the receiver accepts",
