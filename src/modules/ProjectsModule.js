@@ -20,6 +20,7 @@ import { GrnPhotoTiles, grnPhotosOff, GRN_NO_PHOTO_BODY } from "../components/gr
 import { itemName, specOf, photoLinks } from "../utils/vendorShare";
 import uploadManager from "../utils/uploadManager";
 import EstOverTag from "../components/EstOverTag";
+import PlantOrderRows, { isPlantOrder } from "../components/PlantOrderRows";
 
 const Ic=({d,size=18,color="currentColor",sw=1.8,fill="none"})=>(
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"><path d={d}/></svg>
@@ -2302,7 +2303,8 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
           const _mrMy=(next.centralized||[]).filter(i=>i._source==="material_request"&&i._canActNow!==false).length;
           const _poMy=(next.centralized||[]).filter(i=>i._source==="purchase_order"&&i._canActNow!==false).length;
           const _wh =(next.whmrs||[]).filter(m=>!m.status||m.status==="Pending").length;
-          onCountSync(_mrMy+_poMy+_wh);
+          const _plMy=(next.centralized||[]).filter(i=>isPlantOrder(i)&&i._canActNow!==false).length;
+          onCountSync(_mrMy+_poMy+_wh+_plMy);
         }
       } else {
         const [prRes,apRes,walRes,wpRes]=await Promise.all([
@@ -2333,7 +2335,7 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
   // items, jump straight to Warehouse tab so user isn't confused by 0
   useEffect(()=>{
     if(mode!=="materials"||loading)return;
-    const mrReq=(data.mrs||[]).filter(m=>m.stage==="Requested").length;
+    const mrReq=(data.mrs||[]).filter(m=>m.stage==="Requested").length+(data.centralized||[]).filter(isPlantOrder).length;
     const whP  =(data.whmrs||[]).filter(m=>!m.status||m.status==="Pending").length;
     if(mrReq===0&&whP>0&&activeTab==="mr") setActiveTab("warehouse");
   },[loading]);
@@ -2465,7 +2467,12 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
   // Ab dono baatein alag: approval baaki = Requests, warna maal wala stage.
   const mrAwaitingAppr = m => m.mr_status==="Pending"||m.mr_status==="Requested";
   const mrAtStage = (m,s) => s==="Requested" ? mrAwaitingAppr(m) : (!mrAwaitingAppr(m)&&m.stage===s);
-  const mrSiteList = ["All",...Array.from(new Set(data.mrs.map(m=>m.project_name||"—").filter(Boolean)))];
+  // Plant order (Production Plant ka concrete / hot-mix) — MR ki Requests me sabse
+  // upar (4 Dec 2026, Prafull). Engine me nahi; RMC ka Approve tick hi taala hai.
+  const plantAll = data.centralized.filter(isPlantOrder);
+  const mrSiteList = ["All",...Array.from(new Set([...data.mrs.map(m=>m.project_name||"—"),...plantAll.map(i=>i.project_name)].filter(Boolean)))];
+  const plantShown = plantAll.filter(i=>inScope(i)&&(mrSite==="All"||i.project_name===mrSite)
+    &&(!mrSearch||String(i.title||"").toLowerCase().includes(mrSearch.toLowerCase())));
   const mrFiltered = s => data.mrs.filter(m=>{
     if(!mrAtStage(m,s)) return false;
     if(mrSite!=="All"&&(m.project_name||"—")!==mrSite) return false;
@@ -2539,20 +2546,20 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
   // Material sources (MR/PO) belong to the Materials drawer — exclude them from
   // the Pending Approvals (Design/Finance/Payment) counts so the badge matches
   // what this drawer actually shows.
-  const _isMatSrc=(i)=>i._source==="material_request"||i._source==="purchase_order";
+  const _isMatSrc=(i)=>i._source==="material_request"||i._source==="purchase_order"||isPlantOrder(i);
   const _financePR=data.finance.filter(pf=>!data.centralized.some(c=>c._source_id===pf.id&&c._source==="payment_request")).length;
   // wallet_expense engine rows are shown as wallet cards (walletAll), so they
   // are left out of the centralized part — earlier one wallet txn counted twice.
   const myCount = mode==="approvals"
     ? data.centralized.filter(i=>!_isMatSrc(i)&&i._source!=="wallet_expense"&&i._canActNow!==false).length + _financePR + walletAll.filter(w=>w._canActNow).length
-    : mrByStage("Requested").filter(m=>canActOnMr(m.id)).length + pendingPOs.filter(p=>canActOnPo(p.id)).length + whPendingMRs.length;
+    : mrByStage("Requested").filter(m=>canActOnMr(m.id)).length + pendingPOs.filter(p=>canActOnPo(p.id)).length + whPendingMRs.length + plantAll.filter(i=>i._canActNow!==false).length;
   const allCount = mode==="approvals"
     ? data.centralized.filter(i=>!_isMatSrc(i)&&i._source!=="wallet_expense").length + _financePR + walletAll.length
-    : mrByStage("Requested").length + pendingPOs.length + whPendingMRs.length;
+    : mrByStage("Requested").length + pendingPOs.length + whPendingMRs.length + plantAll.length;
 
   const totalCount = mode==="approvals"
     ? designItems.length+financeItems.length+paymentItems.length+walletItems.length
-    : mrByStage("Requested").length + pendingPOs.length + whPendingMRs.length;
+    : mrByStage("Requested").length + pendingPOs.length + whPendingMRs.length + plantAll.length;
 
   const fmtAmt=n=>n>=100000?`₹${(n/100000).toFixed(1)}L`:n>=1000?`₹${(n/1000).toFixed(0)}K`:`₹${n}`;
 
@@ -3333,7 +3340,7 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
     {id:"payment", label:t("common.payment"), color:T.grn,     count:paymentItems.length},
   ];
   const MATERIAL_TABS=[
-    {id:"mr",        label:t("common.material_requests"), color:T.blu, count:mrScoped("Requested").length},
+    {id:"mr",        label:t("common.material_requests"), color:T.blu, count:mrScoped("Requested").length+plantShown.length},
     {id:"po",        label:t("projects.po_approval"),       color:T.amb, count:pendingPOsScoped.length},
     {id:"warehouse", label:t("common.warehouse"),         color:T.grn, count:whPendingMRs.length},
   ];
@@ -3486,7 +3493,7 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
               {s:"Received",  label:t("projects.delivered"), c:"#7C3AED"},
               {s:"Rejected",  label:t("common.rejected"),  c:T.red},
             ].map(({s,label,c})=>{
-              const cnt=mrByStage(s).length;
+              const cnt=mrByStage(s).length+(s==="Requested"?plantAll.length:0);
               return(
                 <button key={s} onClick={()=>setMrStage(s)}
                   style={{flexShrink:0,padding:"5px 10px",border:"none",borderRadius:20,marginRight:6,cursor:"pointer",
@@ -3500,8 +3507,10 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
           </div>
           {/* MR cards */}
           <div style={{padding:"10px 14px",display:"flex",flexDirection:"column",gap:10}}>
+            {mrStage==="Requested"&&<PlantOrderRows items={plantShown}
+              onDone={(o)=>setData(p=>({...p,centralized:p.centralized.filter(c=>c.id!==o.id)}))}/>}
             {mrScoped(mrStage).length===0
-              ?<EmptyState
+              ?(mrStage==="Requested"&&plantShown.length>0)?null:<EmptyState
                   msg={mrStage==="Requested"?(apprScope==="my"?"Koi MR aapke approval ke liye nahi!":"Koi pending request nahi!"):"Koi "+mrStage.toLowerCase()+" MR nahi!"}
                   sub={(mrSite!=="All"||mrSearch)?t("projects.filter_change_karke_dekhein"):apprScope==="my"&&mrStage==="Requested"?t("projects.all_pe_switch_karke_poori_list"):t("projects.is_stage_mein_koi_item_nahi")}/>
               :mrScoped(mrStage).map(mr=><MRFlowCard key={mr.id} mr={mr} stage={mrStage}
@@ -3766,7 +3775,7 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
         _isWalletApprover?api.get("/wallets/pending-approvals").catch(()=>({success:false})):Promise.resolve({success:false}),
       ]);
       const items=apRes.success?(apRes.data||[]):[];
-      const isMat=i=>i._source==="material_request"||i._source==="purchase_order";
+      const isMat=i=>i._source==="material_request"||i._source==="purchase_order"||isPlantOrder(i);
       const whPending=(whmrRes.success?whmrRes.data:[]).filter(m=>!m.status||m.status==="Pending").length;
       // Wallet rows that have an engine request are already in `items` (scope=my
       // = only my turn). Adding the whole wallet queue on top counted others'

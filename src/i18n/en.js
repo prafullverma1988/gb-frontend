@@ -18836,6 +18836,13 @@ const dict = {
   "cashr.note_rule": "More than {limit} cash to one party in a day (transporter {tr}), and income tax does not count that day's whole cash as an expense. There are some exceptions, so check with your CA.",
   "cashr.note_count": "Counted: mode Cash, anything paid from a cash account, and wallet payments. Not counted: money to staff, and entries without a Library party.",
   "cashr.load_fail": "Could not load the list — try again",
+  "plant_order.label": "Plant order",
+  "plant_order.pour": "Pour: {when}",
+  "plant_order.pump": "Pump needed",
+  "plant_order.plant": "Plant: {name}",
+  "plant_order.waiting": "Waiting on {who}",
+  "plant_order.reject_why": "Reason for rejecting (required)",
+  "plant_order.reject_need": "A reason is required to reject",
 };
 
 export default dict;

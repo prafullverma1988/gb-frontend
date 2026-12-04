@@ -18,6 +18,7 @@ import { todayISO } from "../utils/today";
 import { darjTime, darjRowSuffix, darjDetailLine } from "../utils/darjTime";
 import { BackClose } from "../utils/backNav";
 import EstOverTag from "../components/EstOverTag";
+import PlantOrderRows, { isPlantOrder } from "../components/PlantOrderRows";
 import { itemName, vendorLines, photoList, waUrl, vendorPhone } from "../utils/vendorShare";
 
 // Vendor ko jaane wale message ka contacts wala hissa — WhatsApp / Email /
@@ -2630,6 +2631,7 @@ function ProcurementModule(){
   // Engine ka jawab na mile to sirf pehla sawal lagta hai (button chhupega
   // to sirf uska jiska naam kisi level par hai hi nahi).
   const [apprMy,setApprMy]=useState(null);   // {mr:Set,po:Set} | null = pata nahi
+  const [plantOrders,setPlantOrders]=useState([]);   // Production Plant ke order — faisla mera (4 Dec 2026)
   const [wfOn,setWfOn]=useState(null);       // {module:bool} | null = pata nahi
   useApprovalAuthority();                    // jawab aate hi dobara render
   const applyApprMy=(apRes)=>{
@@ -2638,6 +2640,7 @@ function ProcurementModule(){
       .filter(i=>i._source===src&&i._canActNow!==false)
       .map(i=>String(i._source_id)));
     setApprMy({mr:pick("material_request"),po:pick("purchase_order")});
+    setPlantOrders(apRes.data.filter(i=>isPlantOrder(i)&&i._canActNow!==false));
   };
   // Naya PO / MR bante hi uska turn bhi taaza chahiye — pehle ye list sirf
   // page khulte waqt aati thi, to naye PO par Approve ka faisla purani list
@@ -3088,7 +3091,7 @@ function ProcurementModule(){
   // ── Stat tiles ──
   const TILES={
     mr:[
-      {l:t("common.pending_approval"),v:mrTabCounts.Pending,sub:t("procurement.awaiting_admin"),c:T.amb},
+      {l:t("common.pending_approval"),v:mrTabCounts.Pending+plantOrders.length,sub:t("procurement.awaiting_admin"),c:T.amb},
       {l:t("procurement.ready_to_order"),  v:mrTabCounts.Approved,sub:t("procurement.approved_mrs"),c:T.blu},
       {l:t("common.in_transit"),      v:mrTabCounts.Ordered,sub:t("common.ordered"),c:T.pur},
       {l:t("common.received"),        v:mrTabCounts.Received,sub:t("procurement.at_site"),c:T.grn},
@@ -3164,7 +3167,7 @@ function ProcurementModule(){
             {/* 5-tab status bar */}
             <div style={{display:"flex",gap:0,marginBottom:10,flexShrink:0,background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
               {Object.entries(MR_TAB_META).map(([key,meta])=>{
-                const cnt=mrTabCounts[key];
+                const cnt=mrTabCounts[key]+(key==="Pending"?plantOrders.length:0);
                 const isAct=mrTab===key;
                 return(
                   <button key={key} onClick={()=>{setMrTab(key);setSelected({});setEtaChip("All");}}
@@ -3212,6 +3215,11 @@ function ProcurementModule(){
                   <IcFlow size={13} color="white"/>{t("procurement.order_selecteditems_itemselecteditems2", { selectedItems: selectedItems.length, selectedItems2: selectedItems.length>1?"s":"" })}</button>
               )}
             </div>
+
+            {/* Plant order (concrete / hot-mix) — approve yahin se. Project / material filter in par nahi. */}
+            {mrTab==="Pending"&&plantOrders.length>0&&(
+              <PlantOrderRows items={plantOrders} onDone={reloadApprMy} style={{marginBottom:10,flexShrink:0,maxHeight:260,overflowY:"auto"}}/>
+            )}
 
             {/* Ordered tab — delivery (ETA) followup chips: Overdue / Today / 3d / 7d */}
             {mrTab==="Ordered"&&(()=>{

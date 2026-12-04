@@ -18838,6 +18838,13 @@ const dict = {
   "cashr.note_rule": "Ek party ko ek din me {limit} se zyada cash (transporter {tr}) diya to us din ka poora cash income tax me expense nahi maana jaata. Kuch chhoot bhi hai, CA se pakka karo.",
   "cashr.note_count": "Ginti me: mode Cash, cash account se diya, aur wallet se diya payment. Staff ko diya paisa aur bina Library party wali entry nahi ginti.",
   "cashr.load_fail": "List load nahi hui — dobara try karo",
+  "plant_order.label": "Plant order",
+  "plant_order.pour": "Pour: {when}",
+  "plant_order.pump": "Pump chahiye",
+  "plant_order.plant": "Plant: {name}",
+  "plant_order.waiting": "{who} ka wait ho raha hai",
+  "plant_order.reject_why": "Reject ki wajah likho (zaroori)",
+  "plant_order.reject_need": "Reject karne ke liye wajah likhna zaroori hai",
 };
 
 export default dict;

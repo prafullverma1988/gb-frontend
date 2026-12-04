@@ -18835,6 +18835,13 @@ const dict = {
   "cashr.note_rule": "एक पार्टी को एक दिन में {limit} से ज़्यादा कैश (ट्रांसपोर्टर {tr}) दिया तो उस दिन का पूरा कैश इनकम टैक्स में खर्च नहीं माना जाता। कुछ छूट भी है, CA से पक्का करो।",
   "cashr.note_count": "गिनती में: मोड Cash, कैश अकाउंट से दिया, और वॉलेट से दिया पेमेंट। स्टाफ को दिया पैसा और बिना लाइब्रेरी पार्टी वाली एंट्री नहीं गिनती।",
   "cashr.load_fail": "लिस्ट लोड नहीं हुई — दोबारा कोशिश करो",
+  "plant_order.label": "प्लांट ऑर्डर",
+  "plant_order.pour": "पोर: {when}",
+  "plant_order.pump": "पंप चाहिए",
+  "plant_order.plant": "प्लांट: {name}",
+  "plant_order.waiting": "{who} का इंतज़ार है",
+  "plant_order.reject_why": "रिजेक्ट की वजह लिखो (ज़रूरी)",
+  "plant_order.reject_need": "रिजेक्ट करने के लिए वजह लिखना ज़रूरी है",
 };
 
 export default dict;

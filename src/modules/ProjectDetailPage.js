@@ -21,6 +21,7 @@ import { t } from "../i18n";
 import { BackClose } from "../utils/backNav";
 import { can, canEntry, permRow } from "../utils/perms";
 import EstOverTag from "../components/EstOverTag";
+import { isPlantOrder, plantOrderLine, askPlantRejectReason } from "../components/PlantOrderRows";
 
 // ── "Waiting on" label ─────────────────────────────────────────────────────
 // Backend /approvals/pending bhejta hai: _waitingOn (role label, escalation ke
@@ -1227,6 +1228,8 @@ function ProjectApprovalDrawer({projectId, projectName, onClose}){
     const key = item.id;
     const src = item._source;
     const isRej = actionType === "reject" || actionType === "Rejected";
+    let plantWhy = null;                                   // plant order: reject par wajah zaroori
+    if (isPlantOrder(item) && isRej) { plantWhy = await askPlantRejectReason(); if (!plantWhy) return; }
     setErrMsg(""); setActing(p => ({ ...p, [key]: isRej ? "rejecting" : "approving" }));
     try {
       let res;
@@ -1250,7 +1253,7 @@ function ProjectApprovalDrawer({projectId, projectName, onClose}){
       } else if (src === "wo_amendment") {
         res = await api.patch("/subcon/amendments/" + item._source_id + "/action", { status: isRej ? "Rejected" : "Approved" });
       } else {
-        res = await api.patch("/approvals/" + item.id + "/action", { action: isRej ? "reject" : "approve" });
+        res = await api.patch("/approvals/" + item.id + "/action", { action: isRej ? "reject" : "approve", remarks: plantWhy || undefined });
       }
       if (res && res.success !== false) setItems(p => p.filter(i => i.id !== item.id));
       else setErrMsg((res && res.message) || "Failed");
@@ -1316,6 +1319,7 @@ function ProjectApprovalDrawer({projectId, projectName, onClose}){
                   </div>
                   <div style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{item.title}</div>
                   <div style={{ fontSize: 10.5, color: T.t4, marginTop: 2 }}>{t("project_detail.item_by_submitted_by_namesrc", { item: item.project_name || "—", submitted_by_name: item.submitted_by_name, src: (!src || item._request_id) ? " · L" + item.current_level + "/" + item.max_level : "" })}</div>
+                  {isPlantOrder(item) && <div style={{ fontSize: 11.5, color: T.t2, marginTop: 3 }}>{plantOrderLine(item._plant_order)}</div>}
                   <EstOverTag o={item.est_over} />
                 </div>
                 {item.amount > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: mc, flexShrink: 0 }}>{fmtAmt(item.amount)}</span>}
