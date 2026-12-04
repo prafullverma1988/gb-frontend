@@ -19,6 +19,7 @@ import { ConversionTab } from "./WarehouseConversion";
 import { can, canAny, canEntry } from "../utils/perms";
 import { UnitPickOrLock, StockConvLine, cardUnitOptions, useUnitCards, stockQtyOf, factorOf, needsFactor, UnitViewChip } from "../components/UnitConv";
 import SiteStockLine, { useSiteStock, siteStockKey } from "../components/SiteStockLine";
+import IssueSlipNo, { useIssueSlip } from "../components/IssueSlipNo";
 import { receiveWithSiteUnit } from "../utils/siteUnitAsk";
 import { darjRowSuffix, darjDetailLine } from "../utils/darjTime";
 import { fetchEditMode, editUi, saveWithEditRule } from "../utils/entryEdit";
@@ -849,6 +850,7 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
   const [saving,setSaving]=useState(false);
   const chPol=useChallanPol();
   const [chPhotos,setChPhotos]=useState([]);
+  const slip=useIssueSlip({urls:chPhotos});   // chhapi slip ka serial (RKU SL 36)
   // Batch picker — when user clicks "Choose batches" under rate field
   const [batchPickerIdx,setBatchPickerIdx]=useState(null);
   const [batchData,setBatchData]=useState(null); // {batches, fifo_rate, unit}
@@ -1019,7 +1021,7 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
         selected_batches:Array.isArray(it.selected_batches)&&it.selected_batches.length>0?it.selected_batches:undefined,
       }));
       const url=fromMR?`/warehouse/mr/${fromMR}/issue`:"/warehouse/issues";
-      const res=await api.post(url,{...f,driver_name:f.issued_to.trim()||null,driver_phone:drvPh||null,items:cleanItems,photo_urls:chPhotos.length?chPhotos:null,...(fromMR?{}:{unit_card:true})});
+      const res=await api.post(url,{...f,driver_name:f.issued_to.trim()||null,driver_phone:drvPh||null,items:cleanItems,slip_no:slip.value,photo_urls:chPhotos.length?chPhotos:null,...(fromMR?{}:{unit_card:true})});
       if(res.success){onSaved&&onSaved(res.data);onClose();}
       else alert(res.message||"Issue failed");
     }catch(e){alert(e.message);}
@@ -1185,6 +1187,7 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
           : t("warehouse.rate_auto_fill_fifo_oldest_batch")}
       </div>
       <ChallanPhotoField pol={chPol} photos={chPhotos} setPhotos={setChPhotos}/>
+      <IssueSlipNo s={slip} style={{marginTop:13}}/>
       {batchPickerIdx!=null&&(
         <BatchPickerPanel data={batchData} onClose={closeBatchPicker} onApply={applyBatchSelection}
           requestedQty={Number(items[batchPickerIdx]?.qty)||0}
@@ -1983,6 +1986,7 @@ function QuickIssueModal({material,projects,users=[],onClose,onSaved}){
   const [saving,setSaving]=useState(false);
   const chPol=useChallanPol();
   const [chPhotos,setChPhotos]=useState([]);
+  const slip=useIssueSlip({urls:chPhotos});   // chhapi slip ka serial (RKU SL 36)
   const max=Number(material?.qty)||0;
   const overStock=Number(f.qty)>max;
   const submit=async()=>{
@@ -2002,6 +2006,7 @@ function QuickIssueModal({material,projects,users=[],onClose,onSaved}){
         custodian_user_id:f.custodian_user_id||null,
         items:[{material_id:material.id,qty:Number(f.qty),rate:material.rate}],
         remarks:f.remarks||null,
+        slip_no:slip.value,
         photo_urls:chPhotos.length?chPhotos:null,
       });
       if(res.success){onSaved&&onSaved(res.data);onClose();}
@@ -2053,6 +2058,7 @@ function QuickIssueModal({material,projects,users=[],onClose,onSaved}){
         <Input value={f.remarks} onChange={e=>setF(p=>({...p,remarks:e.target.value}))} placeholder={t("warehouse.e_g_gf_slab_casting_2")}/>
       </Field>
       <ChallanPhotoField pol={chPol} photos={chPhotos} setPhotos={setChPhotos}/>
+      <IssueSlipNo s={slip} style={{marginTop:13}}/>
     </ModalShell>
   );
 }
@@ -2974,7 +2980,7 @@ function IssueTab({issues,projects,onNew,onSelect}){
   // Har shabd row me kahin bhi ho (issue no, project, material, kisko diya,
   // zimmedar, subcontractor, By, note, value).
   const words=q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const hay=i=>[i.id,i.date,i.project,i.issuedTo,i.zimmedar,i.zimParty,i.by,i.remarks,i.status,String(Math.round(i.total||0)),
+  const hay=i=>[i.id,i.slip_no,i.date,i.project,i.issuedTo,i.zimmedar,i.zimParty,i.by,i.remarks,i.status,String(Math.round(i.total||0)),
     ...issueItemsOf(i).map(issueLineOf)].join(" ").toLowerCase();
   const base=issues.filter(i=>
     (!fProj||String(i.project_id)===String(fProj))&&
@@ -3051,7 +3057,10 @@ function IssueTab({issues,projects,onNew,onSelect}){
                 style={{display:"grid",gridTemplateColumns:COLS,padding:"10px 14px",borderBottom:`1px solid ${T.b1}`,alignItems:"center",cursor:"pointer",transition:"background .1s",gap:8,borderLeft:`3px solid ${ss.c}`}}
                 onMouseEnter={e=>e.currentTarget.style.background=T.bluL+"77"}
                 onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-                <span style={{fontSize:11.5,fontWeight:700,color:T.amb,fontFamily:"monospace"}}>{iss.id}</span>
+                <div style={{minWidth:0}}>
+                  <div style={{fontSize:11.5,fontWeight:700,color:T.amb,fontFamily:"monospace"}}>{iss.id}</div>
+                  {iss.slip_no&&<div title={t("warehouse.slipno_label")} style={{fontSize:10,color:T.t3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t("warehouse.slipno_short",{no:iss.slip_no})}</div>}
+                </div>
                 <span style={{fontSize:11.5,color:T.t3}}>{iss.date}<DarjTag at={iss.created_at} biz={iss._biz}/></span>
                 <div style={{minWidth:0}}>
                   <div style={{fontSize:12,fontWeight:600,color:T.t1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{iss.project}</div>
@@ -3245,16 +3254,18 @@ function IssueDetailDrawer({issue,onClose,canCancel,canReceive,onDeleted,onRecei
               </div>
             )}
             <DarjLine at={detail?.created_at} by={detail?.created_by_name} style={{marginBottom:10}}/>
+            {detail?.slip_no&&<div style={{fontSize:12,color:T.t2,marginBottom:10}}>{t("warehouse.slipno_label")}: <b style={{color:T.t1}}>{detail.slip_no}</b></div>}
             {/* "Kisko diya" sirf tab jab wo naam likha gaya ho — user id (team ka aadmi) yahan nahi badalta */}
             <StoreInfoEdit entity="wh_issue" id={detail?.dbId} url={`/warehouse/issues/${detail?.dbId}/info`} cancelled={isCancelled}
               fields={[
                 {k:"date",label:t("common.date"),type:"date"},
+                {k:"slip_no",label:t("warehouse.slipno_label")},
                 ...(detail?.issued_to&&!/^\d+$/.test(String(detail.issued_to))?[{k:"issued_to",label:t("entry_edit.f_issued_to")},{k:"issued_to_phone",label:t("entry_edit.f_issued_to_phone"),type:"tel"}]:[]),
                 {k:"driver_name",label:t("entry_edit.f_driver_name")},
                 {k:"driver_phone",label:t("entry_edit.f_driver_phone"),type:"tel"},
                 {k:"remarks",label:t("common.remark"),type:"area"},
               ]}
-              values={{date:detail?._biz,issued_to:detail?.issued_to,issued_to_phone:detail?.issued_to_phone,driver_name:detail?.driver_name,driver_phone:detail?.driver_phone,remarks:detail?.remarks}}
+              values={{date:detail?._biz,slip_no:detail?.slip_no,issued_to:detail?.issued_to,issued_to_phone:detail?.issued_to_phone,driver_name:detail?.driver_name,driver_phone:detail?.driver_phone,remarks:detail?.remarks}}
               onSaved={()=>{ setReload(x=>x+1); onReceived&&onReceived(); }}/>
 
             <div style={{padding:"14px 16px",background:`linear-gradient(135deg, ${T.ambL} 0%, ${T.bluL} 100%)`,borderRadius:10,border:`1px solid ${T.ambM}`,marginBottom:14}}>

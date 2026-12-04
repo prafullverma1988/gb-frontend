@@ -31,6 +31,7 @@ import SearchSelect from "../components/SearchSelect";
 import GrnIssueBlock from "../components/GrnIssueBlock";
 import ImportFixPanel, { useImportFix, impNorm } from "../components/ImportFix";
 import { useToast } from "../components/Toast";
+import IssueSlipNo, { useIssueSlip } from "../components/IssueSlipNo";
 import { t } from "../i18n";
 import { BackClose } from "../utils/backNav";
 import { loadPhotoPolicy, policyFor, fileInputProps } from "../utils/photoPolicy";
@@ -2558,9 +2559,11 @@ function VoucherDrawer({ id, me, onClose, onChanged }) {
   const vEditable = !!(v && !["cancelled", "rejected"].includes(v.status));
   const showRet = !!(v && (["issue", "transfer"].includes(v.type) || v.expected_return_date));
   const showInv = !!(v && (v.type === "grn" || isRepairType(v.type)));
+  const showSlip = !!(v && (v.type === "issue" || v.slip_no));
   const vfOrig = () => ({
     date: isoDate(v.date), remarks: v.remarks || "",
     ...(showRet ? { expected_return_date: isoDate(v.expected_return_date) } : {}),
+    ...(showSlip ? { slip_no: v.slip_no || "" } : {}),
     ...(showInv ? { invoice_no: v.invoice_no || "" } : {}),
     ...(v.type === "grn" ? { invoice_date: isoDate(v.invoice_date) } : {}),
     ...(isRepairType(v.type) ? { repair_cost: v.repair_cost == null ? "" : String(Number(v.repair_cost)) } : {}),
@@ -2709,6 +2712,11 @@ function VoucherDrawer({ id, me, onClose, onChanged }) {
                     <input type="date" value={vf.expected_return_date || ""} style={inp} onChange={(e) => { const x = e.target.value; setVf((p) => ({ ...p, expected_return_date: x })); }} />
                   </Field>
                 )}
+                {showSlip && (
+                  <Field label={t("warehouse.slipno_label")}>
+                    <input value={vf.slip_no || ""} maxLength={60} style={inp} onChange={(e) => { const x = e.target.value; setVf((p) => ({ ...p, slip_no: x })); }} />
+                  </Field>
+                )}
                 {showInv && (
                   <Field label={t("assets.invoice_no")}>
                     <input value={vf.invoice_no || ""} style={inp} onChange={(e) => { const x = e.target.value; setVf((p) => ({ ...p, invoice_no: x })); }} />
@@ -2737,6 +2745,7 @@ function VoucherDrawer({ id, me, onClose, onChanged }) {
             {v.type === "grn" && <KV k={t("assets.invoice")} v={[v.invoice_no, v.invoice_date ? fmtD(v.invoice_date) : null].filter(Boolean).join(" · ")} />}
             {isRepairType(v.type) && <KV k={t("assets.repair_cost")} v={v.repair_cost == null ? null : rupee(v.repair_cost)} />}
             {isRepairType(v.type) && <KV k={t("assets.invoice")} v={v.invoice_no} />}
+            {v.slip_no && <KV k={t("warehouse.slipno_label")} v={v.slip_no} />}
             {v.expected_return_date && <KV k={t("assets.expected_return")} v={fmtD(v.expected_return_date)} />}
             {v.accepted_at && <KV k={t("assets.accepted_at")} v={fmtD(v.accepted_at)} />}
             <KV k={t("assets.remarks")} v={v.remarks} />
@@ -2875,6 +2884,8 @@ function IssueForm({ open, meta, pickers, me, canAll, preset, onClose, onSaved }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pol = useMovePhotoPolicy(open);
+  // Chhapi slip ka serial (RKU SL 36). Photo saaman ki bhi ho sakti hai, isliye quiet.
+  const slip = useIssueSlip({ urls: [photo], whId: wh, quiet: true, open: !!open });
 
   const all = (meta && meta.warehouses) || [];
   const myIds = (meta && meta.my_warehouse_ids) || [];
@@ -2944,7 +2955,7 @@ function IssueForm({ open, meta, pickers, me, canAll, preset, onClose, onSaved }
     setBusy(true);
     const r = await api.post("/assets/vouchers", {
       type: "issue", date, from: { warehouse_id: Number(wh) }, to: siteLocBody(to), items,
-      request_id: preset ? preset.request_id : null,
+      request_id: preset ? preset.request_id : null, slip_no: slip.value,
       expected_return_date: ret || null, remarks: remarks || null, photo_url: photo || null,
     });
     setBusy(false);
@@ -3008,6 +3019,7 @@ function IssueForm({ open, meta, pickers, me, canAll, preset, onClose, onSaved }
         <Field label={t("assets.expected_return")} hint={t("assets.expected_return_hint")}><input type="date" value={ret} onChange={(e) => setRet(e.target.value)} style={inp} /></Field>
         <Field label={t("assets.remarks")}><input value={remarks} onChange={(e) => setRemarks(e.target.value)} style={inp} /></Field>
         <PhotoField value={photo} onChange={setPhoto} pol={pol} />
+        <IssueSlipNo s={slip} />
       </div>
       <ErrBox>{error}</ErrBox>
     </Modal>

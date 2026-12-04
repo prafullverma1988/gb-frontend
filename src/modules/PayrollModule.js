@@ -3,6 +3,7 @@ import PickSelect from "../components/PickSelect";
 import api from "../config/api";
 import apiCache from "../utils/apiCache";
 import SearchSelect from "../components/SearchSelect";
+import PunchPlaces from "../components/PunchPlaces";
 import { t, Rich } from "../i18n";
 import { companyNameHtml } from "../utils/companyName";
 import { canApproveAction } from "../utils/approvalAuthority";
@@ -468,7 +469,7 @@ function PendingReviewQueue({onChanged}){
             <div style={{fontSize:12.5,fontWeight:700,color:T.t1}}>{s.user_name} <span style={{fontSize:10,color:T.t4,fontWeight:500}}>· {s.user_phone||""}</span></div>
             <div style={{fontSize:11,color:T.t3,marginTop:3}}><Rich k="payroll.punched_in_at_vnew" params={{ vnew: new Date(s.punch_in_at).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",year:"2-digit"}) }} />{s.project_name && <> · {s.project_name}</>}
             </div>
-            <div style={{fontSize:10,color:T.t4,marginTop:2,fontFamily:"monospace"}}>{t("payroll.gps_s_s2", { s: s.punch_in_lat?Number(s.punch_in_lat).toFixed(5):"—", s2: s.punch_in_lng?Number(s.punch_in_lng).toFixed(5):"—" })}</div>
+            <div style={{marginTop:3}}><PunchPlaces s={s}/></div>
           </div>
           {canReviewAtt()&&<div style={{display:"flex",gap:6}}>
             <button onClick={()=>review(s.id,"reject")} disabled={acting===s.id}
@@ -1288,13 +1289,10 @@ function PunchReviewStrip({onActed}){
                 <div style={{fontSize:12,fontWeight:700,color:T.t1}}>{s.user_name||t("master_library.staff")} {s.project_name&&<span style={{fontWeight:400,color:T.t3}}>· {s.project_name}</span>}</div>
                 <div style={{fontSize:10.5,color:T.t3,marginTop:1}}>
                   🕐 {s.punch_in_at?new Date(s.punch_in_at).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",year:"2-digit"}):"—"}
-                  {s.punch_in_lat!=null&&<>
-                    {" · "}
-                    <a href={`https://www.google.com/maps?q=${s.punch_in_lat},${s.punch_in_lng}`} target="_blank" rel="noreferrer" style={{color:"#0D9488",fontWeight:600,textDecoration:"none"}}>{t("payroll.map")}</a>
-                  </>}
                   {" · "}
                   <button onClick={()=>toggleTimeline(s.id)} style={{background:"none",border:"none",color:"#0D9488",fontWeight:600,fontSize:10.5,cursor:"pointer",padding:0}}>🗺️ {openId===s.id?t("payroll.hide_timeline"):t("payroll.din_ka_timeline")}</button>
                 </div>
+                <div style={{marginTop:2}}><PunchPlaces s={s}/></div>
                 {s.out_reason&&<div style={{fontSize:10.5,color:T.t2,marginTop:2}}>📝 <b>{t("common.reason_2")}</b> {s.out_reason}</div>}
                 {!!s.auto_closed&&s.punch_out_at&&(
                   <div style={{fontSize:10.5,color:T.t2,marginTop:3,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
@@ -1372,6 +1370,27 @@ function DayAttendanceView({staff,att,setAtt,month,year,onAttChange,holidays=[],
 
   const manual=staff.filter(s=>!s.isAppUser);
   const appUsers=staff.filter(s=>s.isAppUser);
+  // Us din ke punch — In aur Out ki jagah map par (RKU SL 28). { staffId: [session] }
+  const [punches,setPunches]=useState({});
+  useEffect(()=>{
+    let alive=true;
+    setPunches({});
+    if(maxDay===0) return undefined;
+    api.get("/payroll/attendance/day-punches?date="+dateISO).then(r=>{
+      if(!alive||!r||!r.success) return;
+      const m={};
+      (r.data||[]).forEach(s=>{ if(s.staff_id)(m[s.staff_id]=m[s.staff_id]||[]).push(s); });
+      setPunches(m);
+    }).catch(()=>{});
+    return ()=>{ alive=false; };
+  },[dateISO,maxDay]);
+  const PunchLines=(id)=>(punches[id]||[]).map(s=>(
+    <div key={s.id} style={{marginTop:2}}>
+      <PunchPlaces s={s} style={s.status==="rejected"?{opacity:.55}:undefined}/>
+      {s.status==="rejected"&&<span style={{fontSize:10,color:T.red,fontWeight:700,marginLeft:8}}>{t("common.rejected")}</span>}
+      {!!s.auto_closed&&<span style={{fontSize:10,color:T.amb,fontWeight:700,marginLeft:8}}>{t("payroll.punch_auto")}</span>}
+    </div>
+  ));
   const getStatus=(id)=>att[id]?.[day]??null;
   const mark=(empId,status,note)=>{
     if(blocked) return;
@@ -1542,6 +1561,7 @@ function DayAttendanceView({staff,att,setAtt,month,year,onAttChange,holidays=[],
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:12.5,fontWeight:600,color:T.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{emp.name}</div>
                 <div style={{fontSize:10,color:T.t4}}>{emp.role||"—"}{note&&<span style={{color:T.amb,fontWeight:600}}> · 📝 {note}</span>}</div>
+                {PunchLines(emp.id)}
               </div>
               {isLeave?(
                 <Chip v="L"/>
@@ -1585,6 +1605,7 @@ function DayAttendanceView({staff,att,setAtt,month,year,onAttChange,holidays=[],
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:12.5,fontWeight:600,color:T.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{emp.name}</div>
                 <div style={{fontSize:10,color:T.t4}}>{emp.role||"—"}{note&&<span style={{color:T.amb,fontWeight:600}}> · 📝 {note}</span>}</div>
+                {PunchLines(emp.id)}
               </div>
               {punched&&<span style={{fontSize:9.5,fontWeight:700,color:"#0D9488",background:"#F0FDFA",border:"1px solid #99F6E4",borderRadius:10,padding:"2px 8px"}}>{t("payroll.gps_punch")}</span>}
               {isLeave||blocked||cellLocked(emp.id)?(
