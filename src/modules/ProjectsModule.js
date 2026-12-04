@@ -20,6 +20,7 @@ import { GrnPhotoTiles, grnPhotosOff, GRN_NO_PHOTO_BODY } from "../components/gr
 import { itemName, specOf, photoLinks } from "../utils/vendorShare";
 import uploadManager from "../utils/uploadManager";
 import EstOverTag from "../components/EstOverTag";
+import PunchPlaces from "../components/PunchPlaces";
 import PlantOrderRows, { isPlantOrder } from "../components/PlantOrderRows";
 
 const Ic=({d,size=18,color="currentColor",sw=1.8,fill="none"})=>(
@@ -2830,10 +2831,7 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
             {src==="attendance_review"&&(
               <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6,padding:"6px 10px",background:"#F0FDFA",borderRadius:6,border:"1px solid #99F6E4",flexWrap:"wrap"}}>
                 <span style={{fontSize:11,color:T.t2}}>🕐 {item.punch_at?new Date(item.punch_at).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",year:"2-digit"}):"—"}</span>
-                {item.punch_lat!=null&&(
-                  <a href={`https://www.google.com/maps?q=${item.punch_lat},${item.punch_lng}`} target="_blank" rel="noreferrer"
-                    style={{fontSize:11,color:"#0D9488",fontWeight:700,textDecoration:"none"}}>{t("projects.number_number2_map_pe_dekho", { Number: Number(item.punch_lat).toFixed(5), Number2: Number(item.punch_lng).toFixed(5) })}</a>
-                )}
+                <PunchPlaces style={{fontSize:11}} s={{punch_in_at:item.punch_at,punch_in_lat:item.punch_lat,punch_in_lng:item.punch_lng,punch_out_at:item.punch_out_at,punch_out_lat:item.punch_out_lat,punch_out_lng:item.punch_out_lng}}/>
                 <span style={{fontSize:10.5,color:T.amb,fontWeight:600,width:"100%"}}>{t("projects.geofence_ke_bahar_punch_approve_present")}</span>
               </div>
             )}
