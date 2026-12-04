@@ -36,12 +36,13 @@ async function uploadBill(file) {
 }
 
 // preset = { party_id, amount } (report ki vendor row se) · id = purana bill
+// preset me gstin, no, date, taxable, rate, total, intra, itc bhi ho sakte hain (2B ki file ka bill)
 export default function GstInvoiceModal({ id, preset, onClose, onSaved }) {
   const prompt = usePrompt();
   const P = preset || {};
   const [f, setF] = useState({
-    party: sv(P.party_id), gstin: "", no: "", date: todayLocal(), mode: "total", includes: true, intra: true,
-    base: Number(P.amount) > 0 ? String(P.amount) : "", rate: "18", billTotal: "", itc: true, itcReason: "", before: false, note: "", photo: "",
+    party: sv(P.party_id), gstin: P.gstin || "", no: P.no || "", date: P.date || todayLocal(), mode: "total", includes: P.taxable == null, intra: P.intra !== false,
+    base: P.taxable != null ? String(P.taxable) : Number(P.amount) > 0 ? String(P.amount) : "", rate: P.rate === undefined ? "18" : sv(P.rate), billTotal: sv(P.total), itc: P.itc !== false, itcReason: P.itcReason || "", before: false, note: "", photo: "",
   });
   const [lines, setLines] = useState([newLine("material")]);
   const [parties, setParties] = useState([]);
@@ -90,7 +91,8 @@ export default function GstInvoiceModal({ id, preset, onClose, onSaved }) {
 
   // Vendor badalte hi GSTIN khaali (pickParty) — pichhle vendor ka GSTIN naye par
   // save na ho jaye. Phir yahan naye vendor ka aata hai; likha hua / bill wala rehta hai.
-  const pickParty = (k) => { setCtx(null); setErr(""); setF((x) => ({ ...x, party: String(k || ""), gstin: "" })); };
+  // 2B ki file ka bill: GSTIN portal ka hi rahega, vendor koi bhi chuno.
+  const pickParty = (k) => { setCtx(null); setErr(""); setF((x) => ({ ...x, party: String(k || ""), gstin: P.gstin || "" })); };
   useEffect(() => {
     if (!f.party) return undefined;
     let alive = true;
