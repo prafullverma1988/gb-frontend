@@ -6118,6 +6118,26 @@ const teleName = (m) => (m && (m.machine_name || m.unit_name)) || "—";
 // Jagah naam se (chalti gaadi, 18 Oct 2026) — GPS pakka nahi
 const teleAndaza = (src) => (src === "name" ? " (" + t("machinery.tr_andaza") + ")" : "");
 const l1 = (x) => Math.round((Number(x) || 0) * 10) / 10;
+// Operator (4 Dec 2026): abhi chalu log / pichhle 30 din ka log / machine ka master —
+// kahan se aaya ye saath me, kyunki master wala purana ho sakta hai.
+const teleOperator = (m) => {
+  const o = m && m.operator;
+  if (!o) return t("machinery.tp_op_nahi");
+  return t("machinery.operator") + ": " + o.name + (o.src === "run" ? " (" + t("machinery.tp_op_run") + ")"
+    : o.src === "log" ? " (" + t("machinery.tp_op_log", { d: fmtD(o.day) }) + ")" : "");
+};
+// Naksha par pin ke upar ka card — haalat, operator, diesel, jagah
+const telePinHtml = (m) => {
+  const st = TELE_ST[m.status] || TELE_ST.chup;
+  const line = (x, c) => (x ? `<div style="margin-top:3px;color:${c || "#374151"}">${tbEsc(x)}</div>` : "");
+  return `<div style="font:12px 'Segoe UI',sans-serif;min-width:190px;max-width:260px">
+    <div style="font-weight:700;font-size:13px;color:#111827">${tbEsc(teleName(m))}</div>
+    <div style="margin-top:3px;font-weight:700;color:${st.c}">${tbEsc(st.l)}${m.repair ? `<span style="color:#C43A45"> · ${tbEsc(t("machinery.under_repair"))}</span>` : ""}</div>
+    ${m.equipment_id ? line(teleOperator(m)) : ""}
+    ${line(m.tank ? t("machinery.tel_tank_line", { l: Math.round(m.tank.est_l) }) : (!m.has_fls ? t("machinery.tp_fls_nahi") : ""))}
+    ${line(t("machinery.tp_m_period", { h: teleHrs(m.p.engine_sec), km: fmtN(l1(m.p.km)), l: fmtN(l1(m.p.consumed_l)), f: fmtN(l1(m.p.filled_l)) }))}
+    ${line((m.last.location || "—") + teleAndaza(m.last.src), "#6B7280")}</div>`;
+};
 const teleMono = { fontFamily: "monospace", fontSize: 12 };
 const teleEll = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 const teleChipBtn = (on) => ({
@@ -6396,6 +6416,7 @@ function TeleMap({ ms, sites, rg, syncAt, onOpen, height = 520 }) {
   const mapRef = useRef(null);
   const markersRef = useRef([]);
   const infoRef = useRef(null);
+  const pinInfoRef = useRef(null);
   const dayRef = useRef([]);
   const fuelRef = useRef([]);
   const siteRef = useRef([]);
@@ -6426,6 +6447,9 @@ function TeleMap({ ms, sites, rg, syncAt, onOpen, height = 520 }) {
           mapTypeControl: true, streetViewControl: false, fullscreenControl: true,
         });
         infoRef.current = new g.maps.InfoWindow();
+        // Machine ka card marker se nahi, jagah se bandha hai: pin dabte hi saare
+        // marker dobara bante hain (chuna hua bada) aur bandha card band ho jaata.
+        pinInfoRef.current = new g.maps.InfoWindow({ pixelOffset: new g.maps.Size(0, -36) });
       }
       setStatus("ok");
     }).catch(() => { if (!dead) setStatus("err"); });
@@ -6458,8 +6482,10 @@ function TeleMap({ ms, sites, rg, syncAt, onOpen, height = 520 }) {
         icon: { path: TELE_PIN, fillColor: st.c, fillOpacity: 1, strokeColor: m.unit_id === sel ? "#111827" : "#FFFFFF", strokeWeight: 2, scale: m.unit_id === sel ? 1.9 : 1.6, anchor: new g.maps.Point(12, 22) },
       });
       mk.addListener("click", () => {
-        infoRef.current.setContent(`<div style="font:12px 'Segoe UI',sans-serif;min-width:160px"><div style="font-weight:700">${teleName(m)}</div><div>${m.last.location || "—"}${teleAndaza(m.last.src)}</div></div>`);
-        infoRef.current.open(mapRef.current, mk);
+        infoRef.current.close();
+        pinInfoRef.current.setContent(telePinHtml(m));
+        pinInfoRef.current.setPosition(mk.getPosition());
+        pinInfoRef.current.open(mapRef.current);
         setSel(m.unit_id);
       });
       markersRef.current.push(mk);
@@ -6470,6 +6496,13 @@ function TeleMap({ ms, sites, rg, syncAt, onOpen, height = 520 }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, ms, sel]);
+
+  // Tareekh / filter badla: khula card naye aankde bole; machine chhan gayi to band
+  useEffect(() => {
+    if (!pinInfoRef.current || sel == null) return;
+    if (selM && selM.last && selM.last.lat != null) pinInfoRef.current.setContent(telePinHtml(selM));
+    else pinInfoRef.current.close();
+  }, [sel, selM]);
 
   // Site ke ghere (site_geofences)
   useEffect(() => {
@@ -6635,6 +6668,7 @@ function TeleMap({ ms, sites, rg, syncAt, onOpen, height = 520 }) {
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: T.t1 }}>{teleName(selM)}</span>
               <Pill label={(TELE_ST[selM.status] || TELE_ST.chup).l} c={(TELE_ST[selM.status] || TELE_ST.chup).c} bg={(TELE_ST[selM.status] || TELE_ST.chup).bg} />
+              {selM.repair && <Pill label={t("machinery.under_repair")} c={T.red} bg={T.redL} />}
               <span style={{ fontSize: 11, color: T.t4 }}>
                 {[selM.machine_name ? selM.unit_name : null, selM.city_name, selM.site && selM.site.label].filter(Boolean).join(" · ")}
               </span>
@@ -6646,6 +6680,7 @@ function TeleMap({ ms, sites, rg, syncAt, onOpen, height = 520 }) {
               <Btn size="sm" onClick={() => onOpen(selM.unit_id)}>{t("machinery.tp_m_poora")}</Btn>
             </div>
           </div>
+          {selM.equipment_id ? <div style={{ fontSize: 11.5, color: T.t2 }}>{teleOperator(selM)}</div> : null}
           <div style={{ fontSize: 11.5, color: T.t2 }}>
             {t("machinery.tp_m_period", { h: teleHrs(selM.p.engine_sec), km: fmtN(l1(selM.p.km)), l: fmtN(l1(selM.p.consumed_l)), f: fmtN(l1(selM.p.filled_l)) })}
           </div>
@@ -8605,6 +8640,13 @@ function MachineRequestsTab({ fleet, projects, cities, onChanged }) {
 }
 
 // openAt = Settings ke "Kholo" card se — "msettings"
+// Fleet list ka GPS filter (4 Dec 2026) — ginti aur list isi se. m.gps server se.
+const GPS_F = {
+  on: (m) => !!(m.gps && m.gps.on),
+  fls: (m) => !!(m.gps && m.gps.fls),
+  no: (m) => !(m.gps && m.gps.on),
+};
+
 function MachineryModule({ openAt } = {}) {
   const [tab, setTab] = useState(openAt || "fleet");
   // Machine Requests tab ka badge — kitni request abhi faisle ka intezaar kar rahi
@@ -8633,6 +8675,7 @@ function MachineryModule({ openAt } = {}) {
   const [cities, setCities] = useState([]);
   const [fCity, setFCity] = useState("");
   const [fQ, setFQ] = useState("");
+  const [fGps, setFGps] = useState("");   // "" | on | fls | no — GPS_F (4 Dec 2026)
 
   // Reports ka apna date range — Fleet/Reminders par date ka koi matlab nahi,
   // aur report kholte hi poora itihaas maangna bhaari padta hai.
@@ -8732,13 +8775,14 @@ function MachineryModule({ openAt } = {}) {
     const qReg = normReg(fQ);
     return fleet.filter((m) => {
       if (fCity && String(m.city_id || "") !== String(fCity)) return false;
+      if (fGps && !GPS_F[fGps](m)) return false;
       if (!q) return true;
       if (String(m.name || "").toLowerCase().includes(q)) return true;
       if (String(m.code || "").toLowerCase().includes(q)) return true;
       if (capOf(m).toLowerCase().includes(q)) return true;    // "500 cft" se bhi (4 Oct 2026)
       return !!qReg && normReg(m.registration_no).includes(qReg);
     });
-  }, [fleet, fCity, fQ]);
+  }, [fleet, fCity, fQ, fGps]);
   const active = due.filter((d) => !d.snoozed);
   const expired = active.filter((d) => d.days < 0);
 
@@ -8865,11 +8909,21 @@ function MachineryModule({ openAt } = {}) {
                         <option value="">{t("machinery.sab_city")}</option>
                         {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </PickSelect>
+                      {/* GPS / fuel sensor wali machine — sirf jab kisi par GPS ho */}
+                      {fleet.some(GPS_F.on) && (
+                        <PickSelect value={fGps} onChange={(e) => setFGps(e.target.value)}
+                          style={{ padding: "7px 10px", borderRadius: 7, border: `1.5px solid ${fGps ? T.ind : T.b1}`, fontSize: 12, fontFamily: "inherit", color: T.t1, background: T.surface, outline: "none" }}>
+                          <option value="">{t("machinery.gps_f_sab")}</option>
+                          <option value="on">{t("machinery.gps_f_on", { n: fleet.filter(GPS_F.on).length })}</option>
+                          <option value="fls">{t("machinery.gps_f_fls", { n: fleet.filter(GPS_F.fls).length })}</option>
+                          <option value="no">{t("machinery.gps_f_no", { n: fleet.filter(GPS_F.no).length })}</option>
+                        </PickSelect>
+                      )}
                       <input value={fQ} onChange={(e) => setFQ(e.target.value)} placeholder={t("machinery.naam_ya_gadi_no_se_khojo")}
                         style={{ flex: 1, minWidth: 190, padding: "7px 11px", borderRadius: 7, border: `1.5px solid ${fQ ? T.ind : T.b1}`, fontSize: 12, fontFamily: "inherit", color: T.t1, background: T.surface, outline: "none" }} />
                       <span style={{ fontSize: 11.5, color: T.t4 }}>{t("machinery.n_machine", { n: fleetShown.length })}</span>
-                      {(fCity || fQ) && (
-                        <button type="button" onClick={() => { setFCity(""); setFQ(""); }}
+                      {(fCity || fQ || fGps) && (
+                        <button type="button" onClick={() => { setFCity(""); setFQ(""); setFGps(""); }}
                           style={{ background: "none", border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, color: T.ind }}>
                           {t("common.clear")}
                         </button>
@@ -8899,6 +8953,7 @@ function MachineryModule({ openAt } = {}) {
                             <div style={{ fontSize: 10.5, color: T.t4 }}>
                               {m.owned ? t("machinery.owned") : (m.default_vendor_name || t("machinery.rented"))}
                               {capOf(m) ? " · " + capOf(m) : ""}
+                              {GPS_F.on(m) ? " · " + (m.gps.fls ? t("machinery.gps_tag_fls") : t("machinery.gps_tag")) : ""}
                               {m.trip_since && <b style={{ color: T.ind }}> · {t("triprate.fleet_tag", { d: trFrom(m.trip_since) })}</b>}
                             </div>
                           </div>

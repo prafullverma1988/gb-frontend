@@ -93,6 +93,10 @@ function TabSite({ project }) {
   const [rejOpen, setRejOpen] = useState(false);
   const [labOpen, setLabOpen] = useState(null);   // labour ki kaunsi line khuli hai (naam-wise dropdown)
   const [rejText, setRejText] = useState("");
+  // Wapas kholna (4 Dec 2026): null | "reopen" | "refuse" — wajah ka dabba
+  const [reo, setReo]         = useState(null);
+  const [reoText, setReoText] = useState("");
+  useEffect(() => { setReo(null); setReoText(""); }, [date]);
 
   // Pichhle 60 din ki DPR — sirf isliye ki tareekh ki patti par rang aa sake.
   useEffect(() => {
@@ -162,6 +166,20 @@ function TabSite({ project }) {
     else flash((r && r.message) || t("site.approve_failed"));
   };
 
+  // Wapas kholna — kaun kya kar sakta hai ye server batata hai (approval.reopen):
+  // direct = seedha khule, ask = approver ko request, pending = request aayi hui.
+  const reopen = day?.approval?.reopen || null;
+  const sendReopen = async (kind, text) => {
+    if (!day?.dpr?.id || busy) return;
+    setBusy(true);
+    const r = await (kind === "refuse"
+      ? api.post(`/dpr/${day.dpr.id}/reopen-refuse`, { remark: text })
+      : api.post(`/dpr/${day.dpr.id}/reopen`, text ? { reason: text } : {})).catch(() => null);
+    setBusy(false);
+    if (r && r.success) { setReo(null); setReoText(""); flash(r.message, "ok"); load(); loadAppr(); }
+    else flash((r && r.message) || t("site.reopen_nahi_hua"));
+  };
+
   // copy = "client" → sirf wo hisse jo is project ki client copy me tick hain.
   const downloadPdf = async (copy) => {
     if (busy) return;
@@ -177,6 +195,9 @@ function TabSite({ project }) {
 
   const a = day?.assembled;
   const st = (STATUS[day?.status] || STATUS.none)();
+  // Approve ke baad khuli thi — sudharne wale ko wajah dikhe
+  const lastTrail = (day?.approval?.trail || []).slice(-1)[0];
+  const reopened = day?.status === "draft" && lastTrail?.action === "reopen" && !lastTrail.old ? lastTrail : null;
   const canAct = day?.status === "submitted" && (day?.approval ? !!day.approval.can_act : canApproveDpr());
   const showAppr = canApproveDpr() || (appr.pending && appr.pending.length > 0);
   const nPending = (appr.pending || []).length;
@@ -234,7 +255,9 @@ function TabSite({ project }) {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: T.t1 }}>{dayLabel(it.report_date)}</div>
               <div style={{ fontSize: 11.5, color: T.t4, marginTop: 2 }}>
-                {it.status === "approved"
+                {it.reopen_request && mode === "pending"
+                  ? t("site.reopen_request_x", { who: it.reopen_request.by || "—", why: it.reopen_request.reason || "—" })
+                  : it.status === "approved"
                   ? t("site.approved_by") + " " + (it.approved_by || "")
                   : [it.submitted_by ? t("site.bheja_x_ne", { who: it.submitted_by }) : null,
                      it.level && it.max ? t("site.level_n_of_m", { n: it.level, m: it.max }) : null].filter(Boolean).join(" · ")}
@@ -333,6 +356,14 @@ function TabSite({ project }) {
               </div>
             )}
           </div>}
+          {((day?.status === "submitted" && !canAct && reopen?.direct)
+            || (day?.status === "approved" && !reopen?.pending && (reopen?.direct || reopen?.ask))) && (
+            <button onClick={() => (day.status === "submitted" ? sendReopen("reopen", "") : setReo((v) => (v ? null : "reopen")))} disabled={busy}
+              style={{ padding: "6px 13px", borderRadius: 7, background: T.surface, color: T.t2, border: `1px solid ${T.b2}`,
+                fontSize: 11.5, fontWeight: 700, cursor: busy ? "default" : "pointer", fontFamily: "inherit" }}>
+              {t("site.wapas_kholo")}
+            </button>
+          )}
           {canAct && (
             <button onClick={() => setRejOpen((v) => !v)} disabled={busy}
               style={{ padding: "6px 13px", borderRadius: 7, background: T.surface, color: T.red, border: `1px solid ${T.redM}`,
@@ -354,6 +385,41 @@ function TabSite({ project }) {
         <div style={{ ...card, background: T.redL, border: `1px solid ${T.redM}`, color: T.red, fontSize: 12.5, padding: "9px 13px", marginBottom: 12 }}>
           <b>{t("site.wapas_aayi")}</b> — {day.approval.reject_reason}
           <span style={{ color: T.t3 }}> · {t("site.sudhar_ke_bhejo")}</span>
+        </div>
+      )}
+      {reopened && (
+        <div style={{ ...card, background: T.ambL, border: `1px solid ${T.ambM}`, color: T.t2, fontSize: 12.5, padding: "9px 13px", marginBottom: 12 }}>
+          {t("site.approved_khuli_x", { who: reopened.name || "—", why: reopened.remark || "—" })}
+          <span style={{ color: T.t3 }}> · {t("site.sudhar_ke_bhejo")}</span>
+        </div>
+      )}
+      {day?.status === "approved" && reopen?.pending && (
+        <div style={{ ...card, background: T.ambL, border: `1px solid ${T.ambM}`, color: T.t2, fontSize: 12.5, padding: "9px 13px", marginBottom: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ flex: 1, minWidth: 220 }}>{t("site.reopen_request_x", { who: reopen.pending.by_name || "—", why: reopen.pending.reason || "—" })}</span>
+          {reopen.direct ? (
+            <>
+              <button onClick={() => setReo((v) => (v ? null : "refuse"))} disabled={busy}
+                style={{ padding: "6px 13px", borderRadius: 7, background: T.surface, color: T.red, border: `1px solid ${T.redM}`, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{t("site.mana_karo")}</button>
+              <button onClick={() => sendReopen("reopen", "")} disabled={busy}
+                style={{ padding: "6px 13px", borderRadius: 7, background: T.ind, color: "white", border: "none", fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{t("site.wapas_kholo")}</button>
+            </>
+          ) : <span style={{ color: T.t3 }}>{t("site.approver_ka_intezaar")}</span>}
+        </div>
+      )}
+      {reo && day?.status === "approved" && (
+        <div style={{ ...card, padding: "10px 13px", marginBottom: 12 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input value={reoText} autoFocus maxLength={300} onChange={(e) => setReoText(e.target.value)}
+              placeholder={reo === "refuse" ? t("site.mana_wajah") : t("site.reopen_wajah_hint")}
+              aria-label={reo === "refuse" ? t("site.mana_wajah") : t("site.reopen_wajah")}
+              style={{ flex: 1, padding: "7px 10px", borderRadius: 7, border: `1px solid ${T.b2}`, fontSize: 12.5, fontFamily: "inherit" }} />
+            <button onClick={() => sendReopen(reo, reoText.trim())} disabled={busy || !reoText.trim()}
+              style={{ padding: "7px 14px", borderRadius: 7, background: !reoText.trim() ? T.t4 : reo === "refuse" ? T.red : T.ind, color: "white", border: "none",
+                fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              {reo === "refuse" ? t("site.mana_karo") : reopen?.direct ? t("site.wapas_kholo") : t("site.request_bhejo")}
+            </button>
+          </div>
+          {reo === "reopen" && <div style={{ fontSize: 11, color: T.t4, marginTop: 6 }}>{reopen?.direct ? t("site.reopen_note_direct") : t("site.reopen_note_ask")}</div>}
         </div>
       )}
       {rejOpen && canAct && (
