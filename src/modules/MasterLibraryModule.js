@@ -16,6 +16,7 @@ import { loadPartyCategories, dropPartyCategoryCache, defaultCategories, partyCa
   selectionToPayload, toRoleKey, PCAT_MAX } from "../utils/partyCategories";
 import { canAny } from "../utils/perms";
 import UnitCardEditor, { unitCardProblem, cleanCard } from "../components/UnitCardEditor";
+import MaterialNameHint from "../components/MaterialNameHint";
 import { loadUnitCards } from "../components/grn/weigh";
 import { dropUnitCardCache } from "../components/UnitConv";
 import uploadManager from "../utils/uploadManager";
@@ -324,11 +325,12 @@ function DataTable({ columns, data, onEdit, onDelete, onRowClick, hideActions, n
   );
 }
 
-function ModalFooter({ onClose, onSave, saveLabel = "Save" }) {
+// disabled — save chal raha ho (do click = do row) ya naam pehle se ho (5 Dec 2026).
+function ModalFooter({ onClose, onSave, saveLabel = "Save", disabled = false }) {
   return (
     <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20, paddingTop: 16, borderTop: `1px solid ${T.borderLight}` }}>
       <button onClick={onClose} style={{ padding: "10px 20px", borderRadius: 8, border: `1.5px solid ${T.border}`, background: "white", fontSize: 13, fontWeight: 600, color: T.textMid, cursor: "pointer" }}>{t("common.cancel")}</button>
-      <button onClick={onSave} style={{ padding: "10px 24px", borderRadius: 8, background: `linear-gradient(135deg, ${T.blue}, ${T.blueMid})`, color: "white", fontSize: 13, fontWeight: 600, border: "none", cursor: "pointer" }}>{saveLabel}</button>
+      <button onClick={onSave} disabled={disabled} style={{ padding: "10px 24px", borderRadius: 8, background: `linear-gradient(135deg, ${T.blue}, ${T.blueMid})`, color: "white", fontSize: 13, fontWeight: 600, border: "none", cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1 }}>{saveLabel}</button>
     </div>
   );
 }
@@ -932,7 +934,23 @@ function MaterialMasterSection() {
     });
     setShowModal(true);
   };
+  // ── Naam pehle se hai? (5 Dec 2026, components/MaterialNameHint.js) ──
+  // Edit me naam na badla ho to kuch nahi dikhate (apna hi naam).
+  const [dup, setDup] = useState({ blocked: false });
+  const nameChanged = !editing || form.name.trim().toLowerCase() !== String(editing.name || "").trim().toLowerCase();
+  const nameBlocked = nameChanged && dup.blocked;
+  // List wali poori row se kholo (sujhaav me sirf naam/unit/code aata hai —
+  // usse form bharte to GST / rate khaali ho jaate).
+  const openExisting = async (m) => {
+    let full = materials.find((x) => x.id === m.id);
+    if (!full) {
+      const r = await api.get("/library/materials?search=" + encodeURIComponent(m.name)).catch(() => null);
+      full = r && r.success && Array.isArray(r.data) ? r.data.find((x) => x.id === m.id) : null;
+    }
+    if (full) openEdit(full);
+  };
   const save = async () => {
+    if (saving) return;
     if (!form.name.trim()) return alert(t("master_library.material_name_required"));
     const cardErr = unitCardProblem(card);
     if (cardErr) return alert(cardErr);
@@ -1034,6 +1052,11 @@ function MaterialMasterSection() {
           <FormField label={t("master_library.material_name")} value={form.name} onChange={v => upd("name", v)} placeholder={t("master_library.e_g_opc_cement_53_grade")} half required />
           <FormField label={t("common.code")} value={form.code} onChange={v => upd("code", v)} placeholder={t("master_library.mat_001")} half />
         </div>
+        <div style={{ marginTop: -6, marginBottom: 14 }}>
+          <MaterialNameHint name={nameChanged ? form.name : ""} exceptId={editing?.id} pickLabel={t("matdup.open")}
+            onPick={openExisting} onState={setDup} canRestore={lc("create")}
+            onRestored={async (row) => { await reload(); openEdit(row); }} />
+        </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
           <FormSelect label={t("common.category")} value={form.category} onChange={v => upd("category", v)} options={catNames} half required />
           <FormSelect label={t("common.unit")} value={form.unit} onChange={v => upd("unit", v)} options={unitOpts} half required />
@@ -1061,7 +1084,7 @@ function MaterialMasterSection() {
           <UnitCardEditor value={card} onChange={(c) => { setCard(c); setCardDirty(true); }} suggested={cardSug}
             baseUnit={form.unit} unitList={baseUnitOpts.map((o) => o.value)} />
         </div>
-        <ModalFooter onClose={() => setShowModal(false)} onSave={save} saveLabel={saving ? "Saving..." : editing ? "Update Material" : "Add Material"} />
+        <ModalFooter onClose={() => setShowModal(false)} onSave={save} disabled={saving || nameBlocked} saveLabel={saving ? "Saving..." : editing ? "Update Material" : "Add Material"} />
       </Modal>
     </div>
   );

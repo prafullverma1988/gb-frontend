@@ -357,6 +357,9 @@ const GrnReceive = forwardRef(function GrnReceive({
     if (!dGlobal.challan) { alert(t("material.challan_number_daalo")); return; }
     const valid = dRows.filter(r => r.item_name && Number(r.qty) > 0);
     if (!valid.length) { alert(t("material.kam_se_kam_ek_material_qty")); return; }
+    // Store: har line Library ka material (5 Dec 2026) — warna server naya bana deta.
+    const offLib = isWh && valid.find(r => !libFind(r.item_name));
+    if (offLib) { alert(t("grn.pick_from_library", { name: offLib.item_name })); return; }
     // Unit stock wali se alag (wazan nahi) aur "1 {unit} = kitne {stock}" khaali →
     // yahin rok, row par laal (10 Oct 2026, D.4). Server bhi yahi rokta hai.
     const needRow = valid.find(r => (convOf(r) || {}).need);
@@ -771,13 +774,25 @@ const GrnReceive = forwardRef(function GrnReceive({
         const cv = row.item_name ? convOf(row) : null;
         return (
           <div key={row.id} style={{ display: "grid", gridTemplateColumns: dCols, gap: 7, padding: "6px 8px", alignItems: "center", borderBottom: i < dRows.length - 1 ? "1px dashed " + T.b1 : "none" }}>
-            <div>
-              <input value={row.item_name}
-                onChange={e => { const v = e.target.value; const m = libFind(v); setDRow(row.id, { item_name: v, unit: m?.unit || row.unit, factor: "", _factorErr: false }); }}
-                onBlur={e => fetchLastRate(row.id, e.target.value.trim())}
-                placeholder={t("material.e_g_cement_opc_53")} list={"grn_lib_" + i} style={{ ...inpS, fontSize: 12.5, padding: "7px 9px" }} />
-              <datalist id={"grn_lib_" + i}>{lib.map(m => <option key={m.id || m.name} value={m.name} />)}</datalist>
-            </div>
+            {isWh ? (
+              // Store: material SIRF Library se (5 Dec 2026, Prafull — phone jaisa).
+              // Pehle naam khula tha aur galat / naya likha naam chupchaap Library me
+              // naya material bana deta tha. Naya ho to yahin "+ Add New" (naam ke
+              // sujhaav ke saath — components/MaterialNameHint.js).
+              <div>
+                <LibrarySelect type="material" compact value={row.item_name} placeholder={t("material.e_g_cement_opc_53")}
+                  onChange={v => { const m = libFind(v); setDRow(row.id, { item_name: v, unit: m?.unit || row.unit, factor: "", _factorErr: false }); if (v) fetchLastRate(row.id, v); }}
+                  onAdded={m => { if (!m || !m.name) return; setLib(p => (p.some(x => x.id === m.id) ? p : [...p, m])); if (m.unit) setDRow(row.id, { unit: m.unit }); }} />
+              </div>
+            ) : (
+              <div>
+                <input value={row.item_name}
+                  onChange={e => { const v = e.target.value; const m = libFind(v); setDRow(row.id, { item_name: v, unit: m?.unit || row.unit, factor: "", _factorErr: false }); }}
+                  onBlur={e => fetchLastRate(row.id, e.target.value.trim())}
+                  placeholder={t("material.e_g_cement_opc_53")} list={"grn_lib_" + i} style={{ ...inpS, fontSize: 12.5, padding: "7px 9px" }} />
+                <datalist id={"grn_lib_" + i}>{lib.map(m => <option key={m.id || m.name} value={m.name} />)}</datalist>
+              </div>
+            )}
             <input type="number" value={row.qty} onChange={e => setDRow(row.id, { qty: e.target.value })} placeholder="0" style={{ ...inpS, fontSize: 12.5, padding: "7px 9px" }} />
             <PickSelect value={unit} onChange={e => setDRow(row.id, { unit: e.target.value, factor: "", _factorErr: false })} style={{ ...inpS, fontSize: 12.5, padding: "7px 9px", cursor: "pointer" }}>
               {unitOptions(uoms.length ? uoms : UNITS_MR.map(u => ({ symbol: u })), [unit, lm?.unit]).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}

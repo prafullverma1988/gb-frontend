@@ -27,6 +27,7 @@ import { useState, useEffect, useCallback } from "react";
 import PickSelect from "./PickSelect";
 import api from "../config/api";
 import SearchSelect from "./SearchSelect";
+import MaterialNameHint from "./MaterialNameHint";
 import { t } from "../i18n";
 import { canAny } from "../utils/perms";
 
@@ -279,6 +280,8 @@ export default function LibrarySelect({
   }, [showAdd, cfg]);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
+  // Material: naam pehle se hai / hataya hua → Save band (5 Dec 2026, MaterialNameHint).
+  const [nameBlocked, setNameBlocked] = useState(false);
 
   // Subscribe to cache updates so all instances refresh together
   useEffect(() => {
@@ -322,9 +325,23 @@ export default function LibrarySelect({
     options.unshift({ key: value, label: value, _raw: { name: value, _ghost: true } });
   }
 
+  // Sujhaav se purana material liya / hataya hua wapas chalu kiya → wahi select.
+  const takeExisting = (m, restored) => {
+    if (!m || !m.name) return;
+    if (restored || !items.some((it) => it.id === m.id)) {
+      cacheEntry.items = [...(cacheEntry.items || []).filter((it) => it.id !== m.id), { id: m.id, name: m.name, unit: m.unit }]
+        .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      cacheEntry.listeners.forEach((fn) => fn());
+    }
+    onChange && onChange(m.name);
+    if (restored) onAdded && onAdded(m);
+    setShowAdd(false);
+    setForm({});
+  };
+
   const handleAdd = async () => {
     const name = (form.name || "").trim();
-    if (!name) return;
+    if (!name || saving || nameBlocked) return;
     if (items.some((it) => (it.name || "").toLowerCase() === name.toLowerCase())) {
       alert(t("library_select.this_label_already_exists_in_library", { label: cfg.label }));
       return;
@@ -431,6 +448,12 @@ export default function LibrarySelect({
               </div>
             ))}
           </div>
+          {type === "material" && (
+            <div style={{ marginTop: -2, marginBottom: 7 }}>
+              <MaterialNameHint name={form.name || ""} pickLabel={t("matdup.use")} onState={(s) => setNameBlocked(!!s.blocked)}
+                onPick={(m) => takeExisting(m, false)} onRestored={(row) => takeExisting(row, true)} />
+            </div>
+          )}
           <div style={{ display: "flex", gap: 6 }}>
             <button
               type="button"
@@ -441,12 +464,12 @@ export default function LibrarySelect({
             </button>
             <button
               type="button"
-              disabled={saving || !(form.name || "").trim()}
+              disabled={saving || nameBlocked || !(form.name || "").trim()}
               onClick={handleAdd}
               style={{
                 ...btnPrimary,
-                background: saving || !(form.name || "").trim() ? "#94A3B8" : "#2563EB",
-                cursor: saving || !(form.name || "").trim() ? "not-allowed" : "pointer",
+                background: saving || nameBlocked || !(form.name || "").trim() ? "#94A3B8" : "#2563EB",
+                cursor: saving || nameBlocked || !(form.name || "").trim() ? "not-allowed" : "pointer",
               }}
             >
               {saving ? t("common.saving") : t("library_select.save_use")}
