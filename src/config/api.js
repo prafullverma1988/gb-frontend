@@ -201,35 +201,60 @@ api.postRaw = (endpoint, buffer, headers, opts) => api(endpoint, {
   ...(opts || {}),
 });
 
-// ── Mobile + Password ────────────────────────────────────────
-api.loginPassword = async (mobile, password) => {
-  const res  = await fetch(`${API_BASE}/auth/login/password`, { method:"POST", headers:{"Content-Type":"application/json","X-Lang":getLang()}, body:JSON.stringify({mobile,password}) });
-  const data = await res.json();
-  if (data.success && data.token) saveAuth(data.token, data.user, data.companies);
-  return data;
+// ── Login ki request (5 Dec 2026, phone app jaisa) ───────────
+// Pehle seedha fetch tha — na timeout, na dobara koshish; net toota to
+// "Failed to fetch" (English) screen par aata, aur diagnostic me call darj
+// nahi hoti thi. Ab 3 koshish (15 / 20 / 25 s), sirf net ki galti par; server
+// ka jawab (401 / 404…) jaisa ka waisa. OTP ka MSG91 token App.js rakhta hai
+// aur server 15 min yaad rakhta hai — dobara koshish me OTP phir nahi maangna.
+const AUTH_TIMEOUTS = [15000, 20000, 25000];
+const AUTH_WAITS = [800, 2000];
+const offlineNow = () => typeof navigator !== "undefined" && navigator.onLine === false;
+const authPost = async (path, body) => {
+  const attempt = async (ms) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    try {
+      const res = await fetch(`${API_BASE}${path}`, {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Lang": getLang() },
+        body: JSON.stringify(body), signal: ctrl.signal,
+      });
+      if (!res.ok) recordFailedCall("POST", path, res.status);
+      let data;
+      try { data = await res.json(); }
+      catch (_) { return { success: false, message: t("common.error.bad_response", { status: res.status }) }; }
+      if (!res.ok && data && data.success === undefined) data.success = false;
+      return data;
+    } finally { clearTimeout(timer); }
+  };
+  let last = null;
+  for (let i = 0; i < AUTH_TIMEOUTS.length; i++) {
+    if (i) await new Promise((r) => setTimeout(r, AUTH_WAITS[i - 1]));
+    try { return await attempt(AUTH_TIMEOUTS[i]); }
+    catch (err) {
+      last = err;
+      recordFailedCall("POST", path, 0);
+      if (offlineNow()) break;
+    }
+  }
+  const offline = offlineNow();
+  const aborted = !!(last && last.name === "AbortError");
+  return { success: false, _network: true, _offline: offline, _aborted: aborted,
+    message: t(offline ? "login.net_band" : aborted ? "login.net_slow" : "login.net_fail") };
 };
+const authSave = (data) => { if (data && data.success && data.token) saveAuth(data.token, data.user, data.companies); return data; };
+
+// ── Mobile + Password ────────────────────────────────────────
+api.loginPassword = async (mobile, password) => authSave(await authPost("/auth/login/password", { mobile, password }));
 
 // ── Mobile + OTP: request OTP ────────────────────────────────
-api.requestOtp = async (mobile) => {
-  const res  = await fetch(`${API_BASE}/auth/otp/request`, { method:"POST", headers:{"Content-Type":"application/json","X-Lang":getLang()}, body:JSON.stringify({mobile}) });
-  return await res.json();
-};
+api.requestOtp = async (mobile) => authPost("/auth/otp/request", { mobile });
 
 // ── Mobile + OTP: verify OTP & login ─────────────────────────
-api.loginOtp = async (mobile, otp, accessToken) => {
-  const res  = await fetch(`${API_BASE}/auth/login/otp`, { method:"POST", headers:{"Content-Type":"application/json","X-Lang":getLang()}, body:JSON.stringify({mobile,otp,accessToken}) });
-  const data = await res.json();
-  if (data.success && data.token) saveAuth(data.token, data.user, data.companies);
-  return data;
-};
+api.loginOtp = async (mobile, otp, accessToken) => authSave(await authPost("/auth/login/otp", { mobile, otp, accessToken }));
 // Multi-company login: after login returns multi_company, the user picks a
 // company → exchange the pending token for a real auth token.
-api.loginSelect = async (pending, user_id, company_id) => {
-  const res  = await fetch(`${API_BASE}/auth/login/select`, { method:"POST", headers:{"Content-Type":"application/json","X-Lang":getLang()}, body:JSON.stringify({ pending, user_id, company_id }) });
-  const data = await res.json();
-  if (data.success && data.token) saveAuth(data.token, data.user, data.companies);
-  return data;
-};
+api.loginSelect = async (pending, user_id, company_id) => authSave(await authPost("/auth/login/select", { pending, user_id, company_id }));
 // password = same mobile wale doosre account ka password — sirf tab jab server
 // SWITCH_PROOF_REQUIRED bole (us account ka saboot, SEC-09).
 api.switchCompany = async (companyId, password) => {

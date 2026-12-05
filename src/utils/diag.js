@@ -49,7 +49,12 @@ const cleanPath = (p) => {
   } catch (_) { return ""; }
 };
 
+// MSG91 OTP widget ka "TraceIQ" (pass.hostnsoft.com) kuch device par RSA fail
+// hokar 6 laal line chhapta hai — login par asar nahi, par bug report me asli
+// galti chhup jaati thi (5 Dec 2026). Inhe darj nahi karte.
+const VENDOR_NOISE = /RSA encryption failed|Common causes:|Data too large for RSA|Key format issue \(should be SPKI|Hash algorithm mismatch|Data size is large for RSA|smaller data or hybrid encryption|TraceIQ/i;
 export function recordError(msg) {
+  if (VENDOR_NOISE.test(String(msg || ""))) return;
   push(errors, { t: now(), msg: clip(msg) }, MAX_ERRORS);
 }
 

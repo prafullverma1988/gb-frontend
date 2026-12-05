@@ -491,8 +491,10 @@ function LoginScreen({onLogin}){
     resetMsgs();setLoading(true);
     try{
       const res=await api.requestOtp(mobile);   // backend: account-exists check
-      if(!res||!res.success){setError((res&&res.message)||"Could not send OTP");setLoading(false);return;}
-      const mode=res.otp_mode||(res.dev_otp?"dev":"widget");
+      // Is pehli jaanch par net ki hichki OTP na roke (phone app jaisa, 5 Dec 2026):
+      // MSG91 widget OTP bhejta hai, aur khaata /auth/login/otp par phir jaancha jaata hai.
+      if(!res||(!res.success&&!res._network)){setError((res&&res.message)||"Could not send OTP");setLoading(false);return;}
+      const mode=res.success?(res.otp_mode||(res.dev_otp?"dev":"widget")):"widget";
       setOtpMode(mode);
       if(mode==="widget"){
         await loadOtpWidget();
