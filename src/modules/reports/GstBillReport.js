@@ -368,6 +368,10 @@ export default function GstBillReport() {
                                     <td style={{ ...td, color: T.t1 }}>{inr(p.amount)}</td>
                                     <td style={td} onClick={(e) => e.stopPropagation()}>
                                       <GstCell p={p} canEdit={canEdit} onSaved={() => afterSave(r.party_id)} />
+                                      {/* Phase E: jo hissa GST-bill wale bill me laga wo hamesha "lena hai" me ginta hai */}
+                                      {Number(p.gst_covered) > 0.005 && (
+                                        <div style={{ fontSize: 10.5, color: T.t4, marginTop: 2 }} title={t("fin_gstb.covered_tip")}>{t("fin_gstb.covered_note", { amt: inr(p.gst_covered) })}</div>
+                                      )}
                                     </td>
                                   </tr>
                                 ))}

@@ -18923,6 +18923,27 @@ const dict = {
   "plant_order.waiting": "{who} ka wait ho raha hai",
   "plant_order.reject_why": "Reject ki wajah likho (zaroori)",
   "plant_order.reject_need": "Reject karne ke liye wajah likhna zaroori hai",
+  // GST Phase E — bill / Petty Cash ke saath GST bill (components/GstBillStrip.js)
+  "fin_gstb.q": "GST bill hai?",
+  "fin_gstb.pay_vendor": "Vendor ko dena",
+  "fin_gstb.paid": "Diya",
+  "fin_gstb.zero_hint": "GST 0% hai — bill par GST nahi likha ho tabhi 0 rakho, warna sahi % daalo",
+  "fin_gstb.gstin_text_hint": "Dukaan ke bill par likha GSTIN daalo",
+  "fin_gstb.covered_hint": "{amt} GST bill wale bill me lag raha hai — GST Bill report me apne aap gina jayega",
+  "fin_gstb.covered_note": "{amt} bill wale hisse se",
+  "fin_gstb.covered_tip": "Ye payment jis bill me laga uska GST bill pehle se juda hai — utna hissa hamesha \"lena hai\" me ginta hai",
+  "fin_gstb.linked_banner": "Ye GST bill {txn} se bana hai — badalna ho to wahin se badlo",
+  "fin_gstb.will_unlink": "Save karte hi is bill ka GST bill hat jayega",
+  "fin_gstb.d_title": "GST bill",
+  "fin_gstb.d_line": "Bill {no} · {date}",
+  "fin_gstb.d_gstin": "GSTIN {gstin}",
+  "fin_gstb.d_total_mode": "GST {rate}% poore bill par",
+  "fin_gstb.d_items_mode": "Material-wise GST",
+  "fin_gstb.d_incl": "Amount me GST shamil",
+  "fin_gstb.d_excl": "GST alag se juda",
+  "fin_gstb.d_no_itc": "ITC nahi lena",
+  "fin_gstb.drop": "GST bill hatao",
+  "fin_gstb.petty_edit_hint": "Rakam badli to GST bill nayi rakam par (GST shamil maan kar) apne aap badlega",
 };
 
 export default dict;

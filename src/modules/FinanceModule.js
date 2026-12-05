@@ -5,6 +5,7 @@ import PickSelect from "../components/PickSelect";
 import PayWatchHint from "../components/PayWatchHint";
 import TransactionDetailDrawer from "../components/TransactionDetailDrawer";
 import LibrarySelect from "../components/LibrarySelect";
+import GstBillStrip, { gstInit, gstDerive } from "../components/GstBillStrip";
 import api from "../config/api";
 import apiCache from "../utils/apiCache";
 import useDebounce from "../utils/useDebounce";
@@ -1608,6 +1609,9 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   const [gstTouched,setGstTouched]=useState(false);
   const [gstOnPick,setGstOnPick]=useState(false);
   const [gstAmtPick,setGstAmtPick]=useState(null);   // null = poora payment amount
+  // GST Phase E (5 Dec 2026): vendor ka GST bill isi entry ke saath — Material
+  // Purchase Bill aur Petty Cash. Patti + hisaab components/GstBillStrip.js me.
+  const [gstInv,setGstInv]=useState(()=>gstInit());
   // Petty Cash (28 Nov 2026) — mobile wallet ke "Site kharch" jaisa: Quick / Material
   // tab, party Library se YA likha naam, material ki line (stock me jaati hain),
   // "Actual paid" (round-off / discount) aur dukaan ki parchi ki photo se bharna.
@@ -1956,7 +1960,20 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   // (GET /finance/parties/:id/advance). Save par backend khud jodta hai.
   const [advPreview,setAdvPreview]=useState(null);
   const [savedNote,setSavedNote]=useState("");
-  const advBillAmt=isMaterial?grandTotal:isSubcon?subTotal:0;
+  // Bill ki line ki rakam — payload ki line_items aur GST patti dono yahi lete hain
+  const matBillAmt=(r)=>{ const useAlt=r.altOn&&Number(r.alt_qty)>0&&!!r.alt_unit; return Number(r.total)||(useAlt?parseFloat(r.alt_qty):(parseFloat(r.qty)||0))*(parseFloat(r.rate)||0); };
+  // GST patti: line = wahi jo line_items me jaati hai, usi kram me. Default % = Library ke material ka (khaali = 0).
+  const libGst=(name)=>{ const m=matLib.find(x=>(x.name||"").trim().toLowerCase()===String(name||"").trim().toLowerCase()); return m?m.gst_rate:null; };
+  const gstShow=isMaterial||isSiteExpense;
+  const gstLines=isMaterial?rows.filter(r=>r.material&&r.qty&&r.rate).map(r=>({key:r.id,name:r.material,amount:Math.round(matBillAmt(r)*100)/100,defRate:libGst(r.material)}))
+    :peMat?peLive.map(l=>({key:l.k,name:String(l.material).trim(),amount:Math.round((Number(l.qty)||0)*(Number(l.rate)||0)*100)/100,defRate:libGst(l.material)})):[];
+  // Petty Cash: diya = likha amount (Shamil) ya "Actual paid"; Alag se me GST upar se judta hai
+  const gstBillTotal=!isSiteExpense?null:peMat?(Number(peActual)>0?Number(peActual):(gstInv.includes?peTotal:null)):(gstInv.includes&&Number(payAmt)>0?Number(payAmt):null);
+  const gstPartyId=isMaterial||(isSiteExpense&&pePartyMode==="lib")?(partyObj?.id||null):null;
+  const gstD=gstShow&&gstInv.on?gstDerive(gstInv,gstLines,{base:peMat?0:Number(payAmt)||0,billTotal:gstBillTotal,billDate}):null;
+  // Payment Made: allocation ka jo hissa GST-bill wale bill par jaa raha hai (GST Bill report me apne aap ginta hai)
+  const gstCovered=isPaymentMade?Math.round(outstanding.filter(it=>it.has_gst_invoice).reduce((s,it)=>s+(allocPreview.map[it.target_id]||0),0)*100)/100:0;
+  const advBillAmt=isMaterial?(gstD?gstD.calc.total:grandTotal):isSubcon?subTotal:0;
   useEffect(()=>{
     setAdvPreview(null);
     if(!(advBillAmt>0&&payPartyObj?.id)) return undefined;
@@ -2061,7 +2078,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   const gstOver=gstOn&&Number(gstAmt)>(Number(payAmt)||0)+0.005;
   // TDS / ek din me cash ki limit ka sujhaav (4 Dec 2026) — paisa bahar jaaye tabhi; likhe naam par nahi
   const watchOut=isGstPayOut||(isSiteExpense&&pePartyMode!=="text");
-  const watch=watchOut?{amount:peMat?(Number(peActual)||peTotal):payAmt,accountId:gstAccObj?.id,mop:String(mop||"").toLowerCase()}
+  const watch=watchOut?{amount:gstD?gstD.calc.total:peMat?(Number(peActual)||peTotal):payAmt,accountId:gstAccObj?.id,mop:String(mop||"").toLowerCase()}
     :isSubcon?{amount:subTotal,kind:"bill"}:null;
   const [saveErr,setSaveErr]=useState("");
   const [savingTxn,setSavingTxn]=useState(false);
@@ -2073,7 +2090,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
     // gave 0 and blocked the save on "Amount required." while the footer
     // showed the correct figure.
     // Petty Cash Material: diya hua = "Actual paid" warna line ka jod
-    const amt=isInvoice?invTotal:(isMaterial||isSubcon?grandTotal:peMat?(Number(peActual)||peTotal):Number(payAmt)||0);
+    // GST bill Haan: material bill = vendor ko dena (GST + round-off ke saath), Petty Cash = diya
+    const amt=isInvoice?invTotal:gstD&&gstD.sumBase>0?gstD.calc.total:(isMaterial||isSubcon?grandTotal:peMat?(Number(peActual)||peTotal):Number(payAmt)||0);
     if(peMat&&!peLive.length){setSaveErr(t("fin_pe.need_line"));return;}
     if(!(amt>0)){setSaveErr(isMaterial?"Rate enter karo — Grand Total 0 hai.":isInvoice?"Invoice me kam se kam ek line (qty + rate) bharein.":"Amount 0 se zyada honi chahiye.");return;}
     // Party COMPULSORY for supplier bills — no vendor, no material purchase.
@@ -2098,6 +2116,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
     // aalas me wahi chhod dete aur city ka hisaab phir khaali reh jaata.
     if(showCity&&!cityChoice){ setCityErr(true); setSaveErr(t("finance.city_ya_central_zaroori")); return; }
     if(gstParty&&gstOn&&(gstOver||!(Number(gstAmt)>=0)||String(gstAmt).trim()==="")){ setSaveErr(t("fin_gst.amt_invalid")); return; }
+    if(gstD&&gstD.missing){ setSaveErr(gstD.missing); return; }
     // Bina-GRN row ki unit site ke stock se alag (wazan nahi) aur factor khaali →
     // yahin rok, row par laal (10 Oct 2026, D.4). Server bhi yahi rokta hai.
     if(isMaterial){
@@ -2233,6 +2252,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
         // User ne chhua hi nahi → mat bhejo: server NULL rakhta hai = "auto" (wahi
         // niyam jo upar dikha), aur baad me vendor ka type badle to auto dobara lagta hai.
         ...(gstParty&&gstTouched?{gst_bill_amount:gstOn?Math.round((Number(gstAmt)||0)*100)/100:0}:{}),
+        // Vendor ka GST bill (Phase E) — bill no / date / GSTIN / % / mode hi; tax server ginta hai
+        ...(gstD?{gst_invoice:gstD.payload}:{}),
       };
 
       // Material bill — payment due date (from party credit days, user-overridable)
@@ -2284,7 +2305,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
             // The line total as entered/derived is authoritative — NOT
             // billQty×rate, which can differ by paise when rate was derived
             // from a fixed total (₹15,000 ÷ 600 = 25 vs 25.8333-type cases).
-            amount:Number(r.total)||billQty*rate,
+            amount:matBillAmt(r),
             head:r.head||"",
             fromGRN: !!r.fromGRN,       // marker so backend can route new rows to inventory
             grn_id: r.grn_id || null,   // per-row source GRN — used by backend
@@ -2974,6 +2995,12 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
               </div>
             </div>
           )}
+          {/* Petty Cash: dukaan ka GST bill (Phase E) — Quick tab me sirf poore bill par ek % */}
+          {isSiteExpense&&(
+            <GstBillStrip value={gstInv} onChange={setGstInv} lines={gstLines} base={peMat?0:Number(payAmt)||0} billTotal={gstBillTotal}
+              billDate={billDate} partyId={gstPartyId} allowItems={peMat} payLabel={t("fin_gstb.paid")}
+              style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,padding:"10px 14px",marginBottom:12}}/>
+          )}
           {/* GST bill lena hai? — ek chhoti line, sirf party ko paisa bahar */}
           {gstParty&&!peMat&&(
             <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",margin:"-4px 0 12px",padding:"0 2px",fontSize:12,color:T.t2}}>
@@ -2998,6 +3025,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
               )}
               {!gstTouched&&<span style={{fontSize:11,color:T.t4}}>{t("fin_gst.auto_hint")}</span>}
               {gstOver&&<span style={{fontSize:11,color:T.red}}>{t("fin_gst.amt_over")}</span>}
+              {gstCovered>0.005&&<span style={{flexBasis:"100%",fontSize:11,color:T.ind}}>{t("fin_gstb.covered_hint",{amt:"₹"+gstCovered.toLocaleString("en-IN")})}</span>}
             </div>
           )}
 
@@ -3231,6 +3259,9 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                 <div style={{flex:1}}/>
                 <TotalBar total={grandTotal} c={T.grn} bg={T.grnL} brd={T.grnM} label={t("common.grand_total")}/>
               </div>
+              {/* Vendor ka GST bill isi bill ke saath (Phase E) — GRN wali line par bhi GST % badal sakte ho */}
+              <GstBillStrip value={gstInv} onChange={setGstInv} lines={gstLines} billDate={billDate} partyId={gstPartyId}
+                payLabel={t("fin_gstb.pay_vendor")} style={{padding:"10px 12px",borderTop:`1px solid ${T.b1}`}}/>
               <div style={{padding:"8px 12px 11px",borderTop:`1px solid ${T.b1}`}}>
                 {lbl("Remark / Note (optional)")}
                 <input value={note} onChange={e=>setNote(e.target.value)} placeholder={t("finance.any_additional_remarks")}
@@ -3531,7 +3562,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
         {/* ── Footer ── */}
         <div style={{padding:"11px 16px",borderTop:`1px solid ${T.b1}`,display:"flex",gap:8,background:T.surfaceB,flexShrink:0,alignItems:"center"}}>
           <div style={{flex:1,fontSize:13,fontWeight:700}}>
-            {isMaterial&&grandTotal>0&&<span style={{color:T.grn}}>{t("finance.rs_grandtotal_rows_itemrows2", { grandTotal: grandTotal.toLocaleString("en-IN"), rows: rows.filter(r=>r.total>0).length, rows2: rows.filter(r=>r.total>0).length!==1?"s":"" })}</span>}
+            {isMaterial&&grandTotal>0&&<span style={{color:T.grn}}>{t("finance.rs_grandtotal_rows_itemrows2", { grandTotal: (gstD?gstD.calc.total:grandTotal).toLocaleString("en-IN"), rows: rows.filter(r=>r.total>0).length, rows2: rows.filter(r=>r.total>0).length!==1?"s":"" })}</span>}
             {isSubcon&&<span style={{color:T.slt}}>{t("finance.rs_subtotal", { subTotal: subTotal.toLocaleString("en-IN") })}{payOutLinked?<span style={{color:T.t4,fontWeight:400,fontSize:11}}>{t("finance.payment_out_rs_number", { Number: Number(payOutAmt||0).toLocaleString("en-IN") })}</span>:null}
             </span>}
             {(isMaterial||isSubcon)&&!saved&&advPreview?.on_new_bill?.adjust>0&&(
@@ -3542,7 +3573,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
             {saved&&savedNote&&<div style={{fontSize:11,fontWeight:600,color:T.grn,marginTop:2}}>{savedNote}</div>}
             {isInvoice&&invTotal>0&&<span style={{color:T.grn}}>{t("finance.invoiceno_rs_invtotal", { invoiceNo, invTotal: invTotal.toLocaleString("en-IN") })}{payInLinked?<span style={{color:T.t4,fontWeight:400,fontSize:11}}>{t("finance.received_rs_number", { Number: Number(payInAmt||0).toLocaleString("en-IN") })}</span>:null}
             </span>}
-            {isPayment&&payAmt&&<span style={{color:tc}}>{t("finance.rs_numbertype", { Number: Number(payAmt).toLocaleString("en-IN"), type: type==="Payment Received"?" received":type==="Payment Made"?" paid out":"" })}</span>}
+            {isPayment&&(payAmt||(gstD&&gstD.sumBase>0))&&<span style={{color:tc}}>{t("finance.rs_numbertype", { Number: Number(gstD&&gstD.sumBase>0?gstD.calc.total:payAmt).toLocaleString("en-IN"), type: type==="Payment Received"?" received":type==="Payment Made"?" paid out":"" })}</span>}
             {isBankTransfer&&payAmt&&<span style={{color:T.blu}}>{t("finance.rs_number_account_toaccount", { Number: Number(payAmt).toLocaleString("en-IN"), account, toAccount })}</span>}
           </div>
           {/* Error message — supports multi-line for backend code-based errors */}
@@ -4567,6 +4598,8 @@ function FinanceModule(){
       advance_adjust:t.advance_adjust||null,
       // Fuel → Unbilled se bana bill: har fill ka byora aur slip photo.
       fuel_entries:t.fuel_entries||null,
+      // Is bill / petty cash ke saath bana vendor ka GST bill (Phase E) — drawer dikhata / badalta hai
+      gst_invoice:t.gst_invoice||null,
       // Wallet-origin spend (staff paid from their imprest wallet). The cash
       // already left the company at TOP-UP time, so these rows must NOT hit
       // the company Cash Book / Day Book again (double-count).
@@ -4838,6 +4871,7 @@ function FinanceModule(){
           // ka byora — har fill aur uski slip photo.
           party_display:t.party_display||t.row_party_name||null,
           fuel_entries:t.fuel_entries||null,
+          gst_invoice:t.gst_invoice||null,
           sourceKind:t.source_kind||null,
           refId:t.ref_id||null,
           invoiceNo:t.invoice_no||null,

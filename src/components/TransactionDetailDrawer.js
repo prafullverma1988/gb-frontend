@@ -26,6 +26,7 @@ import { cld } from "../utils/cloudinary";
 import { can, canAny } from "../utils/perms";
 import { billDetailText } from "../utils/billDetailText";
 import { fetchEditMode, editUi, saveWithEditRule } from "../utils/entryEdit";
+import GstBillStrip, { gstFromSummary, gstDerive } from "./GstBillStrip";
 
 // GRN issue ka type — wire value English hi rehti hai. "Weighbridge" (9 Oct
 // 2026) server khud banata hai: kaante / site ke nishaan (plate nahi dikhi, AI
@@ -222,6 +223,18 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
   }, [editing, isSiteExp, expHeads]);
   const [uoms, setUoms] = useState([]);
   useEffect(() => { if (!editing) return; let alive = true; loadUoms().then(l => { if (alive) setUoms(l); }); return () => { alive = false; }; }, [editing]);
+  // Vendor ka GST bill (Phase E): material bill ke Edit me wahi patti jo bill banate waqt.
+  // gst0 = khulte waqt ki value — badla ho tabhi gst_invoice bhejte hain.
+  const [gst, setGst] = useState(() => gstFromSummary(null));
+  const [gst0, setGst0] = useState(null);
+  // Petty Cash / wallet ki entry: GST patti yahan nahi, bas "GST bill hatao" (review 5 Dec)
+  const [gstDrop, setGstDrop] = useState(false);
+  const [matLib, setMatLib] = useState(null);
+  const isMatBillTxn = !!txn && (txn.txnType || txn.type_back || txn.type) === "material_purchase";
+  useEffect(() => {
+    if (!editing || !isMatBillTxn || matLib) return;
+    api.get("/library/materials").then(r => setMatLib(r && r.success && Array.isArray(r.data) ? r.data : [])).catch(() => setMatLib([]));
+  }, [editing, isMatBillTxn, matLib]);
   // Roles & Access (5 Oct 2026) — wahi tick jo server maangta hai:
   // badalna = Finance EDIT, hatana = Finance DELETE (strict — row na ho to band).
   const canEditTxn = can("Finance", "edit");
@@ -358,7 +371,10 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
       // direct and re-enter inventory on save.
       const grnLocked = !!txn.grn_locked;
       const src = Array.isArray(txn.items) ? txn.items : (Array.isArray(txn.line_items) ? txn.line_items : []);
-      setEditItems(src.map(it => ({
+      const g0 = gstFromSummary(txn.gst_invoice || null, txn.party_id ?? null);
+      setGst(g0); setGst0(g0); setGstDrop(false);
+      setEditItems(src.map((it, i) => ({
+        _k: i,   // GST patti ki line key — server ke line_rates[i] se milta hai
         item: it.item_name || it.item || it.name || it.description || "",
         qty: it.qty ?? it.quantity ?? "",
         unit: it.unit || "",
@@ -422,27 +438,42 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
     ? it._amt0 : r2((parseFloat(it.qty) || 0) * (parseFloat(it.rate) || 0));
   // Bill amount − lines ka jod = header ka farq (freight/GST jo kisi line me nahi) — waisa hi rehta hai.
   const seedLines = items.map(it => (it.amount != null && Number.isFinite(Number(it.amount)) ? Number(it.amount) : 0));
-  const headerExtra = isMaterialBill ? r2((parseFloat(txn.amount) || 0) - seedLines.reduce((s, a) => s + a, 0)) : 0;
+  // Jude GST bill wale bill me (amount − lines) = GST + round-off — wo neeche GST patti se banta hai
+  const hadGst = !!txn.gst_invoice;
+  const headerExtra = isMaterialBill && !hadGst ? r2((parseFloat(txn.amount) || 0) - seedLines.reduce((s, a) => s + a, 0)) : 0;
   const itemsChanged = editItems.length !== items.length || editItems.some(it =>
     it._new || String(it.item) !== String(it._item0) || String(it.qty) !== String(it._qty0)
     || String(it.rate) !== String(it._rate0) || String(it.unit) !== String(it._unit0));
-  const editItemsTotal = r2(editItems.reduce((s, it) => s + lineAmt(it), 0) + headerExtra);
+  // GST patti ki line = wahi jo line_items me jaati hai (naam wali), usi kram me
+  const libRate = (name) => { const m = (matLib || []).find(x => String(x.name || "").trim().toLowerCase() === String(name || "").trim().toLowerCase()); return m ? m.gst_rate : null; };
+  const gstLines = isMaterialBill ? editItems.filter(it => (it.item || "").trim()).map(it => ({ key: it._k, name: it.item, amount: lineAmt(it), defRate: libRate(it.item) })) : [];
+  const gstKeep = hadGst && String(form.party_id ?? "") === String(txn.party_id ?? "");
+  const gstD = editing && isMaterialBill && gst.on ? gstDerive(gst, gstLines, { billDate: form.date, keep: gstKeep }) : null;
+  const gstPick = (g) => (g ? JSON.stringify([g.on, g.mode, g.includes, g.rate, g.no, g.date, g.gstin, g.intra, g.itc, g.lineRates]) : "");
+  // undefined = mat bhejo (server purani settings rakhta hai) · null = GST bill hatao · {…} = dobara banao
+  const gstSend = !isMaterialBill ? (isSiteExp && hadGst && gstDrop ? null : undefined)
+    : gst.on ? ((!hadGst || itemsChanged || gstPick(gst) !== gstPick(gst0)) && gstD ? gstD.payload : undefined)
+    : hadGst ? null : undefined;
+  const linesSum = r2(editItems.reduce((s, it) => s + lineAmt(it), 0));
+  const editItemsTotal = gstD ? gstD.calc.total : hadGst && isMaterialBill ? linesSum : r2(linesSum + headerExtra);
   // Unit ya material badle to purana "1 {unit} = kitne {stock}" aur stock ki unit
   // dono jhoothe ho jaate hain — saaf karo, server agli save par dobara poochhega
   // (10 Oct 2026, D review).
   const updItem = (i, k, v) => setEditItems(p => p.map((it, idx) => idx === i ? { ...it, [k]: v, ...((k === "unit" || k === "item") ? { stock_factor: "", _stock: null } : {}) } : it));
-  const addItem = () => setEditItems(p => [...p, { item: "", qty: "", unit: "", rate: "", head: "", description: "", _fromGRN: false, _locked: false, _amt0: null, _new: true }]);
+  const addItem = () => setEditItems(p => [...p, { _k: "n" + Date.now() + "_" + p.length, item: "", qty: "", unit: "", rate: "", head: "", description: "", _fromGRN: false, _locked: false, _amt0: null, _new: true }]);
   const delItem = (i) => setEditItems(p => p.filter((_, idx) => idx !== i));
   const miniInp = (align = "left") => ({ width: "100%", padding: "4px 6px", borderRadius: 4, border: `1px solid ${T.b1}`, fontSize: 11.5, outline: "none", boxSizing: "border-box", fontFamily: "inherit", textAlign: align, background: "#fff" });
 
   const handleSave = async () => {
     if (saving) return;
+    if (gstD && gstD.missing) { setErr(gstD.missing); return; }
     setSaving(true); setErr("");
     try {
       const payload = {
         // Material bill: lines na badli hon to bill ki apni rakam hi jaaye —
         // note/date badalne par rakam kabhi nahi badalti (FIN-26).
-        amount: isMaterialBill ? (itemsChanged ? editItemsTotal : (parseFloat(txn.amount) || 0)) : (parseFloat(form.amount) || 0),
+        // GST bill badla / juda / hata to rakam bhi (server calc.total_amount se pakka karta hai).
+        amount: isMaterialBill ? (itemsChanged || gstSend !== undefined ? editItemsTotal : (parseFloat(txn.amount) || 0)) : (parseFloat(form.amount) || 0),
         // Tareekh sirf tab bhejo jab user ne sach me badli — warna kisi bhi
         // edit (rakam / note) par tareekh ka koi bhi galat roop chupchaap DB me
         // chala jaata tha (19 Nov 2026).
@@ -464,6 +495,8 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
         project_id: form.project_id ? Number(form.project_id) : undefined,
         project_name: form.project_name,
         reference_no: form.reference_no,
+        // Vendor ka GST bill: {…} = dobara banao · null = hatao · na bheja = jaisa hai
+        ...(gstSend !== undefined ? { gst_invoice: gstSend } : {}),
       };
       if (isSiteExp && String(form.expense_head_id ?? "") !== String(txn.expense_head_id ?? "")
           && !(form.expense_head_id === "" && !txn.expense_head_id)) {
@@ -766,6 +799,13 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                       ? <div style={{ fontSize: 10, color: T.t4, marginTop: 4 }}>{t("transaction_detail.amount_rows_se_auto_calculate_hota")}</div>
                       : <div style={{ fontSize: 10, color: T.t4, marginTop: 4 }}>{t("fin_pe.edit_stock_note")}</div>}
                   </div>
+                  {isMaterialBill && (
+                    <div style={{ border: `1px solid ${T.b1}`, borderRadius: 8, padding: "9px 11px" }}>
+                      <GstBillStrip value={gst} onChange={setGst} lines={gstLines} billDate={form.date} keep={gstKeep}
+                        partyId={form.party_id ? Number(form.party_id) : null} payLabel={t("fin_gstb.pay_vendor")} />
+                      {hadGst && !gst.on && <div style={{ fontSize: 11, color: T.amb, marginTop: 6 }}>{t("fin_gstb.will_unlink")}</div>}
+                    </div>
+                  )}
                   {isPettyMat && (
                     <div>
                       <Field label={t("fin_pe.actual_paid_edit")} type="number" value={form.amount} onChange={v => setForm(p => ({ ...p, amount: v }))}/>
@@ -908,6 +948,20 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                   <span style={{ fontSize: 13, fontWeight: 800, color: T.blu, textAlign: "right" }}>₹{fmtN(txn.amount)}</span>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* Is entry ke saath bana vendor ka GST bill (Phase E) */}
+          {!editing && txn.gst_invoice && <GstSummary s={txn.gst_invoice} />}
+          {/* Petty Cash: rakam badli to server GST bill nayi "diya" rakam par dobara banata hai */}
+          {editing && isSiteExp && hadGst && (
+            <div style={{ marginBottom: 14 }}>
+              <GstSummary s={txn.gst_invoice} />
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.t2, cursor: "pointer", marginTop: 6 }}>
+                <input type="checkbox" checked={gstDrop} onChange={(e) => setGstDrop(e.target.checked)} />
+                {t("fin_gstb.drop")}
+              </label>
+              <div style={{ fontSize: 11, color: T.t4, marginTop: 4 }}>{gstDrop ? t("fin_gstb.will_unlink") : t("fin_gstb.petty_edit_hint")}</div>
             </div>
           )}
 
@@ -1076,6 +1130,39 @@ function Field({ label, value, onChange, type = "text" }) {
     <div>
       <label style={lblStyle}>{label}</label>
       <input type={type} value={value || ""} onChange={e => onChange(e.target.value)} style={inpStyle}/>
+    </div>
+  );
+}
+
+// ── Jude GST bill ka saar (sirf dekhna) — rakam server ki ginti hai ──
+function GstSummary({ s }) {
+  const n2 = (v) => "₹" + (Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const inter = Number(s.igst_amount) > 0 || (s.intra_state != null && Number(s.intra_state) === 0);
+  const cell = (l, v, strong) => (
+    <div>
+      <div style={{ fontSize: 9, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>{l}</div>
+      <div style={{ fontSize: strong ? 13 : 12, fontWeight: strong ? 800 : 600, color: strong ? "#4B45C4" : T.t1, fontVariantNumeric: "tabular-nums" }}>{v}</div>
+    </div>
+  );
+  const how = [
+    t("fin_gstb.d_gstin", { gstin: s.party_gstin || "—" }),
+    s.tax_mode === "items" ? t("fin_gstb.d_items_mode") : t("fin_gstb.d_total_mode", { rate: Number(s.gst_rate) || 0 }),
+    Number(s.rate_includes_gst) ? t("fin_gstb.d_incl") : t("fin_gstb.d_excl"),
+    ...(s.itc_eligible != null && Number(s.itc_eligible) === 0 ? [t("fin_gstb.d_no_itc")] : []),
+  ].join(" · ");
+  return (
+    <div data-testid="txn-gst-summary" style={{ marginBottom: 14 }}>
+      <div style={{ fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 6 }}>{t("fin_gstb.d_title")}</div>
+      <div style={{ background: T.surfaceB, border: `1px solid ${T.b1}`, borderRadius: 8, padding: "9px 11px" }}>
+        <div style={{ fontSize: 12, color: T.t1, fontWeight: 600 }}>{t("fin_gstb.d_line", { no: s.invoice_no || "—", date: fmtDate(s.invoice_date ? String(s.invoice_date).slice(0, 10) : "") })}</div>
+        <div style={{ fontSize: 11.5, color: T.t3, marginTop: 2 }}>{how}</div>
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8 }}>
+          {cell(t("gsti.s_taxable"), n2(s.taxable_amount))}
+          {inter ? cell("IGST", n2(s.igst_amount)) : <>{cell("CGST", n2(s.cgst_amount))}{cell("SGST", n2(s.sgst_amount))}</>}
+          {cell(t("gsti.s_round"), n2(s.round_off))}
+          {cell(t("gsti.s_total"), n2(s.total_amount), true)}
+        </div>
+      </div>
     </div>
   );
 }

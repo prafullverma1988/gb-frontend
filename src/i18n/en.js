@@ -18921,6 +18921,27 @@ const dict = {
   "plant_order.waiting": "Waiting on {who}",
   "plant_order.reject_why": "Reason for rejecting (required)",
   "plant_order.reject_need": "A reason is required to reject",
+  // GST Phase E — bill / Petty Cash ke saath GST bill (components/GstBillStrip.js)
+  "fin_gstb.q": "GST bill?",
+  "fin_gstb.pay_vendor": "Payable to vendor",
+  "fin_gstb.paid": "Paid",
+  "fin_gstb.zero_hint": "GST is 0% — keep 0 only if the bill shows no GST, otherwise enter the correct rate",
+  "fin_gstb.gstin_text_hint": "Enter the GSTIN printed on the shop's bill",
+  "fin_gstb.covered_hint": "{amt} goes to bills that have a GST bill — the GST Bill report counts it automatically",
+  "fin_gstb.covered_note": "{amt} from GST-billed bills",
+  "fin_gstb.covered_tip": "This payment settles a bill that already has its GST bill attached — that part always counts as \"GST bill due\"",
+  "fin_gstb.linked_banner": "This GST bill was created from {txn} — edit it there",
+  "fin_gstb.will_unlink": "On save, the GST bill attached to this bill will be removed",
+  "fin_gstb.d_title": "GST bill",
+  "fin_gstb.d_line": "Bill {no} · {date}",
+  "fin_gstb.d_gstin": "GSTIN {gstin}",
+  "fin_gstb.d_total_mode": "GST {rate}% on the whole bill",
+  "fin_gstb.d_items_mode": "GST per material",
+  "fin_gstb.d_incl": "Amount includes GST",
+  "fin_gstb.d_excl": "GST added on top",
+  "fin_gstb.d_no_itc": "No ITC",
+  "fin_gstb.drop": "Remove GST bill",
+  "fin_gstb.petty_edit_hint": "If the amount changes, the GST bill is recalculated on the new amount (GST included)",
 };
 
 export default dict;

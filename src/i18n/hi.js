@@ -18920,6 +18920,27 @@ const dict = {
   "plant_order.waiting": "{who} का इंतज़ार है",
   "plant_order.reject_why": "रिजेक्ट की वजह लिखो (ज़रूरी)",
   "plant_order.reject_need": "रिजेक्ट करने के लिए वजह लिखना ज़रूरी है",
+  // GST Phase E — bill / Petty Cash ke saath GST bill (components/GstBillStrip.js)
+  "fin_gstb.q": "GST बिल है?",
+  "fin_gstb.pay_vendor": "वेंडर को देना",
+  "fin_gstb.paid": "दिया",
+  "fin_gstb.zero_hint": "GST 0% है — बिल पर GST नहीं लिखा हो तभी 0 रखो, वरना सही % डालो",
+  "fin_gstb.gstin_text_hint": "दुकान के बिल पर लिखा GSTIN डालो",
+  "fin_gstb.covered_hint": "{amt} GST बिल वाले बिल में लग रहा है — GST Bill रिपोर्ट में अपने आप गिना जाएगा",
+  "fin_gstb.covered_note": "{amt} बिल वाले हिस्से से",
+  "fin_gstb.covered_tip": "यह पेमेंट जिस बिल में लगा उसका GST बिल पहले से जुड़ा है — उतना हिस्सा हमेशा \"लेना है\" में गिना जाता है",
+  "fin_gstb.linked_banner": "यह GST बिल {txn} से बना है — बदलना हो तो वहीं से बदलो",
+  "fin_gstb.will_unlink": "सेव करते ही इस बिल का GST बिल हट जाएगा",
+  "fin_gstb.d_title": "GST बिल",
+  "fin_gstb.d_line": "बिल {no} · {date}",
+  "fin_gstb.d_gstin": "GSTIN {gstin}",
+  "fin_gstb.d_total_mode": "GST {rate}% पूरे बिल पर",
+  "fin_gstb.d_items_mode": "मटेरियल-वार GST",
+  "fin_gstb.d_incl": "रकम में GST शामिल",
+  "fin_gstb.d_excl": "GST अलग से जुड़ा",
+  "fin_gstb.d_no_itc": "ITC नहीं लेना",
+  "fin_gstb.drop": "GST बिल हटाओ",
+  "fin_gstb.petty_edit_hint": "रकम बदली तो GST बिल नई रकम पर (GST शामिल मानकर) अपने आप बदलेगा",
 };
 
 export default dict;

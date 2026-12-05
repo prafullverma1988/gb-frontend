@@ -48,6 +48,8 @@ export default function GstInvoiceModal({ id, preset, onClose, onSaved }) {
   const [parties, setParties] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [origParty, setOrigParty] = useState("");   // purane bill ka vendor
+  const [srcTxn, setSrcTxn] = useState(null);       // Phase E: material bill / petty cash se bana bill
+  const [textParty, setTextParty] = useState("");   // Petty Cash ka likha naam (Library party nahi)
   const [ctx, setCtx] = useState(null);       // vendor ka GSTIN + hamara state
   const [loading, setLoading] = useState(!!id);
   const [busy, setBusy] = useState(false);
@@ -55,8 +57,9 @@ export default function GstInvoiceModal({ id, preset, onClose, onSaved }) {
   const [err, setErr] = useState("");
   const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setErr(""); };
   const setLine = (k, patch) => { setLines((all) => all.map((l) => (l.k === k ? { ...l, ...patch } : l))); setErr(""); };
-  const readOnly = !!id && !can("Finance", "edit");
-  const canDelete = !!id && can("Finance", "delete");
+  // Bill / Petty Cash ke saath bana GST bill wahin se badalta hai — yahan sirf dekhna
+  const readOnly = (!!id && !can("Finance", "edit")) || !!srcTxn;
+  const canDelete = !!id && can("Finance", "delete") && !srcTxn;
 
   useEffect(() => {
     const ok = (r) => (r && r.success ? r.data || [] : []);
@@ -80,6 +83,8 @@ export default function GstInvoiceModal({ id, preset, onClose, onSaved }) {
         itc: !!Number(d.itc_eligible), itcReason: d.itc_reason || "", before: !!Number(d.before_start), note: d.note || "", photo: d.photo_url || "",
       });
       setOrigParty(sv(d.party_id));
+      setSrcTxn(d.source_txn_id ? Number(d.source_txn_id) : null);
+      setTextParty(d.party_id ? "" : d.party_name || "");
       if ((d.lines || []).length) setLines(d.lines.map((l) => ({
         k: ++seq, kind: l.material_id ? "material" : "other", material_id: sv(l.material_id), item_name: l.item_name, hsn_code: l.hsn_code || "", unit: l.unit || "",
         qty: sv(l.qty), rate: sv(l.rate), base_amount: sv(l.base_amount), gst_rate: sv(l.gst_rate),
@@ -218,11 +223,14 @@ export default function GstInvoiceModal({ id, preset, onClose, onSaved }) {
           <button type="button" onClick={onClose} aria-label={t("gsti.close")} style={{ border: "none", background: "none", fontSize: 20, lineHeight: 1, color: T.t4, cursor: "pointer" }}>×</button>
         </div>
 
+        {srcTxn && <div role="note" style={{ margin: "12px 18px 0", fontSize: 12, color: T.ind, background: T.indL, borderRadius: 7, padding: "8px 10px" }}>{t("fin_gstb.linked_banner", { txn: "TXN-" + srcTxn })}</div>}
         {loading ? <div style={{ padding: 30, textAlign: "center", fontSize: 12.5, color: T.t4 }}>{t("gsti.loading")}</div> : (
           <fieldset disabled={readOnly || busy} style={{ border: "none", margin: 0, padding: "16px 18px", overflowY: "auto", flex: 1, minWidth: 0 }}>
             <div style={grid}>
               <div><label style={L}>{t("gsti.vendor")} *</label>
-                <SearchSelect value={f.party} options={partyOpts} onChange={pickParty} placeholder={t("gsti.vendor_ph")} theme={T} disabled={readOnly} /></div>
+                {textParty && !f.party
+                  ? <div style={{ ...I, lineHeight: "31px", background: T.surfaceB, color: T.t2 }}>{textParty}</div>
+                  : <SearchSelect value={f.party} options={partyOpts} onChange={pickParty} placeholder={t("gsti.vendor_ph")} theme={T} disabled={readOnly} />}</div>
               <div><label style={L} htmlFor="gsti-gstin">{t("gsti.gstin")} *</label>
                 <input id="gsti-gstin" value={f.gstin} maxLength={15} onChange={(e) => set("gstin", e.target.value.toUpperCase().replace(/\s/g, ""))} placeholder="09ABCDE1234F1Z5" style={{ ...I, fontFamily: "monospace" }} />
                 {ctx && !ctx.gstin && <div style={{ fontSize: 11, color: T.t4, marginTop: 3 }}>{t("gsti.gstin_saves")}</div>}
