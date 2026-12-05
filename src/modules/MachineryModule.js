@@ -1676,12 +1676,15 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
   const [oilOpen, setOilOpen] = useState(false);
   const [oil, setOil] = useState(null);
   const [oilCancel, setOilCancel] = useState(null);
+  // 🔋 Battery (RKU SL 27, 5 Dec 2026) — oil jaisa hi
+  const [batOpen, setBatOpen] = useState(false);
+  const [bat, setBat] = useState(null);
 
   // silent = form-save ke baad ka refresh. Spinner sirf pehli baar — warna har
   // save par poori detail blank ho kar apna tab bhool jaati hai.
   const load = useCallback(async (silent) => {
     if (!silent) setLoading(true);
-    const [a, b, c, d, e, g, o] = await Promise.all([
+    const [a, b, c, d, e, g, o, bt] = await Promise.all([
       api.get("/machinery/fleet/" + id).catch(() => null),
       api.get("/machinery/fleet/" + id + "/timeline").catch(() => null),
       api.get("/machinery/service?equipment_id=" + id).catch(() => null),
@@ -1689,6 +1692,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
       api.get("/machinery/templates?equipment_id=" + id).catch(() => null),
       api.get("/telematics/machine/" + id).catch(() => null),
       api.get("/machinery/oil?equipment_id=" + id).catch(() => null),
+      api.get("/machinery/battery?equipment_id=" + id).catch(() => null),
     ]);
     setM(a?.success ? a.data : null);
     setTimeline(b?.success ? b.data || [] : []);
@@ -1697,6 +1701,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
     setSvcTemplates(e?.success ? e.data || [] : []);
     setGps(g?.success ? g.data : null);
     setOil(o?.success ? o.data : null);
+    setBat(bt?.success ? bt.data : null);
     setLoading(false);
   }, [id]);
   useEffect(() => { load(); }, [load]);
@@ -1732,6 +1737,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
     { id: "usage", l: t("machinery.usage") },
     { id: "docs", l: t("common.documents") },
     { id: "oil", l: t("machinery.oil_tab") + ((oil && (oil.summary || []).some((x) => x.warning)) ? " ⚠" : "") },
+    { id: "battery", l: t("machinery.bat_tab") },
     // GPS tab sirf judi hui machine par — bina jod ke dikha kar "khaali
     // khaana jo kabhi nahi bharega" nahi dena (wahi niyam jo rented ke
     // service tab par laga hai). Jodna Machinery ke Live Tracking tab se hota hai.
@@ -1782,6 +1788,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
           {canMachEntry() && <Btn ghost icon={IcGauge} onClick={() => setMeterOpen(true)}>{t("machinery.meter")}</Btn>}
           {/* Store se (Warehouse ENTRY) ya vendor se (Machinery ENTRY) — 11 Oct 2026, AB */}
           {canOilAny() && <Btn ghost onClick={() => setOilOpen(true)}>{t("machinery.oil_button")}</Btn>}
+          {canOilAny() && <Btn ghost onClick={() => setBatOpen(true)}>{t("machinery.bat_button")}</Btn>}
           {canShiftCity() && <Btn ghost onClick={() => setCityOpen(true)}>{t("machinery.city_badlo")}</Btn>}
           {canRemove && canRemoveMachine() && <Btn ghost onClick={() => setRemoveOpen(true)} style={{ color: T.red }}>{t("machinery.gaadi_hatao")}</Btn>}
           {onEdit && canMach("edit") && <Btn ghost onClick={() => onEdit(m)}>{t("common.edit_2")}</Btn>}
@@ -2005,6 +2012,10 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
         <OilPanel data={oil} onAdd={canOilAny() ? () => setOilOpen(true) : null} onCancel={setOilCancel} />
       )}
 
+      {activeTab === "battery" && (
+        <BatteryPanel data={bat} onAdd={canOilAny() ? () => setBatOpen(true) : null} onCancel={(r) => setOilCancel({ ...r, battery: true })} />
+      )}
+
       {activeTab === "gps" && gps && gps.linked && (
         <>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
@@ -2095,6 +2106,8 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
       <MeterForm open={meterOpen} onClose={() => setMeterOpen(false)} machine={m} current={m.meter}
         onSaved={() => { load(true); onChanged && onChanged(); }} />
       <OilForm open={oilOpen} onClose={() => setOilOpen(false)} machine={m} parties={parties}
+        onSaved={() => { load(true); onChanged && onChanged(); }} />
+      <BatteryForm open={batOpen} onClose={() => setBatOpen(false)} machine={m} parties={parties}
         onSaved={() => { load(true); onChanged && onChanged(); }} />
       <OilCancelModal row={oilCancel} onClose={() => setOilCancel(null)}
         onDone={() => { load(true); onChanged && onChanged(); }} />
@@ -2464,7 +2477,7 @@ function OilCancelModal({ row, onClose, onDone }) {
     else setError(srvMsg(r));
   };
   return (
-    <Modal open={!!row} onClose={onClose} width={480} title={t("machinery.oil_cancel_title")}
+    <Modal open={!!row} onClose={onClose} width={480} title={t(row && row.battery ? "machinery.bat_cancel_title" : "machinery.oil_cancel_title")}
       sub={row ? `${row.name} · ${fmtN(row.qty)} ${row.unit} · ${fmtD(row.oil_date)}` : ""}
       footer={<><Btn ghost onClick={onClose}>{t("common.close")}</Btn>
         <Btn onClick={go} disabled={busy} c={T.red}>{busy ? t("common.saving") : t("machinery.oil_cancel_btn")}</Btn></>}>
@@ -2480,6 +2493,317 @@ function OilCancelModal({ row, onClose, onDone }) {
       </Field>
       {error && <ErrBox>{error}</ErrBox>}
     </Modal>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════
+// 🔋 BATTERY LAGAYI (RKU SL 27, 5 Dec 2026)
+// ══════════════════════════════════════════════════════════════════
+// Server: routes/machinery-oil.js POST /battery, GET /battery. Oil jaisa:
+// "Store se" = store ka asli issue (FIFO, stock ghata); vendor se = cash /
+// udhaar. "Repair / charge" sirf vendor se, sirf kharcha. Purani battery ka
+// kya hua sirf likha jaata hai. Cancel = oil wala hi (OilCancelModal).
+const batAge = (days) => (days < 60 ? t("machinery.bat_age_din", { n: days }) : t("machinery.bat_age_mahine", { n: Math.floor(days / 30.4) }));
+const batOld = (x) => (x ? t("machinery.bat_old_" + x) : "");
+
+function BatteryForm({ open, onClose, onSaved, machine, parties }) {
+  const [form, setForm] = useState(null);
+  const [f, setF] = useState({});
+  const [items, setItems] = useState(null);
+  const [projects, setProjects] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const upd = (k, v) => setF((p) => ({ ...p, [k]: v }));
+
+  useEffect(() => {
+    if (!open || !machine) return;
+    setError(""); setForm(null); setItems(null);
+    api.get("/machinery/oil/form?equipment_id=" + machine.id).catch(() => null).then((r) => {
+      if (!r || !r.success) { setError(srvMsg(r)); return; }
+      const d = r.data, m = d.machine || {};
+      setForm(d);
+      const mv = m.meter ? (m.meter_unit === "km" ? m.meter.km : m.meter.hours) : null;
+      setF({
+        action: "new", qty: "1", oil_label: "", bat_serial: "", warranty_months: "", old_battery: "",
+        oil_date: d.today || todayStr(), meter: mv != null ? String(mv) : "", note: "",
+        source: d.can_store ? "store" : "vendor", warehouse_id: d.default_store_id ? String(d.default_store_id) : "",
+        wh_material_id: "", project_id: "", payment_mode: "cash", vendor_party_id: null, vendor_name: "",
+        rate: "", amount: "", invoice_no: "", photo_url: "",
+      });
+    });
+  }, [open, machine]);
+
+  const whId = f.warehouse_id, src = f.source;
+  useEffect(() => {
+    if (!open || src !== "store" || !whId) { setItems(null); return; }
+    setItems(null);
+    api.get("/machinery/oil/store-items?kind=battery&warehouse_id=" + whId).catch(() => null)
+      .then((r) => setItems(r && r.success ? r.data || [] : []));
+  }, [open, whId, src]);
+
+  const m = form ? form.machine || {} : {};
+  const site = m.location && m.location.project_id ? m.location : null;
+  useEffect(() => {
+    if (!open || !form || site || projects !== null) return;
+    api.get("/projects").catch(() => null).then((r) => setProjects(r && r.success ? (r.data || []).filter((p) => p.is_active !== 0) : []));
+  }, [open, form, site, projects]);
+
+  const isNew = f.action === "new";
+  const setAction = (a) => setF((p) => ({ ...p, action: a, source: a === "repair" ? "vendor" : p.source }));
+  const item = (items || []).find((x) => String(x.id) === String(f.wh_material_id)) || null;
+  const qtyN = parseInt(f.qty, 10) || 0;
+  const short = item && qtyN > Number(item.qty) + 0.0001;
+  const amtN = f.amount !== "" && f.amount != null ? parseFloat(f.amount) || 0 : (parseFloat(f.rate) || 0) * qtyN;
+
+  const save = async () => {
+    setError("");
+    if (!(qtyN >= 1 && qtyN <= 10)) { setError(t("machinery.bat_qty_galat")); return; }
+    const wm = f.warranty_months === "" ? null : parseInt(f.warranty_months, 10);
+    if (isNew && wm != null && !(wm >= 0 && wm <= 120)) { setError(t("machinery.bat_warranty_galat")); return; }
+    if (f.source === "store") {
+      if (!f.warehouse_id) { setError(t("machinery.oil_store_zaroori")); return; }
+      if (!item) { setError(t("machinery.bat_item_zaroori")); return; }
+      if (short) { setError(t("machinery.oil_stock_kam", { qty: fmtN(item.qty), unit: item.unit || "" })); return; }
+    } else {
+      if (isNew && !String(f.oil_label || "").trim()) { setError(t("machinery.bat_label_zaroori")); return; }
+      if (!(amtN > 0)) { setError(t("machinery.oil_amount_zaroori")); return; }
+      if (f.payment_mode === "credit" && !f.vendor_party_id) { setError(t("machinery.oil_udhaar_party")); return; }
+    }
+    const km = m.meter_unit === "km";
+    const body = {
+      equipment_id: machine.id, action: f.action, qty: qtyN, oil_label: String(f.oil_label || "").trim() || null,
+      oil_date: f.oil_date, note: f.note || null, source: f.source,
+      ...(isNew ? { bat_serial: f.bat_serial || null, warranty_months: wm, old_battery: f.old_battery || null } : {}),
+      ...(f.meter !== "" ? (km ? { meter_km: Number(f.meter) } : { meter_hours: Number(f.meter) }) : {}),
+      project_id: !site && f.project_id ? Number(f.project_id) : null,
+      photo_urls: f.photo_url ? [f.photo_url] : [],
+    };
+    if (f.source === "store") Object.assign(body, { warehouse_id: Number(f.warehouse_id), wh_material_id: Number(f.wh_material_id) });
+    else Object.assign(body, {
+      payment_mode: f.payment_mode, vendor_party_id: f.vendor_party_id || null,
+      vendor_name: f.vendor_party_id ? null : (f.vendor_name || null),
+      rate: f.rate !== "" ? parseFloat(f.rate) : null, amount: f.amount !== "" ? parseFloat(f.amount) : null,
+      invoice_no: f.invoice_no || null,
+    });
+    setBusy(true);
+    try {
+      const r = await api.post("/machinery/battery", body);
+      if (r && r.success) { window.alert(r.message || t("machinery.oil_saved")); onSaved(); onClose(); }
+      else setError(srvMsg(r));
+    } catch (e) { setError((e && e.message) || t("common.something_went_wrong")); }
+    setBusy(false);
+  };
+
+  const seg = (on) => ({
+    padding: "7px 12px", borderRadius: 8, border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface,
+    color: on ? T.ind : T.t2, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+  });
+  const link = { background: "none", border: "none", color: T.ind, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", padding: 0, textDecoration: "underline", marginTop: 10 };
+
+  return (
+    <Modal open={open} onClose={onClose} width={720} title={t("machinery.bat_title")}
+      sub={machine ? machine.name + (machine.registration_no ? ` · ${machine.registration_no}` : "") : ""}
+      footer={<><Btn ghost onClick={onClose}>{t("common.cancel")}</Btn>
+        <Btn onClick={save} disabled={busy || !form}>{busy ? t("common.saving") : t("machinery.oil_save")}</Btn></>}>
+      {!form ? (error ? <ErrBox>{error}</ErrBox> : <Empty>{t("common.loading")}</Empty>) : (
+        <>
+          <div style={{ fontSize: 11.5, color: T.t3, marginBottom: 10 }}>
+            {site ? t("machinery.oil_project_site", { name: site.project_name || "—" }) : t("machinery.oil_project_none")}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1.6fr 0.7fr 1fr 1fr", gap: 12 }}>
+            <Field label={t("machinery.oil_kya_kiya")}>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button type="button" onClick={() => setAction("new")} style={{ ...seg(isNew), flex: 1 }}>{t("machinery.bat_new")}</button>
+                <button type="button" onClick={() => setAction("repair")} style={{ ...seg(!isNew), flex: 1 }}>{t("machinery.bat_repair")}</button>
+              </div>
+            </Field>
+            <Field label={t("machinery.bat_kitni")}>
+              <input value={f.qty || ""} inputMode="numeric" onChange={(e) => upd("qty", e.target.value.replace(/[^0-9]/g, "").slice(0, 2))} style={inp} />
+            </Field>
+            <Field label={t("common.date")}>
+              <input type="date" value={f.oil_date || ""} onChange={(e) => upd("oil_date", e.target.value)} style={inp} />
+            </Field>
+            <Field label={m.meter_unit === "km" ? t("machinery.oil_meter_km") : t("machinery.oil_meter_hrs")}>
+              <input value={f.meter || ""} inputMode="decimal" onChange={(e) => upd("meter", e.target.value.replace(/[^0-9.]/g, ""))} style={inp} />
+            </Field>
+          </div>
+          <div style={{ fontSize: 10.5, color: T.t4, marginTop: 5 }}>{isNew ? t("machinery.bat_new_hint") : t("machinery.bat_repair_hint")}</div>
+          <div style={{ display: "grid", gridTemplateColumns: isNew ? "1.4fr 1fr 0.8fr 1.2fr" : "1fr", gap: 12, marginTop: 12 }}>
+            <Field label={t("machinery.bat_label")}>
+              <input value={f.oil_label || ""} onChange={(e) => upd("oil_label", e.target.value)} style={inp}
+                placeholder={f.source === "store" ? t("machinery.bat_label_store_ph") : t("machinery.bat_label_ph")} />
+            </Field>
+            {isNew && (
+              <>
+                <Field label={t("machinery.bat_serial")}>
+                  <input value={f.bat_serial || ""} onChange={(e) => upd("bat_serial", e.target.value)} style={inp} />
+                </Field>
+                <Field label={t("machinery.bat_warranty")}>
+                  <input value={f.warranty_months || ""} inputMode="numeric" onChange={(e) => upd("warranty_months", e.target.value.replace(/[^0-9]/g, "").slice(0, 3))} style={inp} />
+                </Field>
+                <Field label={t("machinery.bat_old")} hint={t("machinery.bat_old_hint")}>
+                  <PickSelect value={f.old_battery || ""} onChange={(e) => upd("old_battery", e.target.value)} style={inp}>
+                    <option value="">{t("machinery.bat_old_none")}</option>
+                    {["exchange", "store", "scrap"].map((x) => <option key={x} value={x}>{batOld(x)}</option>)}
+                  </PickSelect>
+                </Field>
+              </>
+            )}
+          </div>
+
+          <div style={{ marginTop: 14, padding: "12px 14px", border: `1.5px solid ${T.b1}`, borderRadius: 10, background: T.surfaceB }}>
+            {f.source === "store" ? (
+              <>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: T.t1 }}>{t("machinery.oil_store_se")}</div>
+                <div style={{ fontSize: 10.5, color: T.t4, margin: "2px 0 10px" }}>{t("machinery.oil_store_hint")}</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 12 }}>
+                  <Field label={t("machinery.oil_store")}>
+                    <PickSelect value={f.warehouse_id || ""} onChange={(e) => setF((p) => ({ ...p, warehouse_id: e.target.value, wh_material_id: "" }))} style={inp}>
+                      <option value="">{t("machinery.chuno")}</option>
+                      {(form.stores || []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    </PickSelect>
+                  </Field>
+                  <Field label={t("machinery.bat_item")}>
+                    <PickSelect value={f.wh_material_id || ""} onChange={(e) => upd("wh_material_id", e.target.value)} style={inp} disabled={!f.warehouse_id || items === null}>
+                      <option value="">{items === null && f.warehouse_id ? t("common.loading") : t("machinery.bat_item_select")}</option>
+                      {(items || []).map((x) => <option key={x.id} value={x.id}>{x.name} — {fmtN(x.qty)} {x.unit || ""}</option>)}
+                    </PickSelect>
+                  </Field>
+                </div>
+                {item && (
+                  <div style={{ fontSize: 11.5, marginTop: 6, fontWeight: 600, color: short ? T.red : T.t3 }}>
+                    {short ? t("machinery.oil_stock_kam", { qty: fmtN(item.qty), unit: item.unit || "" })
+                      : t("machinery.oil_store_me", { qty: fmtN(item.qty), unit: item.unit || "" })}
+                  </div>
+                )}
+                {!site && (
+                  <div style={{ marginTop: 10 }}>
+                    <Field label={t("common.project")} hint={t("machinery.oil_project_pick_hint")}>
+                      <PickSelect value={f.project_id || ""} onChange={(e) => upd("project_id", e.target.value)} style={inp}>
+                        <option value="">{t("machinery.oil_bina_project")}</option>
+                        {(projects || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </PickSelect>
+                    </Field>
+                  </div>
+                )}
+                {form.can_vendor && <button type="button" onClick={() => upd("source", "vendor")} style={link}>{t("machinery.oil_vendor_link")}</button>}
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: T.t1 }}>{t("machinery.oil_vendor_se")}</div>
+                <div style={{ fontSize: 10.5, color: T.t4, margin: "2px 0 10px" }}>{t("machinery.oil_vendor_hint")}</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+                  <Field label={t("machinery.bat_rate")}>
+                    <input value={f.rate || ""} inputMode="decimal" onChange={(e) => upd("rate", e.target.value.replace(/[^0-9.]/g, ""))} style={inp} />
+                  </Field>
+                  <Field label={t("machinery.oil_amount")} hint={t("machinery.oil_total_x", { x: "₹" + Math.round(amtN).toLocaleString("en-IN") })}>
+                    <input value={f.amount || ""} inputMode="decimal" onChange={(e) => upd("amount", e.target.value.replace(/[^0-9.]/g, ""))} style={inp} />
+                  </Field>
+                  <Field label={t("common.payment")}>
+                    <PickSelect value={f.payment_mode || "cash"} onChange={(e) => upd("payment_mode", e.target.value)} style={inp}>
+                      <option value="cash">{t("machinery.cash_site_se_diya")}</option>
+                      <option value="credit">{t("machinery.udhaar_baad_me_pay")}</option>
+                    </PickSelect>
+                  </Field>
+                  <Field label={f.payment_mode === "credit" ? t("machinery.vendor_party") : t("machinery.vendor_party_2")} span={2}>
+                    <PartyPicker value={f.vendor_party_id} onChange={(v) => upd("vendor_party_id", v)}
+                      parties={parties || []} roles={SERVICE_VENDOR_ROLES} placeholder={t("machinery.chuno")} />
+                  </Field>
+                  <Field label={t("machinery.bill_no")}>
+                    <input value={f.invoice_no || ""} onChange={(e) => upd("invoice_no", e.target.value)} style={inp} />
+                  </Field>
+                  {!f.vendor_party_id && (
+                    <Field label={t("machinery.ya_naam_likho_sirf_cash")} span={2}>
+                      <input value={f.vendor_name || ""} onChange={(e) => upd("vendor_name", e.target.value)} style={inp}
+                        disabled={f.payment_mode === "credit"} placeholder={t("machinery.oil_dukaan_ph")} />
+                    </Field>
+                  )}
+                </div>
+                {form.can_store && isNew && <button type="button" onClick={() => upd("source", "store")} style={link}>{t("machinery.oil_store_link")}</button>}
+              </>
+            )}
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 12, marginTop: 12 }}>
+            <Field label={t("common.note")}>
+              <input value={f.note || ""} onChange={(e) => upd("note", e.target.value)} placeholder={t("machinery.bat_note_ph")} style={inp} />
+            </Field>
+            <FileField value={f.photo_url} onChange={(u) => upd("photo_url", u)} label={f.source === "vendor" ? t("machinery.oil_bill_photo") : t("machinery.oil_photo")} />
+          </div>
+          {error && <ErrBox>{error}</ErrBox>}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function BatteryPanel({ data, onAdd, onCancel }) {
+  const rows = (data && data.rows) || [];
+  const cur = data && data.current;
+  const isAdmin = ["admin", "super_admin"].includes(currentUser().role);
+  const wText = (r) => (r.warranty_till
+    ? t(r.warranty_till >= todayStr() ? "machinery.bat_warranty_till" : "machinery.bat_warranty_khatam", { date: fmtD(r.warranty_till) })
+    : "—");
+  return (
+    <>
+      <Panel title={t("machinery.bat_abhi_lagi")} style={{ marginBottom: 14 }}
+        action={onAdd ? <Btn size="sm" onClick={onAdd}>{t("machinery.bat_button")}</Btn> : null}>
+        {!cur && <Empty>{t("machinery.bat_koi_nahi")}</Empty>}
+        {cur && (
+          <div style={{ padding: "12px 15px", display: "flex", gap: 24, flexWrap: "wrap", alignItems: "baseline" }}>
+            <span style={{ fontSize: 14, fontWeight: 800, color: T.t1 }}>{cur.label || t("machinery.bat_default")}{cur.qty > 1 ? ` × ${cur.qty}` : ""}</span>
+            <span style={{ fontSize: 12, color: T.t3 }}>{t("machinery.bat_lagi_x", { date: fmtD(cur.oil_date), age: batAge(cur.age_days) })}</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: cur.warranty_till ? (cur.in_warranty ? T.grn : T.red) : T.t4 }}>
+              {cur.warranty_till ? wText(cur) : t("machinery.bat_warranty_nahi")}
+            </span>
+            {cur.serial && <span style={{ fontSize: 11.5, color: T.t3 }}>{t("machinery.bat_serial_x", { x: cur.serial })}</span>}
+          </div>
+        )}
+      </Panel>
+      <Panel title={t("machinery.bat_history_title")}>
+        {rows.length === 0 && <Empty>{t("machinery.bat_koi_nahi")}</Empty>}
+        {rows.length > 0 && (
+          <>
+            <Row head cols="88px 1.4fr 50px 110px 1.4fr 1fr 100px 1fr 80px">
+              <span>{t("common.date")}</span><span>{t("machinery.bat_col_battery")}</span><span>{t("machinery.oil_col_qty")}</span><span>{t("common.type")}</span>
+              <span>{t("machinery.oil_col_source")}</span><span>{t("machinery.bat_col_warranty")}</span><span style={{ textAlign: "right" }}>{t("common.amount_2")}</span><span>{t("machinery.oil_col_by")}</span><span />
+            </Row>
+            {rows.map((r) => {
+              const off = r.status === "cancelled";
+              const nw = r.action === "new";
+              return (
+                <div key={r.id} style={{ opacity: off ? 0.6 : 1 }}>
+                  <Row cols="88px 1.4fr 50px 110px 1.4fr 1fr 100px 1fr 80px">
+                    <span style={{ fontSize: 11.5, color: T.t3 }}>{fmtD(r.oil_date)}</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, textDecoration: off ? "line-through" : "none" }}>
+                      {r.name}
+                      {(r.bat_serial || r.old_battery) && (
+                        <div style={{ fontSize: 10, color: T.t3, fontWeight: 500 }}>
+                          {[r.bat_serial ? t("machinery.bat_serial_x", { x: r.bat_serial }) : null, r.old_battery ? t("machinery.bat_old_x", { x: batOld(r.old_battery) }) : null].filter(Boolean).join(" · ")}
+                        </div>
+                      )}
+                    </span>
+                    <span style={{ fontSize: 12 }}>{fmtN(r.qty)}</span>
+                    <span><Pill label={nw ? t("machinery.bat_new") : t("machinery.bat_repair")} c={nw ? T.ind : T.t3} bg={nw ? T.indL : T.sltL} /></span>
+                    <span style={{ fontSize: 11.5, color: T.t3 }}>
+                      {r.source === "store" ? t("machinery.oil_src_store", { name: r.warehouse_name || "—", no: r.issue_no || "" }) : t("machinery.oil_src_vendor", { name: r.vendor || "—" })}
+                      {r.source === "vendor" && r.payment_mode === "credit" && <span> · {r.settlement_status === "paid" ? t("common.paid") : (off || r.settlement_status === "cancelled") ? t("common.cancelled") : t("common.baaki")}</span>}
+                    </span>
+                    <span style={{ fontSize: 11.5, color: T.t3 }}>{nw ? wText(r) : "—"}</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, textAlign: "right", textDecoration: off ? "line-through" : "none" }}>₹{Math.round(r.amount).toLocaleString("en-IN")}</span>
+                    <span style={{ fontSize: 11.5, color: T.t3 }}>{r.by_name || "—"}</span>
+                    <span>{isAdmin && !off && onCancel && (
+                      <button type="button" onClick={() => onCancel(r)} style={{ background: "none", border: "none", color: T.red, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", padding: 0 }}>{t("machinery.oil_cancel_btn")}</button>
+                    )}</span>
+                  </Row>
+                  {off && <div style={{ padding: "0 15px 8px", fontSize: 10.5, color: T.red }}>{t("machinery.oil_cancelled_line", { reason: r.cancel_reason || "—", name: r.cancelled_by_name || "—" })}</div>}
+                </div>
+              );
+            })}
+          </>
+        )}
+      </Panel>
+    </>
   );
 }
 
