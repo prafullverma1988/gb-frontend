@@ -2031,7 +2031,10 @@ function App(){
   userRef.current=user;
   const [companies,setCompanies]=useState(()=>getCompanies());
   const [switching,setSwitching]=useState(false);
-  const [nav,setNav]=useState("projects");
+  // Sanchalan Admin (super admin / HQ team): khulte hi SaaS Admin (dropdown khula,
+  // Modules band) — baaki sab ke liye Projects.
+  const landingNav=(u)=>(u&&(u.role==="super_admin"||u.hq))?"saas":"projects";
+  const [nav,setNav]=useState(()=>landingNav(getUser()));
   // Sanchalan Admin sidebar: SaaS Admin ka chuna desk + SaaS Leads ka stage (null = sab).
   // "leads" desk = SaaS Leads module (dashboard ka "aaj ka kaam" bhi wahan bhejta hai).
   const [saasDesk,setSaasDesk]=useState(null);
@@ -2422,7 +2425,7 @@ function App(){
 
   // Sanchalan HQ staff (support / sales team) — tenant ka ERP nahi, poori screen par sirf HQ panel.
   if(user?.role==="hq_staff") return <ToastProvider><ConfirmProvider><PromptProvider><AppErrorBoundary><Suspense fallback={<ModuleLoader/>}><SaaSModule hqStaff onLogout={handleLogout}/></Suspense></AppErrorBoundary></PromptProvider></ConfirmProvider></ToastProvider>;
-  if(!loggedIn) return <ToastProvider><ConfirmProvider><PromptProvider><LoginScreen onLogin={(u,cos)=>{setUser(u);setCompanies(cos||getCompanies());clearApprovalAuthority();loadApprovalAuthority(true);}}/></PromptProvider></ConfirmProvider></ToastProvider>;
+  if(!loggedIn) return <ToastProvider><ConfirmProvider><PromptProvider><LoginScreen onLogin={(u,cos)=>{setUser(u);setNav(landingNav(u));setCompanies(cos||getCompanies());clearApprovalAuthority();loadApprovalAuthority(true);}}/></PromptProvider></ConfirmProvider></ToastProvider>;
 
   const PAGES={
     dashboard:{title:t("common.dashboard"),sub:t("app.company_overview")},
