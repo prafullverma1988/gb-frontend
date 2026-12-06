@@ -38,12 +38,16 @@ export default function TabCompanies({ onOpenCompany }) {
   const [toggling, setToggling] = useState(null);
   const [toast, setToast]     = useState(null);
   const canToggle = hqCan(useHq(), "companies.toggle");
+  // Khuli delete requests (2 manzoori) — upar patti + row par nishaan
+  const [delReqs, setDelReqs] = useState([]);
 
   const load = useCallback(() => {
     setLoading(true);
     apiFetch("/saas-admin/companies")
       .then(r => { setRows(r.success ? (r.data || []) : []); setLoading(false); })
       .catch(() => setLoading(false));
+    apiFetch("/saas-admin/delete-requests")
+      .then(r => setDelReqs(r && r.success ? (r.data || []) : [])).catch(() => {});
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -78,6 +82,15 @@ export default function TabCompanies({ onOpenCompany }) {
           title={<>{totalBugs} open bug{totalBugs > 1 ? "s" : ""} across {rows.filter(c => c.open_bugs > 0).length} compan{rows.filter(c => c.open_bugs > 0).length > 1 ? "ies" : "y"} — company kholo, Bugs tab me detail hai</>}/>
       )}
 
+      {delReqs.length > 0 && (
+        <Callout tone="warn"
+          title={`${delReqs.length} company delete ki request khuli — 2 manzoori ke baad hi delete`}>
+          {delReqs.map((d, i) => (
+            <span key={d.id}>{i > 0 && " · "}<b>{d.company_name}</b> {d.status === "ready" ? "(manzoor)" : `(${d.approvals}/${d.need})`}</span>
+          ))} — company kholo, upar ki patti me "Dekho".
+        </Callout>
+      )}
+
       <Toolbar right={<SearchBox value={search} onChange={setSearch} placeholder="Company ya customer dhoondo..." width={250}/>}>
         <Chips value={filter} onChange={setFilter} options={[
           { id:"all",      label:"All",      count: rows.length },
@@ -100,6 +113,8 @@ export default function TabCompanies({ onOpenCompany }) {
                   {c.name}
                   {!c.is_active && <Badge text="INACTIVE" color={T.red}/>}
                   {c.open_bugs > 0 && <Badge text={`${c.open_bugs} BUG${c.open_bugs > 1 ? "S" : ""}`} color={T.red}/>}
+                  {(() => { const d = delReqs.find(x => Number(x.company_id) === Number(c.id));
+                    return d ? <Badge text={d.status === "ready" ? "DELETE MANZOOR" : `DELETE ${d.approvals}/${d.need}`} tone={d.status === "ready" ? "danger" : "warn"}/> : null; })()}
                 </div>
                 <div style={tb.meta}>/{c.slug} · {DOMAIN_LABELS[c.module_type] || c.module_type || "--"}</div>
               </div>

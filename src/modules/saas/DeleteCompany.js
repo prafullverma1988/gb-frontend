@@ -1,5 +1,4 @@
-// Company delete — the one place both the Customers page and the Companies
-// service tab go through when a company is no longer needed.
+// Company delete — company page ke ⋯ menu se (6 Dec 2026 se list me button nahi).
 //
 // Why this exists: the old flow called /purge with only `confirm_name`. The
 // endpoint refuses any company that is still active or inside its retention
@@ -11,12 +10,18 @@
 //   Deactivate — reversible, data stays. The right answer almost every time.
 //   Delete     — irreversible. Only for test/mistake companies.
 //
+// 6 Dec 2026 (Prafull): hamesha ka delete ab 2 MANZOORI ke baad hi —
+//   request (wajah) → 2 alag log haan kahein (requester khud nahi; Owner zaroori,
+//   ya Owner ne khud bheji ho to 2 aur) → Owner wahi 3-taala delete chalata hai.
+//   Koi ek "na" = band. 48 ghante ki khidki. Niyam server par
+//   (routes/saas-admin.js "COMPANY DELETE — 2 manzoori"); ye panna sirf dikhata hai.
+//
 // The recovery file is downloaded BEFORE anything is deleted, not after. The
 // endpoint does return its own export in the purge response, but that arrives
 // once the rows are already gone: if that download fails there is no second
 // chance (binlog is off — see docs/diagnostics/pre-deploy-block-check.md).
-import { useState } from "react";
-import { apiFetch, T, IcX, IcDownload, IcUsers, IcFolder } from "./tokens";
+import { useState, useEffect, useCallback } from "react";
+import { apiFetch, T, IcX, IcDownload, IcUsers, IcFolder, IcChk, fmtDateTime } from "./tokens";
 import { Btn, Badge, Callout, inputBase } from "./ui";
 
 // Throws instead of swallowing — the caller gates the delete button on this
@@ -49,6 +54,7 @@ const headSx = { padding:"16px 20px", borderBottom:`1px solid ${T.b1}` };
 const footSx = { padding:"12px 20px", borderTop:`1px solid ${T.b1}`, background:T.surfaceB, display:"flex", gap:8 };
 const stepSx = { fontSize:12.5, fontWeight:600, color:T.t1, marginBottom:6 };
 const hintSx = { fontSize:11.5, color:T.t4, marginTop:5 };
+const metaSx = { fontSize:12, color:T.t3, lineHeight:1.55 };
 
 function Row({ Icon, label, value }) {
   return (
@@ -60,15 +66,40 @@ function Row({ Icon, label, value }) {
   );
 }
 
-export default function DeleteCompanyModal({ company, onClose, onDone, setToast }) {
-  const [step, setStep] = useState("choose");   // choose | delete
+// Request ki haalat — ek shabd + rang
+const REQ_STATUS = {
+  pending:   { text:"Manzoori baaki",      tone:"warn" },
+  ready:     { text:"Manzoor",             tone:"danger" },
+  rejected:  { text:"Na kaha gaya",        tone:"neutral" },
+  cancelled: { text:"Wapas li gayi",       tone:"neutral" },
+  expired:   { text:"Samay khatam",        tone:"neutral" },
+  done:      { text:"Delete ho chuki",     tone:"neutral" },
+};
+export const reqOpen = (r) => !!r && (r.status === "pending" || r.status === "ready");
+
+export default function DeleteCompanyModal({ company, onClose, onDone, setToast, canToggle = true, onChange }) {
+  const [step, setStep] = useState("choose");   // choose | newreq | request | delete
   const [busy, setBusy] = useState(false);
   const [exported, setExported] = useState(null); // row count once saved
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
+  const [req, setReq] = useState(undefined);      // undefined = load ho raha; null = koi request nahi
+  const [me, setMe] = useState({});
+  const [reqReason, setReqReason] = useState("");
+  const [note, setNote] = useState("");
 
   const c = company;
   const nameOk = name.trim() === String(c.name).trim();
+
+  const take = useCallback((res) => {
+    setReq(res.data || null); setMe(res.me || {});
+    if (onChange) onChange(res.data || null);
+  }, [onChange]);
+  useEffect(() => {
+    apiFetch(`/saas-admin/companies/${c.id}/delete-request`)
+      .then((res) => { if (res && res.success) take(res); else setReq(null); })
+      .catch(() => setReq(null));
+  }, [c.id, take]);
 
   const deactivate = async () => {
     setBusy(true);
@@ -77,6 +108,34 @@ export default function DeleteCompanyModal({ company, onClose, onDone, setToast 
     if (!res.success) return setToast({ msg: res.message || "Deactivate nahi hua", type:"error" });
     setToast({ msg:`"${c.name}" band kar di gayi — data safe hai, kabhi bhi wapas chalu kar sakte ho` });
     onDone(); onClose();
+  };
+
+  // ── 2 manzoori: request / haan-na / wapas ──
+  const sendRequest = async () => {
+    setBusy(true);
+    const res = await apiFetch(`/saas-admin/companies/${c.id}/delete-request`, { method:"POST", body:{ reason: reqReason.trim() } });
+    setBusy(false);
+    if (!res.success) return setToast({ msg: res.message || "Request nahi gayi", type:"error" });
+    take(res); setStep("request");
+    setToast({ msg:"Delete ki request bhej di — 2 manzoori ke baad hi delete hoga" });
+  };
+  const castVote = async (decision) => {
+    setBusy(true);
+    const res = await apiFetch(`/saas-admin/delete-requests/${req.id}/vote`, { method:"POST", body:{ decision, note: note.trim() } });
+    setBusy(false);
+    if (!res.success) return setToast({ msg: res.message || "Faisla save nahi hua", type:"error" });
+    take(res); setNote("");
+    setToast({ msg: decision === "approve"
+      ? (res.data.status === "ready" ? "Manzoori poori — ab Owner delete kar sakta hai" : "Aapki haan darj — aur manzoori baaki")
+      : "Aapne na kaha — request band" });
+  };
+  const cancelRequest = async () => {
+    setBusy(true);
+    const res = await apiFetch(`/saas-admin/delete-requests/${req.id}/cancel`, { method:"POST" });
+    setBusy(false);
+    if (!res.success) return setToast({ msg: res.message || "Request wapas nahi hui", type:"error" });
+    take(res); setStep("choose");
+    setToast({ msg:"Delete request wapas le li" });
   };
 
   const takeExport = async () => {
@@ -109,44 +168,69 @@ export default function DeleteCompanyModal({ company, onClose, onDone, setToast 
     onDone(); onClose();
   };
 
+  const open = reqOpen(req);
+  const head = (
+    <div style={{ padding:"12px 20px", display:"flex", gap:18, flexWrap:"wrap", alignItems:"center",
+      background:T.surfaceB, borderBottom:`1px solid ${T.b1}` }}>
+      <Row Icon={IcUsers} label="Users" value={c.user_count ?? "—"}/>
+      <Row Icon={IcFolder} label="Projects" value={c.project_count ?? "—"}/>
+      <Badge text={c.is_active ? "ACTIVE" : "INACTIVE"} color={c.is_active ? T.grn : T.red}/>
+    </div>
+  );
+
   // ── STEP 1: what is this company, and which of the two do you want ──
   if (step === "choose") {
+    const last = req && !open ? REQ_STATUS[req.status] : null;
     return (
       <Shell>
         <div style={headSx}>
           <div style={{ fontSize:15, fontWeight:700, color:T.t1 }}>{c.name} hatani hai?</div>
           <div style={{ fontSize:12.5, color:T.t3, marginTop:3 }}>/{c.slug}</div>
         </div>
-
-        <div style={{ padding:"12px 20px", display:"flex", gap:18, flexWrap:"wrap", alignItems:"center",
-          background:T.surfaceB, borderBottom:`1px solid ${T.b1}` }}>
-          <Row Icon={IcUsers} label="Users" value={c.user_count ?? "—"}/>
-          <Row Icon={IcFolder} label="Projects" value={c.project_count ?? "—"}/>
-          <Badge text={c.is_active ? "ACTIVE" : "INACTIVE"} color={c.is_active ? T.grn : T.red}/>
-        </div>
+        {head}
 
         <div style={{ padding:"18px 20px", display:"flex", flexDirection:"column", gap:10 }}>
-          <button onClick={deactivate} disabled={busy || !c.is_active} className={c.is_active ? "hqk-click" : undefined}
-            style={{ textAlign:"left", padding:"13px 15px", borderRadius:10, cursor: c.is_active ? "pointer" : "not-allowed",
-              border:`1px solid ${T.b1}`, background:T.surface, opacity: c.is_active ? 1 : 0.5, fontFamily:"inherit" }}>
-            <div style={{ fontSize:13, fontWeight:600, color:T.t1, marginBottom:3 }}>
-              Band kar do {c.is_active && <span style={{ fontSize:11, fontWeight:500, color:T.grn }}>— recommended</span>}
-            </div>
-            <div style={{ fontSize:12, color:T.t3, lineHeight:1.5 }}>
-              {c.is_active
-                ? "Login turant band. Saara data waise ka waisa rehta hai aur kabhi bhi wapas chalu kar sakte ho."
-                : "Ye company pehle se band hai."}
-            </div>
-          </button>
+          {canToggle && (
+            <button onClick={deactivate} disabled={busy || !c.is_active} className={c.is_active ? "hqk-click" : undefined}
+              style={{ textAlign:"left", padding:"13px 15px", borderRadius:10, cursor: c.is_active ? "pointer" : "not-allowed",
+                border:`1px solid ${T.b1}`, background:T.surface, opacity: c.is_active ? 1 : 0.5, fontFamily:"inherit" }}>
+              <div style={{ fontSize:13, fontWeight:600, color:T.t1, marginBottom:3 }}>
+                Band kar do {c.is_active && <span style={{ fontSize:11, fontWeight:500, color:T.grn }}>— recommended</span>}
+              </div>
+              <div style={{ fontSize:12, color:T.t3, lineHeight:1.5 }}>
+                {c.is_active
+                  ? "Login turant band. Saara data waise ka waisa rehta hai aur kabhi bhi wapas chalu kar sakte ho."
+                  : "Ye company pehle se band hai."}
+              </div>
+            </button>
+          )}
 
-          <button onClick={() => setStep("delete")} disabled={busy}
-            style={{ textAlign:"left", padding:"13px 15px", borderRadius:10, cursor:"pointer",
-              border:`1px solid ${T.redM}`, background:T.redL, fontFamily:"inherit" }}>
-            <div style={{ fontSize:13, fontWeight:600, color:T.red, marginBottom:3 }}>Hamesha ke liye delete karo</div>
-            <div style={{ fontSize:12, color:T.t3, lineHeight:1.5 }}>
-              Poora data mit jayega — wapas nahi aayega. Sirf test ya galti se bani company ke liye.
-            </div>
-          </button>
+          {req === undefined ? (
+            <div style={{ ...metaSx, padding:"13px 15px" }}>Delete ki haalat dekh rahe hain…</div>
+          ) : open ? (
+            <button onClick={() => setStep("request")} disabled={busy} className="hqk-click"
+              style={{ textAlign:"left", padding:"13px 15px", borderRadius:10, cursor:"pointer",
+                border:`1px solid ${T.redM}`, background:T.redL, fontFamily:"inherit" }}>
+              <div style={{ fontSize:13, fontWeight:600, color:T.red, marginBottom:3, display:"flex", alignItems:"center", gap:8 }}>
+                Delete request khuli hai <Badge text={`${req.approvals}/${req.need} manzoori`} tone={req.status === "ready" ? "danger" : "warn"}/>
+              </div>
+              <div style={{ fontSize:12, color:T.t3, lineHeight:1.5 }}>
+                {req.requested_by_name || "—"} ne maangi · {req.status === "ready" ? "manzoori poori — Owner delete kar sakta hai" : "dekho, haan / na do"}
+              </div>
+            </button>
+          ) : (
+            <button onClick={() => setStep("newreq")} disabled={busy || !me.can_request}
+              style={{ textAlign:"left", padding:"13px 15px", borderRadius:10, cursor: me.can_request ? "pointer" : "not-allowed",
+                border:`1px solid ${T.redM}`, background:T.redL, fontFamily:"inherit", opacity: me.can_request ? 1 : 0.6 }}>
+              <div style={{ fontSize:13, fontWeight:600, color:T.red, marginBottom:3 }}>Hamesha ke liye delete — request bhejo</div>
+              <div style={{ fontSize:12, color:T.t3, lineHeight:1.5 }}>
+                {me.can_request
+                  ? "Poora data mit jayega. 2 logon ki manzoori (Owner zaroori) ke baad hi delete hoga."
+                  : "Delete ki request bhejne ka haq aapke role me nahi hai."}
+              </div>
+              {last && <div style={{ fontSize:11.5, color:T.t4, marginTop:6 }}>Pichhli request: {last.text.toLowerCase()} · {fmtDateTime(req.decided_at || req.created_at)}</div>}
+            </button>
+          )}
         </div>
 
         <div style={{ ...footSx, justifyContent:"flex-end" }}>
@@ -156,7 +240,117 @@ export default function DeleteCompanyModal({ company, onClose, onDone, setToast 
     );
   }
 
-  // ── STEP 2: three locks, in order ──────────────────────────────────
+  // ── Nayi request: sirf wajah ──
+  if (step === "newreq") {
+    const ok = reqReason.trim().length >= 10 && !busy;
+    return (
+      <Shell>
+        <div style={headSx}>
+          <div style={{ fontSize:15, fontWeight:700, color:T.red }}>"{c.name}" delete ki request</div>
+          <div style={{ ...metaSx, marginTop:3 }}>
+            Abhi kuch delete nahi hoga. 2 log haan kahenge (aap khud nahi; Owner zaroori), tab Owner delete chalayega. 48 ghante me manzoori na mili to request khatam.
+          </div>
+        </div>
+        <div style={{ padding:"18px 20px" }}>
+          <div style={stepSx}>Kyun delete karni hai?</div>
+          <textarea value={reqReason} onChange={e => setReqReason(e.target.value.slice(0, 500))} rows={3} autoFocus
+            placeholder="jaise: test ke liye bani thi, customer ne mana kar diya, data nahi chahiye" className="hqk-in"
+            style={{ ...inputBase, height:"auto", padding:"9px 11px", fontSize:13, resize:"vertical", lineHeight:1.5 }}/>
+          <div style={hintSx}>Manzoori dene wale yahi padhenge. Kam se kam 10 akshar.</div>
+        </div>
+        <div style={{ ...footSx, justifyContent:"space-between" }}>
+          <Btn variant="outline" onClick={() => setStep("choose")} disabled={busy}>Peeche</Btn>
+          <Btn color={T.red} onClick={sendRequest} disabled={!ok}>{busy ? "Bhej rahe…" : "Request bhejo"}</Btn>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ── Request ka byora: kisne maangi, kisne haan / na kaha, mera button ──
+  if (step === "request" && req) {
+    const st = REQ_STATUS[req.status] || REQ_STATUS.pending;
+    return (
+      <Shell>
+        <div style={headSx}>
+          <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+            <div style={{ fontSize:15, fontWeight:700, color:T.t1 }}>Delete request — {c.name}</div>
+            <Badge text={st.text} tone={st.tone}/>
+          </div>
+          <div style={{ ...metaSx, marginTop:4 }}>
+            {req.requested_by_name || "—"}{req.requester_is_owner ? " (Owner)" : ""} · {fmtDateTime(req.created_at)}
+            {open && <> · {req.status === "ready" ? "delete ki khidki" : "manzoori"} {fmtDateTime(req.expires_at)} tak</>}
+          </div>
+        </div>
+
+        <div style={{ padding:"16px 20px", overflowY:"auto", display:"flex", flexDirection:"column", gap:14 }}>
+          <div>
+            <div style={stepSx}>Wajah</div>
+            <div style={{ fontSize:13, color:T.t2, lineHeight:1.55, whiteSpace:"pre-wrap" }}>{req.reason}</div>
+          </div>
+
+          <div>
+            <div style={{ ...stepSx, display:"flex", alignItems:"center", gap:8 }}>
+              Manzoori <span style={{ fontWeight:700, color: req.approvals >= req.need && req.owner_ok ? T.grn : T.t1 }}>{req.approvals}/{req.need}</span>
+              <span style={{ fontSize:11.5, fontWeight:500, color: req.owner_ok ? T.grn : T.amb }}>
+                {req.requester_is_owner ? "· Owner ne khud bheji — 2 aur chahiye" : req.owner_ok ? "· Owner ne haan kaha" : "· Owner ki haan zaroori"}
+              </span>
+            </div>
+            {req.votes.length === 0 ? (
+              <div style={metaSx}>Abhi kisi ne faisla nahi diya.</div>
+            ) : req.votes.map(v => (
+              <div key={v.user_id} style={{ display:"flex", gap:8, alignItems:"flex-start", padding:"7px 0", borderTop:`1px solid ${T.b1}` }}>
+                <span style={{ width:18, height:18, borderRadius:"50%", flexShrink:0, marginTop:1, display:"flex", alignItems:"center", justifyContent:"center",
+                  background: v.decision === "approve" ? T.grnL : T.redL }}>
+                  {v.decision === "approve" ? <IcChk size={11} color={T.grn}/> : <IcX size={11} color={T.red}/>}
+                </span>
+                <div style={{ minWidth:0 }}>
+                  <div style={{ fontSize:12.5, fontWeight:600, color:T.t1 }}>
+                    {v.user_name || "—"}{Number(v.is_owner) === 1 ? " (Owner)" : ""} <span style={{ fontWeight:400, color:T.t4 }}>· {v.decision === "approve" ? "haan" : "na"} · {fmtDateTime(v.created_at)}</span>
+                  </div>
+                  {v.note && <div style={{ ...metaSx, marginTop:2 }}>{v.note}</div>}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {me.can_vote && (
+            <div>
+              <div style={stepSx}>Aapka faisla</div>
+              <input value={note} onChange={e => setNote(e.target.value.slice(0, 255))} placeholder="note (zaroori nahi) — na kehne par wajah likh do" className="hqk-in" style={inputBase}/>
+            </div>
+          )}
+          {req.status === "ready" && !me.can_execute && (
+            <Callout tone="info" style={{ marginBottom:0 }}>Manzoori poori — Owner final delete karega.</Callout>
+          )}
+          {req.status === "pending" && !me.can_vote && (
+            <div style={metaSx}>
+              {me.mine ? "Aapki request — baaki log haan / na denge." : me.voted ? "Aap faisla de chuke — baaki logon ka intezaar." : "Is request par faisla dene ka haq aapke role me nahi hai."}
+            </div>
+          )}
+        </div>
+
+        <div style={{ ...footSx, justifyContent:"space-between", flexWrap:"wrap" }}>
+          <div style={{ display:"flex", gap:8 }}>
+            <Btn variant="outline" onClick={() => setStep("choose")} disabled={busy}>Peeche</Btn>
+            {me.can_cancel && <Btn variant="ghost" color={T.t2} onClick={cancelRequest} disabled={busy}>Request wapas lo</Btn>}
+          </div>
+          <div style={{ display:"flex", gap:8 }}>
+            {me.can_vote && <>
+              <Btn variant="outline" color={T.red} onClick={() => castVote("reject")} disabled={busy}>Na</Btn>
+              <Btn onClick={() => castVote("approve")} disabled={busy}><IcChk size={13}/> Haan, manzoor</Btn>
+            </>}
+            {me.can_execute && (
+              <Btn color={T.red} onClick={() => { setReason(r => r || req.reason || ""); setStep("delete"); }} disabled={busy}>
+                Ab delete karo →
+              </Btn>
+            )}
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ── STEP 2 (sirf Owner, manzoori ke baad): three locks, in order ──────
   const canDelete = !!exported && nameOk && reason.trim().length >= 3 && !busy;
 
   return (
@@ -211,7 +405,7 @@ export default function DeleteCompanyModal({ company, onClose, onDone, setToast 
       </div>
 
       <div style={{ ...footSx, justifyContent:"space-between" }}>
-        <Btn variant="outline" onClick={() => setStep("choose")} disabled={busy}>Peeche</Btn>
+        <Btn variant="outline" onClick={() => setStep(req ? "request" : "choose")} disabled={busy}>Peeche</Btn>
         <div style={{ display:"flex", gap:8 }}>
           <Btn variant="outline" onClick={onClose} disabled={busy}>Rehne do</Btn>
           <Btn color={T.red} onClick={purge} disabled={!canDelete}>

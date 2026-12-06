@@ -12,7 +12,7 @@ import { AiModelsPanel, AiUsagePanel } from "./AiModels";
 import { ClientBilling } from "./AiBilling";
 import { CompanyGpsPanel } from "./CompanyGps";
 import ClientDocuments from "./ClientDocuments";
-import DeleteCompanyModal from "./DeleteCompany";
+import DeleteCompanyModal, { reqOpen } from "./DeleteCompany";
 import { useHq, hqCan } from "./hq";
 
 // Detail page ke chhote shared styles (sirf is file ke).
@@ -393,6 +393,13 @@ function CompanyDetailPage({ companyId, onBack }) {
   const can = (k) => hqCan(hq, k);
   const owner = !!(hq && hq.owner);
   const [delOpen, setDelOpen] = useState(false);
+  // Khuli delete request (2 manzoori) — page ke upar patti; modal badle to yahan bhi.
+  const [delReq, setDelReq] = useState(null);
+  useEffect(() => {
+    if (!companyId) return;
+    apiFetch("/saas-admin/companies/" + companyId + "/delete-request")
+      .then(r => { if (r && r.success) setDelReq(r.data || null); }).catch(() => {});
+  }, [companyId]);
   const [toast, setToast] = useState(null);
   const [noteText, setNoteText] = useState("");
   const [noteType, setNoteType] = useState("note");
@@ -525,13 +532,14 @@ function CompanyDetailPage({ companyId, onBack }) {
     { id:"aibilling",   label:"AI Billing",          Icon:IcDollar,  perm:"billing.view" },
     { id:"gps",         label:"GPS",                 Icon:IcActivity, perm:"onboarding.view" },
   ].filter(x => !x.perm || can(x.perm));
-  const canDelete = owner || can("companies.toggle");
+  const canDelete = owner || can("companies.toggle") || can("companies.delete") || reqOpen(delReq);
 
   return (
     <Page>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
       {/* Band karne ke baad page taaza; delete ke baad company hi nahi rahi → list par wapas. */}
       {delOpen && <DeleteCompanyModal company={company} onClose={() => setDelOpen(false)} setToast={setToast}
+        canToggle={owner || can("companies.toggle")} onChange={setDelReq}
         onDone={() => apiFetch("/saas-admin/companies/" + companyId + "/full-details")
           .then(r => { if (r && r.success) setData(r.data); else onBack(); }).catch(() => onBack())}/>}
 
@@ -615,6 +623,13 @@ function CompanyDetailPage({ companyId, onBack }) {
       )}
 
       {/* Sub-tabs */}
+      {reqOpen(delReq) && (
+        <Callout tone={delReq.status === "ready" ? "danger" : "warn"}
+          title={delReq.status === "ready" ? "Delete manzoor — Owner delete kar sakta hai" : `Delete ki request khuli — ${delReq.approvals}/${delReq.need} manzoori`}
+          right={<Btn size="sm" variant="outline" onClick={() => setDelOpen(true)}>Dekho</Btn>}>
+          {delReq.requested_by_name || "—"}: {delReq.reason}
+        </Callout>
+      )}
       <Tabs tabs={TABS_DET} value={tab} onChange={setTab}/>
 
       {/* TAB 1: Overview */}

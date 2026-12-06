@@ -31,6 +31,7 @@ export const KEY_LABEL = {
   "companies.toggle": "Company band / chalu",
   "companies.export": "Data export",
   "companies.internal": "Internal / demo nishaan",
+  "companies.delete": "Company delete — request / manzoori",
   "billing.paid": "Paid / revert / cancel",
   "billing.rates": "Rate card aur AI terms",
   "partners.payout": "Payout, bank details",
