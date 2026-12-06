@@ -11,6 +11,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import PickSelect from "../../components/PickSelect";
 import PayWatchHint from "../../components/PayWatchHint";
+import GstBillStrip, { gstInit, gstDerive } from "../../components/GstBillStrip";
 import api, { getUser } from "../../config/api";
 import { T } from "../shared/tokens";
 import { t } from "../../i18n";
@@ -114,6 +115,8 @@ export default function TabWallet() {
   const [msg, setMsg] = useState(null);                // {ok, text}
   const [materials, setMaterials] = useState([]);
   const [photoSettings, setPhotoSettings] = useState(null);
+  // Dukaan ka GST bill (GST Phase E) — sirf Site kharch (party ko payment par nahi)
+  const [gstInv, setGstInv] = useState(() => gstInit());
   const idemKey = useRef(uid());
 
   useEffect(() => {
@@ -150,6 +153,20 @@ export default function TabWallet() {
   const linesTotal = lines.reduce((s, l) => s + lineAmount(l), 0);
   const slipActive = isMaterial && lines.some((l) => l.slip);
   const slipTotal = slip.result && slip.result.totals ? slip.result.totals.final_total : null;
+
+  // ── GST bill (Phase E, Finance ke Petty Cash jaisa) ──
+  // Line = wahi jo payload.items me jaati hai, usi kram me (submit ka useLines filter).
+  // Default % = Library ke material ka, khaali = 0. Diya = Shamil me likha / "Asli diya";
+  // Alag se me base + GST (server ±₹5 ke saath milata hai).
+  const libGst = (id) => { const m = materials.find((x) => x.id === id); return m ? m.gst_rate : null; };
+  const gstLines = isMaterial
+    ? lines.filter((l) => l.item_name || num(l.qty) || num(l.rate) || (l.slip && l.slip.text))
+      .map((l) => ({ key: l._k, name: l.item_name || l.text, amount: Math.round(lineAmount(l) * 100) / 100, defRate: l.material_id ? libGst(l.material_id) : null }))
+    : [];
+  const gstBillTotal = isMaterial
+    ? (override.trim() ? num(override) : (gstInv.includes ? linesTotal : null))
+    : (gstInv.includes && num(amount) > 0 ? num(amount) : null);
+  const gstD = !isParty && gstInv.on ? gstDerive(gstInv, gstLines, { base: isMaterial ? 0 : num(amount), billTotal: gstBillTotal, billDate: date }) : null;
 
   // ── Lines ────────────────────────────────────────────────────
   const refs = useRef({});                 // _k → {mat, qty, rate}
@@ -207,6 +224,7 @@ export default function TabWallet() {
   const reset = () => {
     setAmount(""); setNote(""); setLines(isMaterial ? [newLine()] : []); setOverride(""); setPhotoUrl(null);
     setSlip({ busy: false, url: null, result: null, err: null }); setParty(null); setPartyText(""); setHeadId("");
+    setGstInv(gstInit());
     idemKey.current = uid();
   };
 
@@ -225,6 +243,11 @@ export default function TabWallet() {
       if (slipActive && !override.trim()) { setMsg({ ok: false, text: t("wallet_web.slip_paid_required", { total: fmtRs(slipTotal != null ? slipTotal : linesTotal) }) }); return; }
       amt = override.trim() ? num(override) : useLines.reduce((s, l) => s + lineAmount(l), 0);
     } else amt = num(amount);
+    if (gstD) {
+      if (gstD.missing) { setMsg({ ok: false, text: gstD.missing }); return; }
+      if (!party && !partyText.trim()) { setMsg({ ok: false, text: t("wallet_web.party_required") }); return; }
+      amt = gstD.calc.total;          // Alag se → base + GST; Shamil → jo likha
+    }
     if (!(amt > 0)) { setMsg({ ok: false, text: t("wallet_web.sahi_amount") }); return; }
     if (isParty && !party && !partyText.trim()) { setMsg({ ok: false, text: t("wallet_web.party_required") }); return; }
     if (isQuick && !headId) { setMsg({ ok: false, text: t("wallet_web.category_required") }); return; }
@@ -259,6 +282,7 @@ export default function TabWallet() {
         });
         if (texts.length) payload.note = [payload.note, t("wallet_web.other_note", { list: texts.join(", ") })].filter(Boolean).join(" · ");
       }
+      if (gstD) payload.gst_invoice = gstD.payload;
       const r = await api.post("/wallets/expense", payload, { headers: { "Idempotency-Key": idemKey.current } });
       if (!r || r.success === false) { setMsg({ ok: false, text: (r && r.message) || t("wallet_web.save_fail") }); setBusy(false); return; }
       const st = r.data && (r.data.approval_status || r.data.status);
@@ -429,6 +453,13 @@ export default function TabWallet() {
             </div>
           )}
 
+          {/* Dukaan ka GST bill (Phase E) — Quick me sirf poore bill par ek % */}
+          {!isParty && (
+            <GstBillStrip value={gstInv} onChange={setGstInv} lines={gstLines} base={isMaterial ? 0 : num(amount)} billTotal={gstBillTotal}
+              billDate={date} partyId={party ? party.id : null} allowItems={isMaterial} payLabel={t("fin_gstb.paid")}
+              style={{ background: T.surface, borderRadius: 8, border: `1px solid ${T.b1}`, padding: "10px 14px", marginBottom: 12 }} />
+          )}
+
           <div style={{ display: "grid", gridTemplateColumns: "1fr 280px", gap: 12, marginBottom: 14 }}>
             <div><Label>{t("common.note")}</Label>
               <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={t("wallet_web.note_placeholder")} style={inp({ resize: "vertical" })} /></div>
@@ -452,7 +483,7 @@ export default function TabWallet() {
             )}
           </div>
 
-          <PayWatchHint partyId={party && party.id} amount={isMaterial ? (override.trim() ? num(override) : linesTotal) : amount} date={date} via="wallet" style={{ marginBottom: 10 }} />
+          <PayWatchHint partyId={party && party.id} amount={gstD ? gstD.calc.total : isMaterial ? (override.trim() ? num(override) : linesTotal) : amount} date={date} via="wallet" style={{ marginBottom: 10 }} />
           {msg && <div style={{ marginBottom: 10, padding: "9px 12px", borderRadius: 7, fontSize: 12.5, fontWeight: 600, background: msg.ok ? T.grnL : T.redL, color: msg.ok ? T.grn : T.red, border: `1px solid ${msg.ok ? T.grnM : T.redM}` }}>{msg.text}</div>}
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button onClick={submit} disabled={busy || photoBusy || slip.busy}
