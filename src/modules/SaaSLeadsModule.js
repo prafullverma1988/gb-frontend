@@ -35,7 +35,7 @@ const T = {
   bg:"#F4F6F9", surface:"#FFFFFF", surfaceB:"#F8F9FB",
   t1:"#111827", t2:"#374151", t3:"#6B7280", t4:"#9CA3AF",
   b1:"#E5E7EB", b2:"#D1D5DB",
-  blu:"#2563EB", bluL:"#EFF6FF", bluM:"#BFDBFE",
+  blu:"#0F766E", bluL:"#E1F2EF", bluM:"#A7DCD3",   // HQ teal (saas/tokens.js jaisa)
   grn:"#059669", grnL:"#ECFDF5", grnM:"#A7F3D0",
   amb:"#D97706", ambL:"#FFFBEB", ambM:"#FDE68A",
   red:"#DC2626", redL:"#FEF2F2", redM:"#FECACA",
@@ -117,7 +117,10 @@ function Select({ value, onChange, children, style:sx }){ return <PickSelect val
 // ─────────────────────────────────────────────────────────────────
 export default function SaaSLeadsModule() {
   const user = getUser();
-  const isSuper = user?.role === "super_admin";
+  // HQ team: dekhna = leads.view, badalna = leads.work (server bhi yahi jaanchta hai).
+  const hqPerms = user?.hq?.perms || [];
+  const isSuper = user?.role === "super_admin" || !!user?.hq?.owner || hqPerms.includes("leads.view");
+  const canWork = user?.role === "super_admin" || !!user?.hq?.owner || hqPerms.includes("leads.work");
 
   const [leads, setLeads]     = useState([]);
   const [stats, setStats]     = useState(null);
@@ -175,7 +178,7 @@ export default function SaaSLeadsModule() {
     return (
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", height:"70vh", color:T.t3, gap:12 }}>
         <div style={{ width:56, height:56, borderRadius:14, background:T.sltL, display:"flex", alignItems:"center", justifyContent:"center" }}><IcLock size={26} color={T.slt}/></div>
-        <div style={{ fontSize:16, fontWeight:700, color:T.t1 }}>Super admin only</div>
+        <div style={{ fontSize:16, fontWeight:700, color:T.t1 }}>Sanchalan HQ team only</div>
         <div style={{ fontSize:13 }}>The SaaS sales pipeline is restricted to the Sanchalan platform team.</div>
       </div>
     );
@@ -214,7 +217,7 @@ export default function SaaSLeadsModule() {
             <button onClick={()=>setView("list")} title="List" style={{ padding:"8px 10px", border:"none", cursor:"pointer", background: view==="list"?T.bluL:"transparent", display:"flex" }}><IcList size={15} color={view==="list"?T.blu:T.t4}/></button>
           </div>
           <Btn variant="ghost" color={T.t2} onClick={load}><IcRefresh size={14}/></Btn>
-          <Btn color={T.blu} onClick={()=>setShowAdd(true)}><IcPlus size={14}/>Add Lead</Btn>
+          {canWork && <Btn color={T.blu} onClick={()=>setShowAdd(true)}><IcPlus size={14}/>Add Lead</Btn>}
         </div>
       </div>
 

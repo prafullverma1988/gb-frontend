@@ -9,12 +9,21 @@ import { API_BASE } from "../../config/api";
 // this module stayed broken on ISPs that refuse that zone (see config/api.js).
 const API = API_BASE;
 const tok = () => localStorage.getItem("gb_token");
+// HQ team ka 403 (SAAS_*) — shell ek saaf toast dikhata hai ("tumhare role me
+// ye kaam nahi"), taaki khaali screen par koi atke nahi. Sirf load (GET) par:
+// badalne wale button apna error khud dikhate hain, warna do toast aate.
+// Jawab waisa hi lautta hai.
 const apiFetch = (path, opts = {}) =>
   fetch(API + path, {
     ...opts,
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok(), ...(opts.headers || {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
-  }).then(r => r.json());
+  }).then(r => r.json()).then(j => {
+    if (j && j.success === false && /^SAAS_/.test(j.code || "") && (!opts.method || opts.method === "GET")) {
+      try { window.dispatchEvent(new CustomEvent("saas:denied", { detail: { message: j.message, code: j.code } })); } catch (_) { /* purana browser */ }
+    }
+    return j;
+  });
 
 // ── ICONS ──────────────────────────────────────────────────────────────
 const Ic = ({ d, size = 18, color = "currentColor", sw = 1.8 }) => (
@@ -47,11 +56,15 @@ const IcFilter    = p => <Ic {...p} d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />;
 const IcLogin     = p => <Ic {...p} d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3" />;
 
 // ── THEME ──────────────────────────────────────────────────────────────
+// Sanchalan HQ ka rang app se alag: Teal accent (#0F766E) + gehra rail
+// (Prafull, 6 Dec 2026). `blu` naam purana hai, rang ab teal — har tab
+// apne aap naye rang me aa jaata hai.
 const T = {
-  bg:"#F4F6F9", surface:"#FFFFFF", surfaceB:"#F8F9FB",
+  bg:"#F2F5F4", surface:"#FFFFFF", surfaceB:"#F7F9F8",
   t1:"#111827", t2:"#374151", t3:"#6B7280", t4:"#9CA3AF",
-  b1:"#E5E7EB", b2:"#D1D5DB",
-  blu:"#2563EB", bluL:"#EFF6FF", bluM:"#BFDBFE",
+  b1:"#E3E8E6", b2:"#CFD8D5",
+  blu:"#0F766E", bluL:"#E1F2EF", bluM:"#A7DCD3",
+  rail:"#0E1B24", railText:"#C9D6DB", railMuted:"#7C8E97", railOn:"rgba(255,255,255,0.10)", railAcc:"#35BDAE",
   grn:"#059669", grnL:"#ECFDF5", grnM:"#A7F3D0",
   amb:"#D97706", ambL:"#FFFBEB", ambM:"#FDE68A",
   red:"#DC2626", redL:"#FEF2F2", redM:"#FECACA",

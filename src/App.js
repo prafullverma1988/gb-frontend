@@ -295,7 +295,9 @@ const MODULE_MAP_NAV={
   flags:"Flags"
 };
 function navAllowed(id,user,enabledModules){
-  if(id==="saas"||id==="saas-leads") return user?.role==="super_admin";
+  // Sanchalan HQ panel: super_admin + HQ team (user.hq = backend saasAccess ka saar).
+  if(id==="saas") return user?.role==="super_admin"||!!user?.hq;
+  if(id==="saas-leads") return user?.role==="super_admin"||!!user?.hq?.owner||(user?.hq?.perms||[]).includes("leads.view");
   // Company-level module toggle FIRST. This is a SaaS entitlement — what the
   // company has actually bought — not a role permission, so a company admin
   // must not bypass it. It used to sit below the admin short-circuit, which
@@ -2085,13 +2087,15 @@ function App(){
 
   // Prefetch: enabledModules aane ke baad, sirf allowed modules (PERF-05)
   useEffect(()=>{
-    if(!loggedIn || !enabledModules) return;
+    if(!loggedIn || !enabledModules || user?.role==="hq_staff") return;
     return prefetchModules(user, enabledModules);
   },[loggedIn, enabledModules]);
 
   // Fetch module access config when logged in
   useEffect(()=>{
     if(!loggedIn){setEnabledModules(null);return;}
+    // HQ staff kisi tenant ka ERP nahi kholte — sirf HQ panel (server bhi rokta hai).
+    if(userRef.current?.role==="hq_staff"){setEnabledModules({});return;}
     api.get("/settings/modules")
       .then(res=>{
         if(res.success){
@@ -2153,7 +2157,9 @@ function App(){
         const companyNameChanged = res.company_name && res.company_name !== user?.company_name;
         // Sahayak chalu/band (Roles & Access → Mobile) — admin ne badla to bina re-login.
         const sahayakChanged = typeof res.sahayak_enabled === "boolean" && res.sahayak_enabled !== (user?.sahayak_enabled !== false);
-        if(res.success && (roleChanged || projectsChanged || permsChanged || nameChanged || companyNameChanged || sahayakChanged)){
+        // Sanchalan HQ ka access (Team me tick badla / member hataya) — bina re-login.
+        const hqChanged = res.hq !== undefined && JSON.stringify(res.hq || null) !== JSON.stringify(user?.hq || null);
+        if(res.success && (roleChanged || projectsChanged || permsChanged || nameChanged || companyNameChanged || sahayakChanged || hqChanged)){
           const updated={...user,
             ...(roleChanged ? { role: liveRole } : {}),
             ...(projectsChanged ? { projects: liveProjects } : {}),
@@ -2161,6 +2167,7 @@ function App(){
             ...(nameChanged ? { name: res.name, phone: res.phone, designation: res.designation } : {}),
             ...(companyNameChanged ? { company_name: res.company_name } : {}),
             ...(sahayakChanged ? { sahayak_enabled: res.sahayak_enabled } : {}),
+            ...(hqChanged ? { hq: res.hq || null } : {}),
           };
           setUser(updated);
           try{ localStorage.setItem("gb_user", JSON.stringify(updated)); }catch(_){}
@@ -2337,6 +2344,8 @@ function App(){
     }
   };
 
+  // Sanchalan HQ staff (support / sales team) — tenant ka ERP nahi, poori screen par sirf HQ panel.
+  if(user?.role==="hq_staff") return <ToastProvider><ConfirmProvider><PromptProvider><AppErrorBoundary><Suspense fallback={<ModuleLoader/>}><SaaSModule hqStaff onLogout={handleLogout}/></Suspense></AppErrorBoundary></PromptProvider></ConfirmProvider></ToastProvider>;
   if(!loggedIn) return <ToastProvider><ConfirmProvider><PromptProvider><LoginScreen onLogin={(u,cos)=>{setUser(u);setCompanies(cos||getCompanies());clearApprovalAuthority();loadApprovalAuthority(true);}}/></PromptProvider></ConfirmProvider></ToastProvider>;
 
   const PAGES={

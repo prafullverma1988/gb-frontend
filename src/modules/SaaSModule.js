@@ -1,4 +1,6 @@
-// SaaS Admin — super-admin platform management.
+// Sanchalan HQ — platform panel (pehle "SaaS Admin", sirf super-admin ka).
+// 6 Dec 2026 se HQ team (support / sales / onboarding…) bhi — har desk ek
+// permission ke peeche (backend utils/saasAccess.js), shell neeche.
 //
 // Split into src/modules/saas/* after the tab merge: the shared primitives,
 // the company detail surface and the Customers surface each own a file, and
@@ -17,6 +19,9 @@ import TabAiBilling from "./saas/AiBilling";
 import TabCustomers from "./saas/Customers";
 import TabPartners from "./saas/Partners";
 import TabCompanies from "./saas/Companies";
+import TeamDesk from "./saas/team/TeamDesk";
+import SaaSLeadsModule from "./SaaSLeadsModule";
+import { useHqAccess, hqCan, HqContext } from "./saas/hq";
 
 
 // ════════════════════════════════════════════════════════════════════════
@@ -1655,104 +1660,182 @@ function TabBugInbox() {
 //   CRM & Health -> deleted. Its churn/health lists duplicated the Dashboard;
 //                   its genuinely useful half (scheduler, email queue, auto-email
 //                   toggle) moved onto the Dashboard as Platform Ops.
-const TABS = [
-  { id:"stats",     label:"Dashboard",        Icon:IcTrend    },
-  { id:"customers", label:"Customers",        Icon:IcDollar   },
-  { id:"partners",  label:"Partners",         Icon:IcUsers    },
-  { id:"companies", label:"Companies",        Icon:IcBuilding },
-  { id:"users",     label:"All Users",        Icon:IcUsers    },
-  { id:"features",  label:"Feature Requests", Icon:IcClip     },
-  { id:"audit",     label:"Audit Logs",       Icon:IcShield   },
-  { id:"sanchalan", label:"Sanchalan",        Icon:IcLock     },
-  { id:"bugs",      label:"Bug Inbox",        Icon:IcShield   },
-  { id:"kbgaps",    label:"KB Gaps",          Icon:IcClip     },
-  { id:"golive",    label:"Go-Live",          Icon:IcChk      },
-  { id:"aimodels",  label:"AI Models",        Icon:IcCog      },
-  { id:"aibilling", label:"AI Billing",       Icon:IcDollar   },
+// Pehle upar 13 tab ki patti thi aur sab kuch sirf super_admin ka. Ab bayen
+// gehra rail, kaam ke hisaab se desk (Sales, Customers, Billing, Onboarding,
+// Support, Platform, Team). Har item ki ek permission (backend
+// utils/saasAccess.js) — jo nahi khulega wo dikhta hi nahi. `global` = poore
+// platform ka jod; sirf "sab companies" wale member ko.
+const DESKS = [
+  { grp: null, items: [
+    { id:"stats",     label:"Dashboard",        Icon:IcTrend,    perm:"dashboard.view", global:true },
+  ]},
+  { grp: "SALES", items: [
+    { id:"leads",     label:"Leads",            Icon:IcFilter,   perm:"leads.view" },
+    { id:"partners",  label:"Partners",         Icon:IcUsers,    perm:"partners.view" },
+  ]},
+  { grp: "CUSTOMERS", items: [
+    { id:"customers", label:"Customers",        Icon:IcDollar,   perm:"customers.view" },
+    { id:"companies", label:"Companies",        Icon:IcBuilding, perm:"companies.view" },
+    { id:"users",     label:"All Users",        Icon:IcUsers,    perm:"companies.view" },
+  ]},
+  { grp: "BILLING", items: [
+    { id:"aibilling", label:"AI Billing",       Icon:IcDollar,   perm:"billing.view", global:true },
+  ]},
+  { grp: "ONBOARDING", items: [
+    { id:"golive",    label:"Go-Live",          Icon:IcChk,      perm:"onboarding.view" },
+    { id:"sanchalan", label:"Demo / Internal",  Icon:IcLock,     perm:"demo.view" },
+  ]},
+  { grp: "SUPPORT", items: [
+    { id:"bugs",      label:"Tickets",          Icon:IcShield,   perm:"support.view", badge:"tickets" },
+    { id:"kbgaps",    label:"KB Gaps",          Icon:IcClip,     perm:"kb.view" },
+    { id:"features",  label:"Feature Requests", Icon:IcClip,     perm:"requests.view" },
+  ]},
+  { grp: "PLATFORM", items: [
+    { id:"aimodels",  label:"AI Models",        Icon:IcCog,      perm:"platform.view" },
+    { id:"audit",     label:"Audit Logs",       Icon:IcActivity, perm:"audit.view", global:true },
+  ]},
+  { grp: "TEAM", items: [
+    { id:"team",      label:"Team",             Icon:IcUsers,    perm:"team.view" },
+  ]},
 ];
+const ALL_ITEMS = DESKS.flatMap(d => d.items);
 
-export default function SaaSModule() {
-  const [tab, setTab]               = useState("stats");
+const SH = {
+  // App ke andar (super_admin) content-area ki poori uchaai; HQ staff ko poori screen.
+  root: (full) => ({ display:"flex", height: full ? "100vh" : "100%", overflow:"hidden", fontFamily:"'Segoe UI',system-ui,sans-serif", background:T.bg }),
+  rail: { width:212, flexShrink:0, background:T.rail, color:T.railText, display:"flex", flexDirection:"column", overflowY:"auto" },
+  brand: { display:"flex", alignItems:"center", gap:9, padding:"16px 16px 12px", color:"#fff", fontSize:15, fontWeight:800, letterSpacing:"-0.2px" },
+  grp: { fontSize:10, letterSpacing:"0.8px", color:T.railMuted, padding:"12px 16px 4px", fontWeight:700 },
+  item: (on) => ({ display:"flex", alignItems:"center", gap:9, margin:"1px 8px", padding:"7px 10px", borderRadius:6, cursor:"pointer", border:"none", width:"calc(100% - 16px)", textAlign:"left",
+    background: on ? T.railOn : "transparent", color: on ? "#fff" : T.railText, fontSize:12.5, fontWeight: on ? 700 : 500, fontFamily:"inherit", boxShadow: on ? `inset 2px 0 0 ${T.railAcc}` : "none" }),
+  badge: { marginLeft:"auto", fontSize:10.5, fontWeight:700, color:T.railAcc },
+  top: { height:52, flexShrink:0, background:T.surface, borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 20px", gap:12 },
+};
+
+export default function SaaSModule({ hqStaff = false, onLogout }) {
+  const { hq, ready } = useHqAccess();
+  const can = useCallback((it) => hqCan(hq, it.perm) && (!it.global || (hq && hq.scope === "all")), [hq]);
+  const visible = ALL_ITEMS.filter(can);
+  const [tab, setTab]               = useState(null);
   const [companies, setCompanies]   = useState([]);
   const [detailCompanyId, setDetailCompanyId] = useState(null);
-  const [loadingCo, setLoadingCo]   = useState(true);
+  const [denied, setDenied]         = useState(null);   // {msg, n} — n badle to toast naya
+  const [tickets, setTickets]       = useState(0);
+  const me = (() => { try { return JSON.parse(localStorage.getItem("gb_user") || "null") || {}; } catch (_) { return {}; } })();
+
+  // Pehla khulne layak desk; chuna hua desk chhin gaya (tick hata) to bhi.
+  const active = tab && visible.some(v => v.id === tab) ? tab : (visible[0] && visible[0].id);
+  const canCompanies = hqCan(hq, "companies.view");
 
   const loadCompanies = useCallback(() => {
-    setLoadingCo(true);
-    apiFetch("/saas-admin/companies").then(res => {
-      if (res.success) setCompanies(res.data);
-      setLoadingCo(false);
-    }).catch(() => setLoadingCo(false));
-  }, []);
-
+    if (!canCompanies) { setCompanies([]); return; }
+    apiFetch("/saas-admin/companies").then(res => { if (res.success) setCompanies(res.data); }).catch(() => {});
+  }, [canCompanies]);
   useEffect(() => { loadCompanies(); }, [loadCompanies]);
 
-  // The old selCompany/"jump to Module Access tab" plumbing is gone — module
-  // access now lives inside the company detail page, so opening a company IS
-  // the navigation.
+  useEffect(() => {
+    if (!hqCan(hq, "support.view")) return;
+    const pull = () => apiFetch("/support-bot/escalations/unread-count").then(r => { if (r && r.success) setTickets(Number(r.count) || 0); }).catch(() => {});
+    pull();
+    const t = setInterval(pull, 120000);
+    return () => clearInterval(t);
+  }, [hq]);
+
+  // Server ka "ye tumhare role me nahi" — ek saaf toast (tokens.js apiFetch bhejta hai).
+  useEffect(() => {
+    const on = (e) => setDenied((d) => ({ msg: e.detail && e.detail.message ? e.detail.message : "Ye kaam aapke role me nahi hai.", n: (d ? d.n : 0) + 1 }));
+    window.addEventListener("saas:denied", on);
+    return () => window.removeEventListener("saas:denied", on);
+  }, []);
+
   const handleOpenDetail = (c) => setDetailCompanyId(c.id);
+  const go = (id) => { setTab(id); setDetailCompanyId(null); };
+  const cur = ALL_ITEMS.find(i => i.id === active);
+
+  if (!ready && !hq) return <div style={{ padding:40, color:T.t3, fontSize:13 }}>Load ho raha hai…</div>;
+  if (!hq || !visible.length) {
+    return (
+      <div style={{ padding:60, textAlign:"center", color:T.t3 }}>
+        <IcLock size={30} color={T.t4}/>
+        <div style={{ fontSize:15, fontWeight:700, color:T.t1, marginTop:10 }}>Sanchalan HQ</div>
+        <div style={{ fontSize:13, marginTop:6 }}>{hq ? "Aapke role me abhi koi desk nahi hai. Team ke head se poochho." : "Ye panel sirf Sanchalan HQ team ke liye hai."}</div>
+        {hqStaff && onLogout && <div style={{ marginTop:16, display:"inline-block" }}><Btn variant="ghost" color={T.t2} onClick={onLogout}><IcLogin size={13}/>Logout</Btn></div>}
+      </div>
+    );
+  }
 
   return (
-    <div style={{ display:"flex", flexDirection:"column", height:"100vh", overflow:"hidden", fontFamily:"'Segoe UI',system-ui,sans-serif", background:T.bg }}>
-      {/* Header */}
-      <div style={{ background:"linear-gradient(135deg, #0D1B2A 0%, #1B2D45 100%)", padding:"14px 24px", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-        <div>
-          <div style={{ fontSize:16, fontWeight:800, color:"white", letterSpacing:"-0.3px" }}>Sanchalan · SaaS Admin Panel</div>
-          <div style={{ fontSize:11, color:"rgba(255,255,255,0.4)", marginTop:2 }}>Platform management -- super admin only</div>
-        </div>
-        <div style={{ display:"flex", alignItems:"center", gap:12 }}>
-          <div style={{ fontSize:11, color:"rgba(255,255,255,0.3)" }}>{companies.length} companies · {companies.reduce((s,c)=>s+c.user_count,0)} users</div>
-          <div style={{ display:"flex", alignItems:"center", gap:8, padding:"5px 12px", background:"rgba(124,58,237,0.2)", border:"1px solid rgba(124,58,237,0.4)", borderRadius:20 }}>
-            <IcLock size={12} color="#A78BFA"/>
-            <span style={{ fontSize:11, fontWeight:600, color:"#A78BFA" }}>SUPER ADMIN</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Tab bar */}
-      <div style={{ background:"#FFFFFF", borderBottom:`1px solid ${T.b1}`, display:"flex", padding:"0 20px", flexShrink:0, overflowX:"auto" }}>
-        {TABS.map(t => {
-          const isA = tab === t.id;
+    <HqContext.Provider value={hq}>
+    <div style={SH.root(hqStaff)}>
+      {denied && <Toast key={denied.n} msg={denied.msg} type="error" onClose={() => setDenied(null)}/>}
+      <nav style={SH.rail}>
+        <div style={SH.brand}><span style={{ width:9, height:9, borderRadius:2, background:T.railAcc, display:"block" }}/>Sanchalan HQ</div>
+        {DESKS.map(d => {
+          const items = d.items.filter(can);
+          if (!items.length) return null;
           return (
-            <button key={t.id} onClick={() => { setTab(t.id); setDetailCompanyId(null); }}
-              style={{ display:"flex", alignItems:"center", gap:7, padding:"12px 14px", border:"none", background:"none", cursor:"pointer",
-                color: isA ? T.blu : T.t3, fontWeight: isA ? 700 : 400, fontSize:12.5,
-                borderBottom: isA ? `2.5px solid ${T.blu}` : "2.5px solid transparent",
-                transition:"all 0.15s", fontFamily:"inherit", whiteSpace:"nowrap" }}>
-              <t.Icon size={14} color={isA ? T.blu : T.t3}/>
-              {t.label}
-            </button>
+            <div key={d.grp || "top"}>
+              {d.grp && <div style={SH.grp}>{d.grp}</div>}
+              {items.map(it => (
+                <button key={it.id} onClick={() => go(it.id)} style={SH.item(active === it.id)}>
+                  <it.Icon size={14} color={active === it.id ? "#fff" : T.railMuted}/>
+                  <span>{it.label}</span>
+                  {it.badge === "tickets" && tickets > 0 && <span style={SH.badge}>{tickets}</span>}
+                </button>
+              ))}
+            </div>
           );
         })}
-      </div>
+        <div style={{ marginTop:"auto", padding:"14px 16px", borderTop:"1px solid rgba(255,255,255,0.08)" }}>
+          <div style={{ fontSize:12.5, color:"#fff", fontWeight:600 }}>{me.name || ""}</div>
+          <div style={{ fontSize:11, color:T.railMuted, marginTop:2 }}>{hq.owner ? "Owner" : (hq.role || "")}{hq.scope === "picked" ? " · chuni hui companies" : ""}</div>
+          {hqStaff && onLogout && (
+            <button onClick={onLogout} style={{ marginTop:10, display:"flex", alignItems:"center", gap:6, background:"none", border:"1px solid rgba(255,255,255,0.15)", color:T.railText, borderRadius:6, padding:"5px 10px", cursor:"pointer", fontSize:11.5, fontFamily:"inherit" }}>
+              <IcLogin size={12} color={T.railText}/>Logout
+            </button>
+          )}
+        </div>
+      </nav>
 
-      {/* Content */}
-      <div style={{ flex:1, overflowY:"auto" }}>
-        {detailCompanyId ? (
-          <CompanyDetailPage companyId={detailCompanyId} onBack={() => { setDetailCompanyId(null); loadCompanies(); }}/>
-        ) : (
-          <>
-            {tab === "stats"     && <><WeeklyWork onJump={setTab}/><TabStats/></>}
-            {tab === "customers" && <TabCustomers onOpenCompany={handleOpenDetail}/>}
-            {tab === "partners" && <TabPartners/>}
-            {tab === "companies" && <TabCompanies onOpenCompany={handleOpenDetail}/>}
-            {tab === "users"     && <TabUsers/>}
-            {tab === "features"  && <TabFeatureRequests/>}
-            {tab === "audit"     && <TabAuditLogs companies={companies}/>}
-            {tab === "sanchalan" && <TabSanchalan onOpenDetail={handleOpenDetail}/>}
-            {tab === "bugs"      && <TabBugInbox/>}
-            {tab === "kbgaps"    && <TabKbGaps/>}
-            {tab === "golive"    && <TabGoLive companies={companies}/>}
-            {tab === "aibilling" && <TabAiBilling/>}
-            {tab === "aimodels"  && (
-              <div style={{ padding:"20px 24px", maxWidth:1100 }}>
-                <div style={{ fontSize:16, fontWeight:800, color:T.t1, marginBottom:4 }}>AI Models — sab company ka default</div>
-                <AiModelsPanel/>
-              </div>
-            )}
-          </>
-        )}
+      <div style={{ flex:1, display:"flex", flexDirection:"column", minWidth:0 }}>
+        <div style={SH.top}>
+          <div style={{ display:"flex", alignItems:"center", gap:8, minWidth:0 }}>
+            {detailCompanyId && <button onClick={() => { setDetailCompanyId(null); loadCompanies(); }} style={{ border:"none", background:"none", cursor:"pointer", display:"flex", padding:0 }}><IcChevL size={16} color={T.t3}/></button>}
+            <span style={{ fontSize:14, fontWeight:700, color:T.t1 }}>{detailCompanyId ? "Company" : (cur && cur.label)}</span>
+          </div>
+          {canCompanies && <div style={{ fontSize:11.5, color:T.t4 }}>{companies.length} companies · {companies.reduce((s,c)=>s+(c.user_count||0),0)} users</div>}
+        </div>
+
+        <div style={{ flex:1, overflowY:"auto" }}>
+          {detailCompanyId ? (
+            <CompanyDetailPage companyId={detailCompanyId} onBack={() => { setDetailCompanyId(null); loadCompanies(); }}/>
+          ) : (
+            <>
+              {active === "stats"     && <><WeeklyWork onJump={go}/><TabStats/></>}
+              {active === "leads"     && <SaaSLeadsModule/>}
+              {active === "customers" && <TabCustomers onOpenCompany={handleOpenDetail}/>}
+              {active === "partners"  && <TabPartners/>}
+              {active === "companies" && <TabCompanies onOpenCompany={handleOpenDetail}/>}
+              {active === "users"     && <TabUsers/>}
+              {active === "features"  && <TabFeatureRequests/>}
+              {active === "audit"     && <TabAuditLogs companies={companies}/>}
+              {active === "sanchalan" && <TabSanchalan onOpenDetail={handleOpenDetail}/>}
+              {active === "bugs"      && <TabBugInbox/>}
+              {active === "kbgaps"    && <TabKbGaps/>}
+              {active === "golive"    && <TabGoLive companies={companies}/>}
+              {active === "aibilling" && <TabAiBilling/>}
+              {active === "team"      && <TeamDesk hq={hq} meId={me.id}/>}
+              {active === "aimodels"  && (
+                <div style={{ padding:"20px 24px", maxWidth:1100 }}>
+                  <div style={{ fontSize:16, fontWeight:800, color:T.t1, marginBottom:4 }}>AI Models — sab company ka default</div>
+                  <AiModelsPanel/>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </div>
+    </HqContext.Provider>
   );
 }
