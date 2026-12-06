@@ -3,9 +3,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, T, fmtDate, fmtNum, fmtMoney, fmtAmt, DOMAIN_LABELS,
          limitStr, limitColor, SUB_COLORS, INV_COLORS, CYCLE_LABELS,
-         IcUsers, IcX, IcChk, IcPlus, IcEdit, IcSearch, IcActivity,
-         IcDollar, IcTrend, IcRefresh, IcChevL, IcDownload, th, td } from "./tokens";
-import { Toast, StatCard, Badge, Btn, InputField, SelectField, EmptyState, TableHeader, PageHeader } from "./ui";
+         IcUsers, IcX, IcChk, IcPlus, IcEdit, IcActivity,
+         IcDollar, IcTrend, IcRefresh, IcChevL, IcDownload, IcBuilding } from "./tokens";
+import { Toast, StatCard, KpiGrid, Badge, Btn, InputField, SelectField, EmptyState, TableHeader, PageHeader, Page,
+         Modal, Callout, Skeleton, Card, Chips, SearchBox, Toolbar, tb, lbl, inputBase } from "./ui";
 import DeleteCompanyModal from "./DeleteCompany";
 import ClientDocuments, { uploadDocFile } from "./ClientDocuments";
 import { openPdf, COMM_TYPES, commText } from "./Partners";
@@ -23,6 +24,13 @@ const LIFECYCLE = {
   archived:  { label: "Archived",      color: T.t4,  blurb: "file kar diya, finance ke liye rakha hai" },
 };
 const BUCKET_ORDER = ["active", "attention", "dormant", "archived"];
+
+// Shared look-only styles (HQ kit: radius 7, hairline, one type scale).
+const CUST_GRID = "2.2fr 1fr 1fr 1fr 1.6fr 1fr";
+const ICON_BTN_DANGER = { width:32, height:32, padding:0, borderRadius:7, border:`1px solid ${T.b2}`, background:T.surface,
+  color:T.red, cursor:"pointer", display:"inline-flex", alignItems:"center", justifyContent:"center", marginBottom:1, boxSizing:"border-box" };
+const SUB_LBL = { fontSize:11.5, fontWeight:500, color:T.t3, marginBottom:3 };
+const SUB_VAL = { fontSize:15, fontWeight:700, color:T.t1, fontVariantNumeric:"tabular-nums" };
 
 // Login-access badge for a client row (SAAS-02). The API sends access as
 // c.access_state = { state, reason, graceDaysLeft, archived }; c.lifecycle is the
@@ -99,71 +107,53 @@ function NewCustomerModal({ onClose, onCreated, setToast }) {
 
   // ── Success view: hand over the credentials once ──
   if (done) {
+    // No onClose on purpose: the password is shown exactly once, so the only
+    // way out is Done (no X, no Esc, no click-outside).
     return (
-      <>
-        <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:500, backdropFilter:"blur(3px)" }}/>
-        <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:460, background:T.surface, borderRadius:16, zIndex:501, boxShadow:"0 24px 64px rgba(0,0,0,0.3)", overflow:"hidden" }}>
-          <div style={{ padding:"20px 22px", background:"linear-gradient(135deg, #059669, #10B981)", textAlign:"center" }}>
-            <div style={{ width:48, height:48, borderRadius:"50%", background:"rgba(255,255,255,0.2)", display:"inline-flex", alignItems:"center", justifyContent:"center", marginBottom:10 }}>
-              <IcChk size={24} color="white"/>
-            </div>
-            <div style={{ fontSize:17, fontWeight:800, color:"white" }}>Customer Ready</div>
-            <div style={{ fontSize:12, color:"rgba(255,255,255,0.75)", marginTop:4 }}>
-              {done.name} · subscription {done.subscription_status}
-              {done.invoices_generated > 0 ? ` · ${done.invoices_generated} invoices scheduled` : ""}
-            </div>
+      <Modal width={460} title="Customer Ready"
+        sub={<>{done.name} · subscription {done.subscription_status}{done.invoices_generated > 0 ? ` · ${done.invoices_generated} invoices scheduled` : ""}</>}
+        footer={<>
+          <Btn variant="outline" onClick={() => {
+            navigator.clipboard.writeText(`Login Mobile: ${done.credentials.mobile}\nPassword: ${done.credentials.password}\nLogin with mobile + password.`);
+            setToast({ msg:"Credentials copied" });
+          }}>Copy</Btn>
+          <Btn onClick={finish}>Done</Btn>
+        </>}>
+        {done.subscription_status !== "active" && (
+          <Callout tone="warn">
+            Subscription <strong>{done.subscription_status}</strong> hai — jab tak active nahi hoti, ye customer BILLING GAP me dikhega.
+          </Callout>
+        )}
+        <div style={{ background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 18px" }}>
+          <div style={{ marginBottom:14 }}>
+            <div style={{ ...lbl, marginBottom:4 }}>Login Mobile</div>
+            <div style={{ fontSize:15, fontWeight:700, color:T.t1, fontFamily:"monospace", letterSpacing:"0.5px" }}>{done.credentials.mobile}</div>
+            <div style={{ fontSize:11.5, color:T.t4, marginTop:3 }}>Email (reference only): {done.credentials.email}</div>
           </div>
-          <div style={{ padding:"22px" }}>
-            {done.subscription_status !== "active" && (
-              <div style={{ padding:"10px 13px", background:T.ambL, border:`1px solid ${T.ambM}`, borderRadius:8, fontSize:11.5, color:T.amb, marginBottom:14 }}>
-                Subscription <strong>{done.subscription_status}</strong> hai — jab tak active nahi hoti, ye customer BILLING GAP me dikhega.
-              </div>
-            )}
-            <div style={{ background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 18px", marginBottom:16 }}>
-              <div style={{ marginBottom:12 }}>
-                <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", marginBottom:4 }}>Login Mobile</div>
-                <div style={{ fontSize:16, fontWeight:800, color:T.blu, fontFamily:"monospace", letterSpacing:"0.5px" }}>{done.credentials.mobile}</div>
-                <div style={{ fontSize:10.5, color:T.t4, marginTop:3 }}>Email (reference only): {done.credentials.email}</div>
-              </div>
-              <div>
-                <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", marginBottom:4 }}>Password</div>
-                <div style={{ fontSize:18, fontWeight:800, color:T.t1, fontFamily:"monospace", letterSpacing:"1px", background:T.ambL, padding:"8px 12px", borderRadius:6, border:`1px solid ${T.ambM}` }}>{done.credentials.password}</div>
-                <div style={{ fontSize:10.5, color:T.t4, marginTop:5 }}>Pehli login par badalna padega.</div>
-              </div>
-            </div>
-            <div style={{ display:"flex", gap:9 }}>
-              <Btn variant="outline" style={{ flex:1 }} onClick={() => {
-                navigator.clipboard.writeText(`Login Mobile: ${done.credentials.mobile}\nPassword: ${done.credentials.password}\nLogin with mobile + password.`);
-                setToast({ msg:"Credentials copied" });
-              }}>Copy</Btn>
-              <Btn style={{ flex:2 }} onClick={finish}>Done</Btn>
-            </div>
+          <div>
+            <div style={{ ...lbl, marginBottom:4 }}>Password</div>
+            <div style={{ fontSize:15, fontWeight:700, color:T.t1, fontFamily:"monospace", letterSpacing:"1px", background:T.surface, padding:"8px 12px", borderRadius:7, border:`1px solid ${T.b2}` }}>{done.credentials.password}</div>
+            <div style={{ fontSize:11.5, color:T.t4, marginTop:5 }}>Pehli login par badalna padega.</div>
           </div>
         </div>
-      </>
+      </Modal>
     );
   }
 
   const Section = ({ title, hint }) => (
     <div style={{ display:"flex", alignItems:"baseline", gap:8, marginTop:4 }}>
-      <div style={{ fontSize:11, fontWeight:700, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px" }}>{title}</div>
-      {hint && <div style={{ fontSize:10.5, color:T.t4 }}>{hint}</div>}
+      <div style={{ fontSize:13.5, fontWeight:600, color:T.t1 }}>{title}</div>
+      {hint && <div style={{ fontSize:12, color:T.t3 }}>{hint}</div>}
     </div>
   );
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:640, maxHeight:"92vh", overflowY:"auto", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A", position:"sticky", top:0, zIndex:2 }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>New Customer</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>Client + subscription + pehli company — sab ek saath</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-        </div>
-
-        <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
+    <Modal width={640} title="New Customer" sub="Client + subscription + pehli company — sab ek saath" onClose={onClose}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={submit} disabled={saving}>{saving ? "Creating..." : "Create Customer"}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
           {/* 1. CLIENT */}
           <Section title="1 · Client" hint="paying customer — limits aur billing yahin lagti hai"/>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
@@ -175,8 +165,8 @@ function NewCustomerModal({ onClose, onCreated, setToast }) {
             <InputField label="Email" value={c.email} onChange={v => setC(p=>({...p,email:v}))} placeholder="contact@client.com"/>
             <InputField label="GSTIN" value={c.gstin} onChange={v => setC(p=>({...p,gstin:v.toUpperCase().slice(0,15)}))} placeholder="22AAAAA0000A1Z5"/>
           </div>
-          <div style={{ padding:"12px 14px", background:T.bluL, border:`1px solid ${T.bluM}`, borderRadius:8 }}>
-            <div style={{ fontSize:11, fontWeight:700, color:T.blu, marginBottom:8, textTransform:"uppercase", letterSpacing:"0.5px" }}>Plan Limits — creation par hard-block (0 = unlimited)</div>
+          <div style={{ padding:"12px 14px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8 }}>
+            <div style={{ fontSize:12, fontWeight:600, color:T.t2, marginBottom:8 }}>Plan Limits — creation par hard-block (0 = unlimited)</div>
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
               <InputField label="Max Companies" type="number" value={c.max_companies} onChange={v => setC(p=>({...p,max_companies:v}))}/>
               <InputField label="Max Users" type="number" value={c.max_users} onChange={v => setC(p=>({...p,max_users:v}))}/>
@@ -201,17 +191,17 @@ function NewCustomerModal({ onClose, onCreated, setToast }) {
             <InputField label="Order Ref" value={s.order_ref} onChange={v => setS(p=>({...p,order_ref:v}))} placeholder="PHX/SAN/SOC/2026-27/001"/>
             <InputField label="Quotation Ref" value={s.quotation_ref} onChange={v => setS(p=>({...p,quotation_ref:v}))} placeholder="PHX/SAN/2026-27/001"/>
           </div>
-          <div style={{ padding:"12px 14px", background:T.purL, border:`1px solid ${T.purM}`, borderRadius:8 }}>
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:8 }}>
-              <div style={{ fontSize:11, fontWeight:700, color:T.pur, textTransform:"uppercase", letterSpacing:"0.5px" }}>Additional-User Slabs (annual ₹/user beyond committed)</div>
-              <Btn variant="outline" color={T.pur} onClick={() => setSlabs(p => [...p, { from_users:"", to_users:"", annual_rate_per_user:"" }])} style={{ padding:"3px 9px", fontSize:11 }}><IcPlus size={11}/> Slab</Btn>
+          <div style={{ padding:"12px 14px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8 }}>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, marginBottom:8 }}>
+              <div style={{ fontSize:12, fontWeight:600, color:T.t2 }}>Additional-User Slabs (annual ₹/user beyond committed)</div>
+              <Btn variant="outline" size="sm" onClick={() => setSlabs(p => [...p, { from_users:"", to_users:"", annual_rate_per_user:"" }])}><IcPlus size={12}/> Slab</Btn>
             </div>
             {slabs.map((x, i) => (
               <div key={i} style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 32px", gap:8, marginBottom:6, alignItems:"end" }}>
                 <InputField label={i === 0 ? "From user #" : ""} type="number" value={x.from_users} onChange={v => setSlab(i,"from_users",v)}/>
                 <InputField label={i === 0 ? "To user # (blank = ∞)" : ""} type="number" value={x.to_users} onChange={v => setSlab(i,"to_users",v)}/>
                 <InputField label={i === 0 ? "Annual ₹ / user" : ""} type="number" value={x.annual_rate_per_user} onChange={v => setSlab(i,"annual_rate_per_user",v)}/>
-                <button onClick={() => setSlabs(p => p.filter((_, j) => j !== i))} style={{ background:"none", border:"none", cursor:"pointer", color:T.red, display:"flex", paddingBottom:9 }}><IcX size={14}/></button>
+                <button onClick={() => setSlabs(p => p.filter((_, j) => j !== i))} style={ICON_BTN_DANGER}><IcX size={14}/></button>
               </div>
             ))}
           </div>
@@ -232,17 +222,11 @@ function NewCustomerModal({ onClose, onCreated, setToast }) {
             <InputField label="City" value={co.city} onChange={v => setCo(p=>({...p,city:v}))} placeholder="Raipur"/>
             <InputField label="State" value={co.state} onChange={v => setCo(p=>({...p,state:v}))} placeholder="Chhattisgarh"/>
           </div>
-          <div style={{ padding:"10px 14px", background:T.ambL, border:`1px solid ${T.ambM}`, borderRadius:8, fontSize:11.5, color:T.amb }}>
+          <Callout tone="warn" style={{ marginBottom:0 }}>
             <strong>Admin Mobile hi login id hai.</strong> Password auto-set hoke create ke baad ek baar dikhega — mobile + password admin ko de dena. Pehli login par unhe badalna padega.
-          </div>
+          </Callout>
         </div>
-
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB, position:"sticky", bottom:0 }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={submit} disabled={saving} style={{ flex:2 }}>{saving ? "Creating..." : "Create Customer"}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -270,17 +254,12 @@ function ClientFormModal({ initial, onClose, onSaved, setToast }) {
   };
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:560, maxHeight:"90vh", overflowY:"auto", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A" }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>{isEdit ? "Edit Client" : "New Client"}</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>Paying customer — limits & billing live at this level</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-        </div>
-        <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
+    <Modal width={560} title={isEdit ? "Edit Client" : "New Client"} sub="Paying customer — limits & billing live at this level" onClose={onClose}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={save} disabled={saving}>{saving ? "Saving..." : (isEdit ? "Save Changes" : "Create Client")}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
             <InputField label="Client Name" required value={f.name} onChange={set("name")} placeholder="e.g. Ratna Khanij"/>
             <InputField label="Contact Person" value={f.contact_person} onChange={set("contact_person")} placeholder="Owner / decision maker"/>
@@ -295,8 +274,8 @@ function ClientFormModal({ initial, onClose, onSaved, setToast }) {
             <InputField label="City" value={f.city} onChange={set("city")} placeholder="Raipur"/>
             <InputField label="State" value={f.state} onChange={set("state")} placeholder="Chhattisgarh"/>
           </div>
-          <div style={{ padding:"12px 14px", background:T.bluL, border:`1px solid ${T.bluM}`, borderRadius:8 }}>
-            <div style={{ fontSize:11, fontWeight:700, color:T.blu, marginBottom:8, textTransform:"uppercase", letterSpacing:"0.5px" }}>Plan Limits — hard-blocked at creation (0 = unlimited)</div>
+          <div style={{ padding:"12px 14px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8 }}>
+            <div style={{ fontSize:12, fontWeight:600, color:T.t2, marginBottom:8 }}>Plan Limits — hard-blocked at creation (0 = unlimited)</div>
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
               <InputField label="Max Companies" type="number" value={f.max_companies} onChange={set("max_companies")}/>
               <InputField label="Max Users" type="number" value={f.max_users} onChange={set("max_users")}/>
@@ -305,12 +284,7 @@ function ClientFormModal({ initial, onClose, onSaved, setToast }) {
           </div>
           <InputField label="Notes" value={f.notes} onChange={set("notes")} placeholder="Internal notes"/>
         </div>
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving} style={{ flex:2 }}>{saving ? "Saving..." : (isEdit ? "Save Changes" : "Create Client")}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -349,17 +323,12 @@ function SubscriptionFormModal({ clientId, initial, onClose, onSaved, setToast }
   };
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:600, maxHeight:"90vh", overflowY:"auto", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A" }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>{isEdit ? "Edit Subscription" : "New Subscription"}</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>Invoice schedule auto-generates on activation — everything stays editable</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-        </div>
-        <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
+    <Modal width={600} title={isEdit ? "Edit Subscription" : "New Subscription"} sub="Invoice schedule auto-generates on activation — everything stays editable" onClose={onClose}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={save} disabled={saving}>{saving ? "Saving..." : (isEdit ? "Save Changes" : "Create Subscription")}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
             <InputField label="Committed Users" type="number" value={f.committed_users} onChange={set("committed_users")}/>
             <InputField label="Annual Value (₹, excl. GST)" required type="number" value={f.base_annual_value} onChange={set("base_annual_value")} placeholder="330000"/>
@@ -375,28 +344,23 @@ function SubscriptionFormModal({ clientId, initial, onClose, onSaved, setToast }
             <InputField label="Order Ref" value={f.order_ref} onChange={set("order_ref")} placeholder="PHX/SAN/SOC/2026-27/001"/>
             <InputField label="Quotation Ref" value={f.quotation_ref} onChange={set("quotation_ref")} placeholder="PHX/SAN/2026-27/001"/>
           </div>
-          <div style={{ padding:"12px 14px", background:T.purL, border:`1px solid ${T.purM}`, borderRadius:8 }}>
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:8 }}>
-              <div style={{ fontSize:11, fontWeight:700, color:T.pur, textTransform:"uppercase", letterSpacing:"0.5px" }}>Additional-User Slabs (annual ₹/user beyond committed)</div>
-              <Btn variant="outline" color={T.pur} onClick={() => setSlabs(p => [...p, { from_users: "", to_users: "", annual_rate_per_user: "" }])} style={{ padding:"3px 9px", fontSize:11 }}><IcPlus size={11}/> Slab</Btn>
+          <div style={{ padding:"12px 14px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8 }}>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, marginBottom:8 }}>
+              <div style={{ fontSize:12, fontWeight:600, color:T.t2 }}>Additional-User Slabs (annual ₹/user beyond committed)</div>
+              <Btn variant="outline" size="sm" onClick={() => setSlabs(p => [...p, { from_users: "", to_users: "", annual_rate_per_user: "" }])}><IcPlus size={12}/> Slab</Btn>
             </div>
             {slabs.map((s, i) => (
               <div key={i} style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 32px", gap:8, marginBottom:6, alignItems:"end" }}>
                 <InputField label={i === 0 ? "From user #" : ""} type="number" value={s.from_users} onChange={v => setSlab(i, "from_users", v)}/>
                 <InputField label={i === 0 ? "To user # (blank = ∞)" : ""} type="number" value={s.to_users} onChange={v => setSlab(i, "to_users", v)}/>
                 <InputField label={i === 0 ? "Annual ₹ / user" : ""} type="number" value={s.annual_rate_per_user} onChange={v => setSlab(i, "annual_rate_per_user", v)}/>
-                <button onClick={() => setSlabs(p => p.filter((_, j) => j !== i))} style={{ background:"none", border:"none", cursor:"pointer", color:T.red, display:"flex", paddingBottom:9 }}><IcX size={14}/></button>
+                <button onClick={() => setSlabs(p => p.filter((_, j) => j !== i))} style={ICON_BTN_DANGER}><IcX size={14}/></button>
               </div>
             ))}
           </div>
           <InputField label="Notes" value={f.notes} onChange={set("notes")} placeholder="e.g. includes 2–3 UI/UX + 2–3 dashboard customizations"/>
         </div>
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving} style={{ flex:2 }}>{saving ? "Saving..." : (isEdit ? "Save Changes" : "Create Subscription")}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -423,17 +387,12 @@ function InvoiceEditModal({ invoice, onClose, onSaved, setToast }) {
   };
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:540, background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A" }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>Edit Invoice</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>{invoice.period_label}</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-        </div>
-        <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
+    <Modal width={540} title="Edit Invoice" sub={invoice.period_label} onClose={onClose}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={save} disabled={saving}>{saving ? "Saving..." : "Save Invoice"}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
             <InputField label="Invoice No." value={f.invoice_no} onChange={set("invoice_no")} placeholder="PHX/INV/2026-27/001"/>
             <InputField label="Period Label" value={f.period_label} onChange={set("period_label")}/>
@@ -450,18 +409,13 @@ function InvoiceEditModal({ invoice, onClose, onSaved, setToast }) {
           </div>
           <InputField label="Notes" value={f.notes} onChange={set("notes")}/>
           {invoice.addon_users > 0 && (
-            <div style={{ fontSize:11.5, color:T.t2, padding:"8px 10px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8 }}>
+            <div style={{ fontSize:12, color:T.t2, padding:"8px 10px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8 }}>
               User Add-on: {invoice.addon_users} users · {fmtRs(invoice.addon_amount)} — ye line add-on se aati hai, yahan nahi badalti. Farak ho to Adjustment use karo.
             </div>
           )}
-          <div style={{ fontSize:11, color:T.t4 }}>Extra Amount blank chhodne par slabs se auto-calculate hota hai (add-on seats ke baad se); type karne par manual override.</div>
+          <div style={{ fontSize:11.5, color:T.t4 }}>Extra Amount blank chhodne par slabs se auto-calculate hota hai (add-on seats ke baad se); type karne par manual override.</div>
         </div>
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving} style={{ flex:2 }}>{saving ? "Saving..." : "Save Invoice"}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -518,45 +472,39 @@ function AddonModal({ sub, onClose, onSaved, setToast }) {
   const row = (label, value, sub2, strong) => (
     <div style={{ display:"flex", justifyContent:"space-between", gap:12, padding:"7px 0", borderTop:`1px solid ${T.b1}` }}>
       <div>
-        <div style={{ fontSize:12, color:T.t2, fontWeight: strong ? 700 : 500 }}>{label}</div>
-        {sub2 && <div style={{ fontSize:10.5, color:T.t4 }}>{sub2}</div>}
+        <div style={{ fontSize:12.5, color:T.t2, fontWeight: strong ? 600 : 500 }}>{label}</div>
+        {sub2 && <div style={{ fontSize:11.5, color:T.t4 }}>{sub2}</div>}
       </div>
-      <div style={{ fontSize:12.5, color:T.t1, fontWeight: strong ? 800 : 600, textAlign:"right", whiteSpace:"nowrap" }}>{value}</div>
+      <div style={{ fontSize:12.5, color:T.t1, fontWeight: strong ? 700 : 600, textAlign:"right", whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>{value}</div>
     </div>
   );
   const radio = (value, title, hint) => (
-    <label style={{ flex:1, display:"flex", gap:8, padding:"10px 12px", border:`1px solid ${mode === value ? T.blu : T.b1}`,
-      background: mode === value ? T.bluL : T.surface, borderRadius:9, cursor:"pointer" }}>
+    <label style={{ flex:1, display:"flex", gap:8, padding:"10px 12px", border:`1px solid ${mode === value ? T.bluM : T.b1}`,
+      background: mode === value ? T.bluL : T.surface, borderRadius:8, cursor:"pointer" }}>
       <input type="radio" checked={mode === value} onChange={() => setMode(value)} style={{ marginTop:2 }}/>
       <div>
-        <div style={{ fontSize:12, fontWeight:700, color:T.t1 }}>{title}</div>
-        <div style={{ fontSize:10.5, color:T.t3 }}>{hint}</div>
+        <div style={{ fontSize:12.5, fontWeight:600, color:T.t1 }}>{title}</div>
+        <div style={{ fontSize:11.5, color:T.t3 }}>{hint}</div>
       </div>
     </label>
   );
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:600, maxWidth:"calc(100vw - 32px)", maxHeight:"92vh", display:"flex", flexDirection:"column", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A", borderRadius:"16px 16px 0 0" }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>User Add-on</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>Contract ke upar extra users — rate contract ke slab se, contract ke saath khatam</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-        </div>
-
-        <div style={{ padding:"18px 22px", display:"flex", flexDirection:"column", gap:13, overflowY:"auto" }}>
+    <Modal width={600} title="User Add-on" sub="Contract ke upar extra users — rate contract ke slab se, contract ke saath khatam" onClose={onClose}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={save} disabled={saving || !pv}>{saving ? "Saving..." : pv ? `+${pv.qty} users jodo` : "Add-on jodo"}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 2fr", gap:10, alignItems:"end" }}>
             <InputField label="Kitne users" type="number" required value={qty} onChange={setQty}/>
-            <div style={{ fontSize:11, color:T.t3, paddingBottom:9 }}>
+            <div style={{ fontSize:12, color:T.t3, paddingBottom:9 }}>
               Abhi: {sub.committed_users} committed{sub.addon_users ? ` + ${sub.addon_users} add-on` : ""} = {sub.licensed_users ?? sub.committed_users} licensed
             </div>
           </div>
 
           <div>
-            <div style={{ fontSize:11, fontWeight:600, color:T.t3, marginBottom:6 }}>Bill kab se</div>
+            <div style={lbl}>Bill kab se</div>
             <div style={{ display:"flex", gap:10 }}>
               {radio("next_period", "Agle period se", `Users aaj se chalu, bill agle ${word} ke bill me`)}
               {radio("prorata", "Pro-rata (date se)", `Is ${word} ke bache din ka alag bill, phir har bill me`)}
@@ -568,11 +516,11 @@ function AddonModal({ sub, onClose, onSaved, setToast }) {
             )}
           </div>
 
-          {pvErr && <div style={{ padding:"9px 12px", background:T.redL, border:`1px solid ${T.redM}`, borderRadius:8, fontSize:12, color:T.red }}>{pvErr}</div>}
+          {pvErr && <Callout tone="danger" style={{ marginBottom:0 }}>{pvErr}</Callout>}
 
           {pv && (
             <div style={{ border:`1px solid ${T.b1}`, borderRadius:10, padding:"10px 14px" }}>
-              <div style={{ fontSize:10.5, fontWeight:700, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px", marginBottom:4 }}>Hisaab (save se pehle)</div>
+              <div style={{ fontSize:12, fontWeight:600, color:T.t2, marginBottom:6 }}>Hisaab (save se pehle)</div>
               {pv.bands.map(b => row(
                 `Seat ${b.from}–${b.to}`, `${fmtRs(b.annual)} / saal`, `${b.seats} users × ${fmtRs(b.rate)} (slab rate)`
               ))}
@@ -591,31 +539,25 @@ function AddonModal({ sub, onClose, onSaved, setToast }) {
               {row("Max Users (limit)",
                 pv.max_users_after > 0 ? `${pv.max_users_before} → ${pv.max_users_after}` : "Unlimited (waisa hi)",
                 `Licensed: ${pv.committed} committed + ${pv.addon_seats_before + pv.qty} add-on = ${pv.licensed_after}`)}
-              <div style={{ fontSize:10.5, color:T.t4, paddingTop:7, borderTop:`1px solid ${T.b1}` }}>
+              <div style={{ fontSize:11.5, color:T.t4, paddingTop:7, borderTop:`1px solid ${T.b1}` }}>
                 Contract slab: {pv.slabs.map(x => `${x.from_users}–${x.to_users || "∞"} @ ${fmtRs(x.annual_rate_per_user)}`).join(" · ")} (per user / saal)
               </div>
               {pv.frozen_bills.length > 0 && (
-                <div style={{ marginTop:8, padding:"8px 10px", background:T.ambL, border:`1px solid ${T.ambM}`, borderRadius:8, fontSize:11, color:T.amb }}>
+                <Callout tone="warn" style={{ marginTop:8, marginBottom:4 }}>
                   Ye bill pehle hi issue ho chuke hain, unme add-on line apne aap nahi judegi: {pv.frozen_bills.join(", ")}. Zaroorat ho to bill Edit karke Adjustment me jodo.
-                </div>
+                </Callout>
               )}
             </div>
           )}
 
           <InputField label="Note" value={notes} onChange={setNotes} placeholder="Optional — jaise 'client ne 18 Oct ko WhatsApp par maanga'"/>
           <div>
-            <div style={{ fontSize:11, fontWeight:600, color:T.t3, marginBottom:5 }}>Client ki approval (PO / email / WhatsApp screenshot) — optional</div>
+            <div style={lbl}>Client ki approval (PO / email / WhatsApp screenshot) — optional</div>
             <input type="file" accept=".pdf,.doc,.docx,image/*" onChange={e => setFile(e.target.files?.[0] || null)} style={{ fontSize:12, color:T.t2 }}/>
-            <div style={{ fontSize:10.5, color:T.t4, marginTop:3 }}>Agreement & Documents me "Add-on Approval" ke naam se rahegi.</div>
+            <div style={{ fontSize:11.5, color:T.t4, marginTop:3 }}>Agreement & Documents me "Add-on Approval" ke naam se rahegi.</div>
           </div>
         </div>
-
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB, borderRadius:"0 0 16px 16px" }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving || !pv} style={{ flex:2 }}>{saving ? "Saving..." : pv ? `+${pv.qty} users jodo` : "Add-on jodo"}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -667,17 +609,12 @@ function DealModal({ sub, onClose, onSaved, setToast }) {
   const sourcedName = others.find(p => String(p.id) === String(f.sourced_by_partner_id))?.name;
   const billedName = others.find(p => String(p.id) === String(f.billed_by_partner_id))?.name;
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:520, maxWidth:"calc(100vw - 32px)", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", background:"#0D1B2A", borderRadius:"16px 16px 0 0", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>Deal</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>Kaun laya, bill kiske naam se, commission — client ka paisa aane par line banegi</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-        </div>
-        <div style={{ padding:"18px 22px", display:"flex", flexDirection:"column", gap:12 }}>
+    <Modal width={520} title="Deal" sub="Kaun laya, bill kiske naam se, commission — client ka paisa aane par line banegi" onClose={onClose}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={save} disabled={saving}>{saving ? "Saving..." : "Deal save karo"}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
             <SelectField label="Client ko kaun laya" value={String(f.sourced_by_partner_id || "")} onChange={pickSourced} options={opts}/>
             <SelectField label="Bill kiske naam se" value={String(f.billed_by_partner_id || "")} onChange={v => setF(p => ({ ...p, billed_by_partner_id: v }))} options={billOpts}/>
@@ -689,8 +626,8 @@ function DealModal({ sub, onClose, onSaved, setToast }) {
                 options={[{ value:"percent", label:"% of bill" }, { value:"fixed", label:"Fixed ₹" }]}/>
               <InputField label={f.commission_mode === "fixed" ? "₹" : "%"} type="number" value={f.commission_value} onChange={v => setF(p => ({ ...p, commission_value: v }))}/>
             </div>
-          ) : <div style={{ fontSize:11.5, color:T.t3 }}>Direct deal — commission nahi.</div>}
-          <div style={{ fontSize:11.5, color:T.t2, padding:"9px 12px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8, lineHeight:1.5 }}>
+          ) : <div style={{ fontSize:12, color:T.t3 }}>Direct deal — commission nahi.</div>}
+          <div style={{ fontSize:12, color:T.t2, padding:"9px 12px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8, lineHeight:1.5 }}>
             {sourcedName ? <>{sourcedName}: {commText(f.commission_type, f.commission_mode, f.commission_value)} (bill ki rakam GST chhod kar). </> : null}
             {billedName
               ? <>Client {billedName} ko paisa dega; {billedName} Blackbox ko {sourcedName === billedName ? "bill − commission" : "poora bill (GST chhod kar)"} dega.</>
@@ -698,12 +635,7 @@ function DealModal({ sub, onClose, onSaved, setToast }) {
             {" "}Bill / Statement PDF par "{billedName || (owner ? owner.name : "Blackbox")}" ka naam, GSTIN aur bank chhapega.
           </div>
         </div>
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB, borderRadius:"0 0 16px 16px" }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving} style={{ flex:2 }}>{saving ? "Saving..." : "Deal save karo"}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -718,37 +650,38 @@ function InvoiceRows({ inv, sub, open, onToggle, children }) {
     + (parseFloat(inv.addon_amount) || 0) + (parseFloat(inv.adjustment) || 0);
   const months = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12 }[sub?.billing_cycle] || 12;
   const line = (label, amount, hint, strong) => (
-    <div style={{ display:"flex", justifyContent:"space-between", gap:16, padding:"4px 0", fontSize:11.5 }}>
-      <span style={{ color: strong ? T.t1 : T.t2, fontWeight: strong ? 700 : 400 }}>
+    <div style={{ display:"flex", justifyContent:"space-between", gap:16, padding:"4px 0", fontSize:12 }}>
+      <span style={{ color: strong ? T.t1 : T.t2, fontWeight: strong ? 600 : 400 }}>
         {label}{hint && <span style={{ color:T.t4 }}> — {hint}</span>}
       </span>
-      <span style={{ color:T.t1, fontWeight: strong ? 800 : 600, whiteSpace:"nowrap" }}>{fmtRs(amount)}</span>
+      <span style={{ color:T.t1, fontWeight: strong ? 700 : 600, whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>{fmtRs(amount)}</span>
     </div>
   );
+  const tdNum = { ...tb.td, ...tb.num };
   return (
     <>
-      <tr onClick={onToggle} style={{ borderTop:`1px solid ${T.b1}`, opacity: inv.status === "cancelled" ? 0.45 : 1, cursor:"pointer", background: open ? T.surfaceB : "transparent" }}
+      <tr onClick={onToggle} className="hqk-row" style={{ opacity: inv.status === "cancelled" ? 0.45 : 1, cursor:"pointer", background: open ? T.surfaceB : undefined }}
         title="Click — poora hisaab">
-        <td style={td}>
+        <td style={tb.td}>
           <div style={{ fontWeight:600, color:T.t1, display:"flex", alignItems:"center", gap:6 }}>
-            <span style={{ color:T.t4, fontSize:10 }}>{open ? "▾" : "▸"}</span>{inv.period_label}
+            <span style={{ color:T.t4, fontSize:11 }}>{open ? "▾" : "▸"}</span>{inv.period_label}
           </div>
-          <div style={{ fontSize:10, color:T.t4 }}>
+          <div style={tb.meta}>
             {[inv.invoice_no, KIND_LABEL[inv.kind]].filter(Boolean).join(" · ")}
           </div>
         </td>
-        <td style={td}>{parseFloat(inv.base_amount) ? fmtAmt(inv.base_amount) : "--"}</td>
-        <td style={td}>{inv.addon_users > 0 ? <>{inv.addon_users}u · {fmtAmt(inv.addon_amount)}</> : "--"}</td>
-        <td style={td}>
+        <td style={tdNum}>{parseFloat(inv.base_amount) ? fmtAmt(inv.base_amount) : "--"}</td>
+        <td style={tdNum}>{inv.addon_users > 0 ? <>{inv.addon_users}u · {fmtAmt(inv.addon_amount)}</> : "--"}</td>
+        <td style={tdNum}>
           {inv.addl_users > 0 ? `${inv.addl_users}u · ${fmtAmt(inv.addl_amount)}` : "--"}
-          {parseFloat(inv.adjustment) ? <div style={{ fontSize:10, color:T.amb }}>adj {fmtAmt(inv.adjustment)}</div> : null}
+          {parseFloat(inv.adjustment) ? <div style={{ fontSize:11, color:T.amb }}>adj {fmtAmt(inv.adjustment)}</div> : null}
         </td>
-        <td style={td}>{fmtAmt(inv.gst_amount)}</td>
+        <td style={tdNum}>{fmtAmt(inv.gst_amount)}</td>
         {children}
       </tr>
       {open && (
         <tr style={{ background:T.surfaceB }}>
-          <td colSpan={9} style={{ padding:"4px 16px 14px 34px" }}>
+          <td colSpan={9} style={{ padding:"4px 16px 14px 34px", borderBottom:`1px solid ${T.b1}` }}>
             <div style={{ maxWidth:560 }}>
               {parseFloat(inv.base_amount) !== 0 && line(
                 "Base", inv.base_amount,
@@ -763,14 +696,14 @@ function InvoiceRows({ inv, sub, open, onToggle, children }) {
                 `Extra users (${inv.addl_users})`, inv.addl_amount,
                 "licensed seats ke upar, contract slab rate se")}
               {inv.status === "scheduled" && (inv.kind || "period") === "period" && !inv.addl_users && (
-                <div style={{ fontSize:10.5, color:T.t4, padding:"3px 0" }}>Extra users (licensed se upar) ka hisaab bill issue hote waqt live users se judega.</div>
+                <div style={{ fontSize:11.5, color:T.t4, padding:"3px 0" }}>Extra users (licensed se upar) ka hisaab bill issue hote waqt live users se judega.</div>
               )}
               {parseFloat(inv.adjustment) !== 0 && line("Adjustment", inv.adjustment)}
               <div style={{ borderTop:`1px solid ${T.b2}`, marginTop:4 }}/>
               {line("Net (GST se pehle)", net, null, true)}
               {line(`GST ${parseFloat(inv.gst_rate)}%`, inv.gst_amount)}
               {line("Total", inv.total_amount, null, true)}
-              <div style={{ fontSize:10.5, color:T.t4, marginTop:4 }}>
+              <div style={{ fontSize:11.5, color:T.t4, marginTop:4 }}>
                 {[
                   inv.period_start && `Period ${fmtDate(inv.period_start)} – ${fmtDate(inv.period_end)}`,
                   inv.issued_at && `issue ${fmtDate(inv.issued_at)}`,
@@ -814,47 +747,34 @@ function AddCompanyModal({ client, onClose, onSaved, setToast }) {
   const finish = () => { onSaved(); onClose(); };
 
   if (done) {
+    // No onClose on purpose — the one-time password must be read; Done is the only way out.
     return (
-      <>
-        <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:500, backdropFilter:"blur(3px)" }}/>
-        <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:430, background:T.surface, borderRadius:16, zIndex:501, boxShadow:"0 24px 64px rgba(0,0,0,0.3)", overflow:"hidden" }}>
-          <div style={{ padding:"20px 22px", background:"linear-gradient(135deg, #059669, #10B981)", textAlign:"center" }}>
-            <div style={{ fontSize:17, fontWeight:800, color:"white" }}>{done.name} ban gayi</div>
-            <div style={{ fontSize:12, color:"rgba(255,255,255,0.75)", marginTop:3 }}>{client.name} ke neeche</div>
-          </div>
-          <div style={{ padding:"22px" }}>
-            <div style={{ background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 18px", marginBottom:16 }}>
-              <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", marginBottom:4 }}>Login Mobile</div>
-              <div style={{ fontSize:16, fontWeight:800, color:T.blu, fontFamily:"monospace" }}>{done.credentials.mobile}</div>
-              <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", margin:"12px 0 4px" }}>Password</div>
-              <div style={{ fontSize:17, fontWeight:800, color:T.t1, fontFamily:"monospace", background:T.ambL, padding:"7px 11px", borderRadius:6, border:`1px solid ${T.ambM}` }}>{done.credentials.password}</div>
-              <div style={{ fontSize:10.5, color:T.t4, marginTop:5 }}>Pehli login par badalna padega.</div>
-            </div>
-            <div style={{ display:"flex", gap:9 }}>
-              <Btn variant="outline" style={{ flex:1 }} onClick={() => {
-                navigator.clipboard.writeText(`Login Mobile: ${done.credentials.mobile}\nPassword: ${done.credentials.password}`);
-                setToast({ msg:"Credentials copied" });
-              }}>Copy</Btn>
-              <Btn style={{ flex:2 }} onClick={finish}>Done</Btn>
-            </div>
-          </div>
+      <Modal width={430} title={`${done.name} ban gayi`} sub={`${client.name} ke neeche`}
+        footer={<>
+          <Btn variant="outline" onClick={() => {
+            navigator.clipboard.writeText(`Login Mobile: ${done.credentials.mobile}\nPassword: ${done.credentials.password}`);
+            setToast({ msg:"Credentials copied" });
+          }}>Copy</Btn>
+          <Btn onClick={finish}>Done</Btn>
+        </>}>
+        <div style={{ background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 18px" }}>
+          <div style={{ ...lbl, marginBottom:4 }}>Login Mobile</div>
+          <div style={{ fontSize:15, fontWeight:700, color:T.t1, fontFamily:"monospace" }}>{done.credentials.mobile}</div>
+          <div style={{ ...lbl, margin:"14px 0 4px" }}>Password</div>
+          <div style={{ fontSize:15, fontWeight:700, color:T.t1, fontFamily:"monospace", background:T.surface, padding:"7px 11px", borderRadius:7, border:`1px solid ${T.b2}` }}>{done.credentials.password}</div>
+          <div style={{ fontSize:11.5, color:T.t4, marginTop:5 }}>Pehli login par badalna padega.</div>
         </div>
-      </>
+      </Modal>
     );
   }
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:540, maxHeight:"90vh", overflowY:"auto", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A" }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>New Company</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>{client.name} ke neeche · billing isi client par lagti hai</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-        </div>
-        <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
+    <Modal width={540} title="New Company" sub={`${client.name} ke neeche · billing isi client par lagti hai`} onClose={onClose}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={save} disabled={saving}>{saving ? "Creating..." : "Create Company"}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
             <InputField label="Company Name" required value={f.name} onChange={set("name")} placeholder="e.g. Ratna Unit 2"/>
             <SelectField label="Business Type" value={f.module_type} onChange={set("module_type")}
@@ -869,16 +789,11 @@ function AddCompanyModal({ client, onClose, onSaved, setToast }) {
             <InputField label="City" value={f.city} onChange={set("city")} placeholder="Raipur"/>
             <InputField label="State" value={f.state} onChange={set("state")} placeholder="Chhattisgarh"/>
           </div>
-          <div style={{ padding:"10px 14px", background:T.ambL, border:`1px solid ${T.ambM}`, borderRadius:8, fontSize:11.5, color:T.amb }}>
+          <Callout tone="warn" style={{ marginBottom:0 }}>
             <strong>Admin Mobile hi login id hai.</strong> Password create ke baad ek baar dikhega.
-          </div>
+          </Callout>
         </div>
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving} style={{ flex:2 }}>{saving ? "Creating..." : "Create Company"}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -902,52 +817,42 @@ function LifecycleModal({ client, onClose, onSaved, setToast }) {
   };
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:440, background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)", overflow:"hidden" }}>
-        <div style={{ padding:"16px 20px", borderBottom:`1px solid ${T.b1}` }}>
-          <div style={{ fontSize:14.5, fontWeight:700, color:T.t1 }}>{client.name} — bucket</div>
-          <div style={{ fontSize:11, color:T.t3, marginTop:2 }}>
-            Apne aap: <strong>{LIFECYCLE[client.lifecycle_auto]?.label || client.lifecycle_auto}</strong>
-          </div>
-        </div>
-
-        <div style={{ padding:"16px 20px", display:"flex", flexDirection:"column", gap:8 }}>
+    <Modal width={440} title={`${client.name} — bucket`} onClose={onClose}
+      sub={<>Apne aap: <strong>{LIFECYCLE[client.lifecycle_auto]?.label || client.lifecycle_auto}</strong></>}
+      footer={<>
+        <Btn variant="outline" onClick={onClose} disabled={saving}>Rehne do</Btn>
+        <Btn onClick={save} disabled={saving}>{saving ? "Ruko..." : "Save"}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
           <button onClick={() => setPick("")}
-            style={{ textAlign:"left", padding:"10px 13px", borderRadius:9, cursor:"pointer", fontFamily:"inherit",
-              border:`1.5px solid ${!pick ? T.blu : T.b1}`, background: !pick ? T.bluL : T.surface }}>
-            <div style={{ fontSize:12.5, fontWeight:700, color:T.t1 }}>Apne aap tay karo</div>
-            <div style={{ fontSize:11, color:T.t3, marginTop:2 }}>
+            style={{ textAlign:"left", padding:"10px 13px", borderRadius:8, cursor:"pointer", fontFamily:"inherit",
+              border:`1px solid ${!pick ? T.bluM : T.b1}`, background: !pick ? T.bluL : T.surface }}>
+            <div style={{ fontSize:12.5, fontWeight:600, color:T.t1 }}>Apne aap tay karo</div>
+            <div style={{ fontSize:12, color:T.t3, marginTop:2 }}>
               Data se nikalta rahega — renewal, company, subscription badalne par apne aap sahi rahega.
             </div>
           </button>
           {BUCKET_ORDER.map(b => (
             <button key={b} onClick={() => setPick(b)}
-              style={{ textAlign:"left", padding:"10px 13px", borderRadius:9, cursor:"pointer", fontFamily:"inherit",
-                border:`1.5px solid ${pick === b ? LIFECYCLE[b].color : T.b1}`,
+              style={{ textAlign:"left", padding:"10px 13px", borderRadius:8, cursor:"pointer", fontFamily:"inherit",
+                border:`1px solid ${pick === b ? LIFECYCLE[b].color : T.b1}`,
                 background: pick === b ? LIFECYCLE[b].color + "14" : T.surface }}>
-              <div style={{ fontSize:12.5, fontWeight:700, color: pick === b ? LIFECYCLE[b].color : T.t1 }}>{LIFECYCLE[b].label}</div>
-              <div style={{ fontSize:11, color:T.t3, marginTop:2 }}>{LIFECYCLE[b].blurb}</div>
+              <div style={{ fontSize:12.5, fontWeight:600, color: pick === b ? LIFECYCLE[b].color : T.t1 }}>{LIFECYCLE[b].label}</div>
+              <div style={{ fontSize:12, color:T.t3, marginTop:2 }}>{LIFECYCLE[b].blurb}</div>
             </button>
           ))}
 
           {pick && (
             <div style={{ marginTop:4 }}>
-              <label style={{ fontSize:10.5, fontWeight:600, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px", display:"block", marginBottom:5 }}>
+              <label style={lbl}>
                 Kyun? (baad me kaam aayega)
               </label>
               <input value={note} onChange={e => setNote(e.target.value)} placeholder="jaise: renewal se mana kar diya"
-                style={{ width:"100%", padding:"9px 12px", borderRadius:7, border:`1.5px solid ${T.b1}`, fontSize:12.5, color:T.t1, background:T.surfaceB, outline:"none", boxSizing:"border-box", fontFamily:"inherit" }}/>
+                className="hqk-in" style={inputBase}/>
             </div>
           )}
         </div>
-
-        <div style={{ padding:"12px 20px", borderTop:`1px solid ${T.b1}`, display:"flex", justifyContent:"flex-end", gap:9 }}>
-          <Btn variant="outline" onClick={onClose} disabled={saving}>Rehne do</Btn>
-          <Btn onClick={save} disabled={saving}>{saving ? "Ruko..." : "Save"}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -993,8 +898,8 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
     return res.success;
   };
 
-  if (loading) return <div style={{ padding:60, textAlign:"center", color:T.t3, fontSize:13 }}>Loading client...</div>;
-  if (!data) return <div style={{ padding:60, textAlign:"center", color:T.red, fontSize:13 }}>Failed to load.<br/><Btn onClick={onBack} variant="outline" style={{ marginTop:12 }}>← Back</Btn></div>;
+  if (loading) return <Page><Skeleton rows={6}/></Page>;
+  if (!data) return <Page><EmptyState title="Failed to load." action={<Btn onClick={onBack} variant="outline">← Back</Btn>}/></Page>;
 
   const { client, companies, usage, subscriptions, invoices } = data;
   const currentSub = subscriptions.find(s => ["active", "pending", "suspended"].includes(s.status)) || subscriptions[0] || null;
@@ -1010,88 +915,79 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
     else setToast({ msg: res.message || "Failed", type: "error" });
   };
 
+  // Same look as the kit's StatCard, but the value colour and the LIMIT
+  // REACHED line are signal (limitColor: amber at 80%, red at the cap).
   const limitCard = (label, used, max) => (
-    <div style={{ flex:1, padding:"12px 16px", background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10 }}>
-      <div style={{ fontSize:10.5, fontWeight:600, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px", marginBottom:4 }}>{label}</div>
-      <div style={{ fontSize:20, fontWeight:800, color:limitColor(used, max) }}>{limitStr(used, max)}</div>
-      {max > 0 && used >= max && <div style={{ fontSize:10, color:T.red, fontWeight:600, marginTop:2 }}>LIMIT REACHED — creation blocked</div>}
+    <div style={{ padding:"14px 16px", background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, minWidth:0 }}>
+      <div style={{ fontSize:12, fontWeight:500, color:T.t3, marginBottom:8 }}>{label}</div>
+      <div style={{ fontSize:22, fontWeight:700, color:limitColor(used, max), letterSpacing:"-0.3px", lineHeight:1.15, fontVariantNumeric:"tabular-nums" }}>{limitStr(used, max)}</div>
+      {max > 0 && used >= max && <div style={{ fontSize:11.5, color:T.red, fontWeight:600, marginTop:5 }}>LIMIT REACHED — creation blocked</div>}
     </div>
   );
 
   return (
-    <div style={{ padding:"18px 24px" }}>
+    <Page>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
 
       {/* Header */}
-      <div style={{ display:"flex", alignItems:"center", gap:14, marginBottom:16 }}>
-        <button onClick={onBack} style={{ padding:"7px 12px", border:`1px solid ${T.b1}`, background:T.surface, borderRadius:8, cursor:"pointer", display:"flex", alignItems:"center", gap:6, fontSize:12, color:T.t2, fontFamily:"inherit" }}>
-          <IcChevL size={14}/> Back
-        </button>
-        <div style={{ width:48, height:48, borderRadius:10, background:client.is_internal ? T.purL : T.bluL, display:"flex", alignItems:"center", justifyContent:"center" }}>
-          <span style={{ fontSize:20, fontWeight:800, color:client.is_internal ? T.pur : T.blu }}>{(client.name || "?")[0]}</span>
-        </div>
-        <div style={{ flex:1, minWidth:0 }}>
-          <div style={{ fontSize:18, fontWeight:800, color:T.t1, display:"flex", alignItems:"center", gap:10 }}>
-            {client.name}
-            {client.is_internal ? <Badge text="INTERNAL" color={T.pur}/> : null}
-            <Badge text={client.status === "suspended" ? "SUSPENDED" : "Active"} color={client.status === "suspended" ? T.red : T.grn}/>
-          </div>
-          <div style={{ fontSize:11, color:T.t4 }}>
-            {[client.contact_person, client.phone, client.email, client.gstin && `GSTIN ${client.gstin}`, [client.city, client.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") || "No contact details"}
-          </div>
-        </div>
-        <Btn variant="outline" onClick={() => setEditClient(true)}><IcEdit size={13}/> Edit</Btn>
-        <Btn color={client.status === "suspended" ? T.grn : T.red} variant="outline" onClick={toggleSuspend}>
-          {client.status === "suspended" ? "Reactivate" : "Suspend"}
-        </Btn>
-      </div>
+      <Btn variant="ghost" size="sm" onClick={onBack} style={{ marginBottom:10, marginLeft:-8 }}>
+        <IcChevL size={14}/> Back
+      </Btn>
+      <PageHeader
+        title={<span style={{ display:"inline-flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+          {client.name}
+          {client.is_internal ? <Badge text="INTERNAL" color={T.pur}/> : null}
+          <Badge text={client.status === "suspended" ? "SUSPENDED" : "Active"} color={client.status === "suspended" ? T.red : T.grn}/>
+        </span>}
+        sub={[client.contact_person, client.phone, client.email, client.gstin && `GSTIN ${client.gstin}`, [client.city, client.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") || "No contact details"}
+        right={<>
+          <Btn variant="outline" onClick={() => setEditClient(true)}><IcEdit size={13}/> Edit</Btn>
+          <Btn color={client.status === "suspended" ? T.grn : T.red} variant="outline" onClick={toggleSuspend}>
+            {client.status === "suspended" ? "Reactivate" : "Suspend"}
+          </Btn>
+        </>}/>
 
       {/* Which bucket, and why. The reason line matters more than the badge:
           without it a customer silently sitting in "Dhyan chahiye" tells you
           nothing about what to actually do. */}
       {client.lifecycle && LIFECYCLE[client.lifecycle] && (
-        <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:14, padding:"9px 14px",
-          background: LIFECYCLE[client.lifecycle].color + "10", border:`1px solid ${LIFECYCLE[client.lifecycle].color}33`, borderRadius:9 }}>
+        <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", marginBottom:16, padding:"10px 14px",
+          background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10 }}>
           <Badge text={LIFECYCLE[client.lifecycle].label} color={LIFECYCLE[client.lifecycle].color}/>
-          <span style={{ fontSize:11.5, color:T.t2 }}>{client.lifecycle_reason}</span>
+          <span style={{ fontSize:12.5, color:T.t2 }}>{client.lifecycle_reason}</span>
           {client.lifecycle_override && (
-            <span style={{ fontSize:10, color:T.t4, fontWeight:600 }}>
+            <span style={{ fontSize:11.5, color:T.t4, fontWeight:500 }}>
               (manually set — apne aap: {LIFECYCLE[client.lifecycle_auto]?.label})
             </span>
           )}
-          <button onClick={() => setShowLifecycle(true)}
-            style={{ marginLeft:"auto", padding:"3px 10px", borderRadius:6, border:`1px solid ${T.b1}`,
-              background:T.surface, color:T.t2, fontSize:11, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>
+          <Btn variant="outline" size="sm" onClick={() => setShowLifecycle(true)} style={{ marginLeft:"auto" }}>
             Badlo
-          </button>
+          </Btn>
         </div>
       )}
 
       {/* Limits vs usage */}
-      <div style={{ display:"flex", gap:12, marginBottom:16 }}>
+      <KpiGrid min={200} style={{ marginBottom:16 }}>
         {limitCard("Companies", usage.companies, client.max_companies)}
         {limitCard("Users (billable seats)", usage.users, client.max_users)}
         {limitCard("Projects", usage.projects, client.max_projects)}
-      </div>
+      </KpiGrid>
 
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1.6fr", gap:16, alignItems:"start" }}>
         {/* Companies */}
-        <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:12, overflow:"hidden" }}>
-          <div style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", gap:8 }}>
-            <span style={{ fontSize:12.5, fontWeight:700, color:T.t1 }}>Companies ({companies.length})</span>
-            {/* Adding a company lives here now — it is a client-scoped action,
-                and doing it from here means the client is never ambiguous. */}
-            <Btn onClick={() => setShowAddCompany(true)} style={{ padding:"4px 10px", fontSize:11 }}
+        <Card pad={0} style={{ overflow:"hidden" }} title={`Companies (${companies.length})`}
+          right={/* Adding a company lives here now — it is a client-scoped action,
+                    and doing it from here means the client is never ambiguous. */
+            <Btn size="sm" onClick={() => setShowAddCompany(true)}
               disabled={client.max_companies > 0 && companies.length >= client.max_companies}>
-              <IcPlus size={11}/> Company
-            </Btn>
-          </div>
+              <IcPlus size={12}/> Company
+            </Btn>}>
           {client.max_companies > 0 && companies.length >= client.max_companies && (
-            <div style={{ padding:"8px 16px", fontSize:11, color:T.red, background:T.redL, borderBottom:`1px solid ${T.b1}` }}>
+            <div style={{ padding:"8px 16px", fontSize:12, color:T.red, background:T.redL, borderBottom:`1px solid ${T.b1}` }}>
               Company limit poora ho gaya ({companies.length}/{client.max_companies}) — limit badhao tabhi nayi company banegi.
             </div>
           )}
-          {companies.length === 0 && <div style={{ padding:"20px 16px", fontSize:12, color:T.t4 }}>No company linked yet — company banane ke baad yaha assign karo.</div>}
+          {companies.length === 0 && <EmptyState Icon={IcBuilding} text="No company linked yet — company banane ke baad yaha assign karo."/>}
           {companies.map(c => {
             const dl = (obj, fname) => { try { const b = new Blob([JSON.stringify(obj, null, 2)], { type:"application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = fname; a.click(); URL.revokeObjectURL(a.href); } catch(_){} };
             const doExport = async (e) => {
@@ -1101,30 +997,28 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
               else setToast({ msg: res.message || "Export failed", type:"error" });
             };
             return (
-            <div key={c.id} style={{ padding:"10px 16px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", gap:8 }}>
+            <div key={c.id} className="hqk-row" style={{ padding:"11px 16px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", gap:8 }}>
               <div style={{ minWidth:0, cursor: onOpenCompany ? "pointer" : "default" }}
                 onClick={() => onOpenCompany && onOpenCompany(c)}
                 title={onOpenCompany ? "Open company details" : undefined}>
-                <div style={{ fontSize:12.5, fontWeight:600, color: onOpenCompany ? T.blu : T.t1 }}>{c.name}</div>
+                <div style={{ fontSize:13, fontWeight:600, color: onOpenCompany ? T.blu : T.t1 }}>{c.name}</div>
                 {/* Modules are per COMPANY, so the summary lives on each company
                     row rather than pretending the client has one entitlement. */}
-                <div style={{ fontSize:10.5, color:T.t4 }}>
+                <div style={tb.meta}>
                   /{c.slug} · {c.user_count} users · {c.project_count} projects
                   {c.modules_total ? ` · ${c.modules_enabled}/${c.modules_total} modules` : ""}
                 </div>
               </div>
               <div style={{ display:"flex", alignItems:"center", gap:6, flexShrink:0 }}>
                 <Badge text={c.is_active ? "Active" : "Inactive"} color={c.is_active ? T.grn : T.red}/>
-                <button title="Export all data (recovery file)" onClick={doExport}
-                  style={{ padding:"3px 8px", borderRadius:6, border:`1px solid ${T.b1}`, background:T.surfaceB, color:T.t3, fontSize:10.5, fontWeight:600, cursor:"pointer" }}>⬇ Export</button>
-                <button title="Company hatao — band karo ya hamesha ke liye delete"
-                  onClick={e => { e.stopPropagation(); setDelCompany(c); }}
-                  style={{ padding:"3px 8px", borderRadius:6, border:`1px solid ${T.redM}`, background:T.redL, color:T.red, fontSize:10.5, fontWeight:700, cursor:"pointer" }}>Delete</button>
+                <Btn variant="outline" size="sm" title="Export all data (recovery file)" onClick={doExport}>⬇ Export</Btn>
+                <Btn variant="outline" size="sm" color={T.red} title="Company hatao — band karo ya hamesha ke liye delete"
+                  onClick={e => { e.stopPropagation(); setDelCompany(c); }}>Delete</Btn>
               </div>
             </div>
             );
           })}
-          <div style={{ padding:"12px 16px", display:"flex", gap:8 }}>
+          <div style={{ padding:"12px 16px", display:"flex", gap:8, alignItems:"center" }}>
             <div style={{ flex:1 }}>
               <SelectField value={assignCompanyId} onChange={setAssignCompanyId} placeholder="Assign existing company..."
                 options={unassigned.map(c => ({ value: c.id, label: c.name }))}/>
@@ -1137,44 +1031,41 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
               else setToast({ msg: res.message || "Failed", type: "error" });
             }}>Assign</Btn>
           </div>
-        </div>
+        </Card>
 
         {/* Subscription — contract, seats, add-ons */}
         <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
-          <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:12, overflow:"hidden" }}>
-            <div style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-              <div style={{ fontSize:12.5, fontWeight:700, color:T.t1 }}>Subscription</div>
-              <div style={{ display:"flex", gap:8 }}>
-                {currentSub?.status === "active" && <Btn onClick={() => setShowAddon(true)} style={{ padding:"5px 10px", fontSize:11.5 }}><IcPlus size={12}/> User Add-on</Btn>}
-                {currentSub && <Btn variant="outline" onClick={() => setShowSub(currentSub)} style={{ padding:"5px 10px", fontSize:11.5 }}><IcEdit size={12}/> Edit</Btn>}
-                {!currentSub && <Btn onClick={() => setShowSub("new")} style={{ padding:"5px 10px", fontSize:11.5 }}><IcPlus size={12}/> New Subscription</Btn>}
-              </div>
-            </div>
+          <Card pad={0} style={{ overflow:"hidden" }} title="Subscription"
+            right={<>
+                {currentSub?.status === "active" && <Btn size="sm" onClick={() => setShowAddon(true)}><IcPlus size={12}/> User Add-on</Btn>}
+                {currentSub && <Btn size="sm" variant="outline" onClick={() => setShowSub(currentSub)}><IcEdit size={12}/> Edit</Btn>}
+                {!currentSub && <Btn size="sm" onClick={() => setShowSub("new")}><IcPlus size={12}/> New Subscription</Btn>}
+            </>}>
             {!currentSub ? (
-              <div style={{ padding:"20px 16px", fontSize:12, color:T.t4 }}>No subscription yet.</div>
+              <EmptyState Icon={IcDollar} text="No subscription yet."/>
             ) : (
               <div style={{ padding:"14px 16px" }}>
-                <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:10 }}>
+                <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
                   <Badge text={currentSub.status.toUpperCase()} color={SUB_COLORS[currentSub.status] || T.slt}/>
-                  <span style={{ fontSize:12, color:T.t3 }}>{CYCLE_LABELS[currentSub.billing_cycle]} · {currentSub.term_months} months{currentSub.order_ref ? ` · ${currentSub.order_ref}` : ""}</span>
+                  <span style={{ fontSize:12.5, color:T.t3 }}>{CYCLE_LABELS[currentSub.billing_cycle]} · {currentSub.term_months} months{currentSub.order_ref ? ` · ${currentSub.order_ref}` : ""}</span>
                   {currentSub.status === "pending" && (
-                    <Btn color={T.grn} onClick={() => { setActivateSub(currentSub); setActivateDate(todayISO()); }} style={{ padding:"5px 12px", fontSize:11.5, marginLeft:"auto" }}>Activate →</Btn>
+                    <Btn size="sm" color={T.grn} onClick={() => { setActivateSub(currentSub); setActivateDate(todayISO()); }} style={{ marginLeft:"auto" }}>Activate →</Btn>
                   )}
                 </div>
                 <div style={{ display:"grid", gridTemplateColumns:"repeat(4, 1fr)", gap:10 }}>
-                  <div><div style={{ fontSize:10, color:T.t4, textTransform:"uppercase", fontWeight:600 }}>Annual Value</div><div style={{ fontSize:15, fontWeight:800, color:T.t1 }}>{fmtAmt(currentSub.base_annual_value)}</div><div style={{ fontSize:10, color:T.t4 }}>+ GST {parseFloat(currentSub.gst_rate)}%</div></div>
-                  <div><div style={{ fontSize:10, color:T.t4, textTransform:"uppercase", fontWeight:600 }}>Committed Users</div><div style={{ fontSize:15, fontWeight:800, color:T.t1 }}>{currentSub.committed_users}</div></div>
-                  <div><div style={{ fontSize:10, color:T.t4, textTransform:"uppercase", fontWeight:600 }}>Start</div><div style={{ fontSize:13, fontWeight:700, color:T.t2 }}>{fmtDate(currentSub.start_date)}</div></div>
-                  <div><div style={{ fontSize:10, color:T.t4, textTransform:"uppercase", fontWeight:600 }}>End</div><div style={{ fontSize:13, fontWeight:700, color:T.t2 }}>{fmtDate(currentSub.end_date)}</div></div>
+                  <div><div style={SUB_LBL}>Annual Value</div><div style={SUB_VAL}>{fmtAmt(currentSub.base_annual_value)}</div><div style={{ fontSize:11.5, color:T.t4 }}>+ GST {parseFloat(currentSub.gst_rate)}%</div></div>
+                  <div><div style={SUB_LBL}>Committed Users</div><div style={SUB_VAL}>{currentSub.committed_users}</div></div>
+                  <div><div style={SUB_LBL}>Start</div><div style={{ fontSize:13, fontWeight:600, color:T.t2 }}>{fmtDate(currentSub.start_date)}</div></div>
+                  <div><div style={SUB_LBL}>End</div><div style={{ fontSize:13, fontWeight:600, color:T.t2 }}>{fmtDate(currentSub.end_date)}</div></div>
                 </div>
                 {currentSub.slabs?.length > 0 && (
-                  <div style={{ marginTop:10, fontSize:11, color:T.t3 }}>
+                  <div style={{ marginTop:10, fontSize:12, color:T.t3 }}>
                     Slabs: {currentSub.slabs.map(s => `${s.from_users}–${s.to_users || "∞"} @ ${fmtAmt(s.annual_rate_per_user)}/user`).join(" · ")}
                   </div>
                 )}
 
                 {/* Seats: what is paid for vs what is in use */}
-                <div style={{ marginTop:12, padding:"9px 12px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8, display:"flex", gap:18, flexWrap:"wrap", fontSize:11.5, color:T.t2 }}>
+                <div style={{ marginTop:12, padding:"9px 12px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:8, display:"flex", gap:18, flexWrap:"wrap", fontSize:12, color:T.t2 }}>
                   <span>Licensed: <strong style={{ color:T.t1 }}>{currentSub.committed_users} committed{currentSub.addon_users ? ` + ${currentSub.addon_users} add-on` : ""} = {currentSub.licensed_users ?? currentSub.committed_users}</strong></span>
                   <span>Live users: <strong style={{ color: usage.users > (currentSub.licensed_users ?? currentSub.committed_users) ? T.amb : T.t1 }}>{usage.users}</strong></span>
                   <span>Max Users: <strong style={{ color:T.t1 }}>{client.max_users > 0 ? client.max_users : "Unlimited"}</strong></span>
@@ -1184,17 +1075,17 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
                 </div>
 
                 {/* Deal: who brought the client, who bills, commission */}
-                <div style={{ marginTop:10, display:"flex", alignItems:"center", gap:12, flexWrap:"wrap", fontSize:11.5, color:T.t2 }}>
+                <div style={{ marginTop:10, display:"flex", alignItems:"center", gap:12, flexWrap:"wrap", fontSize:12, color:T.t2 }}>
                   <span>Laya: <strong style={{ color:T.t1 }}>{currentSub.sourced_by_name || "Blackbox (direct)"}</strong></span>
                   <span>Bill: <strong style={{ color:T.t1 }}>{currentSub.billed_by_name || "Blackbox"}</strong></span>
                   {currentSub.sourced_by_partner_id ? <span>Commission: <strong style={{ color:T.t1 }}>{commText(currentSub.commission_type, currentSub.commission_mode, currentSub.commission_value)}</strong></span> : null}
-                  <button onClick={() => setShowDeal(true)} style={{ padding:"3px 10px", borderRadius:6, border:`1px solid ${T.b1}`, background:T.surface, color:T.t2, fontSize:11, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>Deal badlo</button>
+                  <Btn variant="outline" size="sm" onClick={() => setShowDeal(true)}>Deal badlo</Btn>
                 </div>
 
                 {/* User add-ons on this contract */}
                 {currentSub.addons?.length > 0 && (
-                  <div style={{ marginTop:12 }}>
-                    <div style={{ fontSize:10.5, fontWeight:700, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px", marginBottom:4 }}>User Add-ons</div>
+                  <div style={{ marginTop:14 }}>
+                    <div style={{ fontSize:12, fontWeight:600, color:T.t2, marginBottom:4 }}>User Add-ons</div>
                     {currentSub.addons.map(a => {
                       let bands = [];
                       try { bands = JSON.parse(a.rate_detail || "[]"); } catch (_) {}
@@ -1202,26 +1093,26 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
                       return (
                         <div key={a.id} style={{ padding:"8px 0", borderTop:`1px solid ${T.b1}`, display:"flex", alignItems:"center", gap:10, opacity: off ? 0.5 : 1 }}>
                           <div style={{ flex:1, minWidth:0 }}>
-                            <div style={{ fontSize:12, fontWeight:700, color:T.t1, display:"flex", alignItems:"center", gap:8 }}>
+                            <div style={{ fontSize:12.5, fontWeight:600, color:T.t1, display:"flex", alignItems:"center", gap:8 }}>
                               +{a.qty} users · seat {a.seat_from}–{a.seat_to} · {fmtRs(a.annual_amount)}/saal
                               {off && <Badge text="BAND" color={T.slt}/>}
                             </div>
-                            <div style={{ fontSize:10.5, color:T.t4 }}>
+                            <div style={tb.meta}>
                               {bands.map(b => `${b.seats} × ${fmtRs(b.rate)}`).join(" + ")}
                               {" · "}{a.bill_mode === "prorata" ? `${fmtDate(a.start_date)} se pro-rata` : `users ${fmtDate(a.start_date)} se`}
                               {", poora bill "}{fmtDate(a.bill_from)} se · {fmtDate(a.end_date)} tak (contract ke saath)
                             </div>
-                            <div style={{ fontSize:10.5, color:T.t4 }}>
+                            <div style={tb.meta}>
                               {a.created_by_name || "--"}, {fmtDate(a.created_at)}{a.notes ? ` · ${a.notes}` : ""}
                               {off && a.cancel_reason ? ` · band: ${a.cancel_reason}` : ""}
                             </div>
                           </div>
                           {!off && (
-                            <button title="Galti se bana ho to band karo" onClick={async () => {
+                            <Btn variant="outline" size="sm" color={T.red} title="Galti se bana ho to band karo" onClick={async () => {
                               const reason = window.prompt(`+${a.qty} users wala add-on band karna hai? Wajah likho (agle bills se line hat jayegi):`);
                               if (reason === null) return;
                               await act(`/saas-admin/client-addons/${a.id}/cancel`, { reason });
-                            }} style={{ padding:"3px 8px", borderRadius:6, border:`1px solid ${T.redM}`, background:T.redL, color:T.red, fontSize:10.5, fontWeight:600, cursor:"pointer" }}>Band karo</button>
+                            }}>Band karo</Btn>
                           )}
                         </div>
                       );
@@ -1230,57 +1121,55 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
                 )}
               </div>
             )}
-          </div>
+          </Card>
         </div>
       </div>
 
       {/* Invoices — full width, so every column of the breakdown stays readable */}
-      <div style={{ marginTop:16, background:T.surface, border:`1px solid ${T.b1}`, borderRadius:12, overflow:"hidden" }}>
-        <div style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-          <div style={{ fontSize:12.5, fontWeight:700, color:T.t1 }}>Invoices ({invoices.filter(i => i.status !== "cancelled").length})</div>
-          <div style={{ display:"flex", gap:8 }}>
+      <Card pad={0} style={{ marginTop:16, overflow:"hidden" }} title={`Invoices (${invoices.filter(i => i.status !== "cancelled").length})`}
+        right={<>
           {invoices.length > 0 && (
-            <Btn variant="outline" onClick={() => openPdf(`/saas-admin/clients/${client.id}/statement.pdf`, setToast)} style={{ padding:"5px 10px", fontSize:11.5 }}>
+            <Btn variant="outline" size="sm" onClick={() => openPdf(`/saas-admin/clients/${client.id}/statement.pdf`, setToast)}>
               <IcDownload size={12}/> Statement PDF
             </Btn>
           )}
           {currentSub && (
-            <Btn variant="outline" onClick={async () => {
+            <Btn variant="outline" size="sm" onClick={async () => {
               const label = window.prompt("Invoice label (e.g. 'Pro-rata 5 users Aug–Oct')");
               if (label === null) return;
               const amt = window.prompt("Base amount ₹ (excl. GST)", "0");
               if (amt === null) return;
               await act(`/saas-admin/client-subscriptions/${currentSub.id}/invoices`, { period_label: label || "Manual invoice", base_amount: parseFloat(amt) || 0 }, "Manual invoice added");
-            }} style={{ padding:"5px 10px", fontSize:11.5 }}><IcPlus size={12}/> Manual Invoice</Btn>
+            }}><IcPlus size={12}/> Manual Invoice</Btn>
           )}
-          </div>
-        </div>
+        </>}>
         {invoices.length === 0 ? (
-          <div style={{ padding:"20px 16px", fontSize:12, color:T.t4 }}>Koi invoice nahi — subscription activate hone par schedule auto-ban jayega.</div>
+          <EmptyState Icon={IcDollar} text="Koi invoice nahi — subscription activate hone par schedule auto-ban jayega."/>
         ) : (
           <div style={{ overflowX:"auto" }}>
-            <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
-              <thead><tr style={{ background:T.surfaceB }}>
-                {["Period", "Base", "Add-on", "Extra users", "GST", "Total", "Status", "Due", "Actions"].map(h => <th key={h} style={th}>{h}</th>)}
+            <table style={tb.table}>
+              <thead><tr>
+                {["Period", "Base", "Add-on", "Extra users", "GST", "Total", "Status", "Due", "Actions"].map(h =>
+                  <th key={h} style={["Base", "Add-on", "Extra users", "GST", "Total"].includes(h) ? { ...tb.th, ...tb.num } : tb.th}>{h}</th>)}
               </tr></thead>
               <tbody>
                 {invoices.map(inv => (
                   <InvoiceRows key={inv.id} inv={inv} sub={subscriptions.find(x => x.id === inv.subscription_id)}
                     open={openInv === inv.id} onToggle={() => setOpenInv(openInv === inv.id ? null : inv.id)}>
-                    <td style={{ ...td, fontWeight:700, color:T.t1 }}>{fmtAmt(inv.total_amount)}</td>
-                    <td style={td}>
+                    <td style={{ ...tb.td, ...tb.num, fontWeight:600, color:T.t1 }}>{fmtAmt(inv.total_amount)}</td>
+                    <td style={tb.td}>
                       <Badge text={inv.is_overdue ? "OVERDUE" : inv.status.toUpperCase()} color={inv.is_overdue ? T.red : (INV_COLORS[inv.status] || T.slt)}/>
-                      {inv.status === "paid" && inv.paid_at && <div style={{ fontSize:10, color:T.t4, marginTop:2 }}>{fmtDate(inv.paid_at)}{inv.payment_ref ? ` · ${inv.payment_ref}` : ""}</div>}
+                      {inv.status === "paid" && inv.paid_at && <div style={{ fontSize:11, color:T.t4, marginTop:2 }}>{fmtDate(inv.paid_at)}{inv.payment_ref ? ` · ${inv.payment_ref}` : ""}</div>}
                     </td>
-                    <td style={td}>{fmtDate(inv.due_date)}</td>
-                    <td style={td} onClick={e => e.stopPropagation()}>{/* buttons must not open the breakdown */}
+                    <td style={{ ...tb.td, whiteSpace:"nowrap" }}>{fmtDate(inv.due_date)}</td>
+                    <td style={tb.td} onClick={e => e.stopPropagation()}>{/* buttons must not open the breakdown */}
                       <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
-                        {inv.status !== "cancelled" && <Btn variant="outline" onClick={() => openPdf(`/saas-admin/client-invoices/${inv.id}/pdf`, setToast)} style={{ padding:"3px 8px", fontSize:10.5 }} title="Bill PDF — client ko bhejne ke liye">PDF</Btn>}
-                        {inv.status === "scheduled" && <Btn variant="outline" onClick={() => act(`/saas-admin/client-invoices/${inv.id}/issue`, {}, "Invoice issued")} style={{ padding:"3px 8px", fontSize:10.5 }}>Issue</Btn>}
-                        {["scheduled", "issued"].includes(inv.status) && <Btn color={T.grn} onClick={() => { setPayInv(inv); setPayRef(""); setPayDate(todayISO()); }} style={{ padding:"3px 8px", fontSize:10.5 }}>Mark Paid</Btn>}
-                        {["scheduled", "issued"].includes(inv.status) && <Btn variant="outline" onClick={() => setEditInv(inv)} style={{ padding:"3px 8px", fontSize:10.5 }}><IcEdit size={10}/></Btn>}
-                        {["scheduled", "issued"].includes(inv.status) && <Btn variant="outline" color={T.red} onClick={() => window.confirm("Cancel this invoice?") && act(`/saas-admin/client-invoices/${inv.id}/cancel`, {}, "Invoice cancelled")} style={{ padding:"3px 8px", fontSize:10.5 }}><IcX size={10}/></Btn>}
-                        {inv.status === "paid" && <Btn variant="outline" color={T.amb} onClick={() => window.confirm("Revert this payment?") && act(`/saas-admin/client-invoices/${inv.id}/revert-paid`, {}, "Payment reverted")} style={{ padding:"3px 8px", fontSize:10.5 }}>Revert</Btn>}
+                        {inv.status !== "cancelled" && <Btn variant="outline" size="sm" onClick={() => openPdf(`/saas-admin/client-invoices/${inv.id}/pdf`, setToast)} title="Bill PDF — client ko bhejne ke liye">PDF</Btn>}
+                        {inv.status === "scheduled" && <Btn variant="outline" size="sm" onClick={() => act(`/saas-admin/client-invoices/${inv.id}/issue`, {}, "Invoice issued")}>Issue</Btn>}
+                        {["scheduled", "issued"].includes(inv.status) && <Btn size="sm" color={T.grn} onClick={() => { setPayInv(inv); setPayRef(""); setPayDate(todayISO()); }}>Mark Paid</Btn>}
+                        {["scheduled", "issued"].includes(inv.status) && <Btn variant="outline" size="sm" onClick={() => setEditInv(inv)} style={{ padding:"0 8px" }}><IcEdit size={12}/></Btn>}
+                        {["scheduled", "issued"].includes(inv.status) && <Btn variant="outline" size="sm" color={T.red} onClick={() => window.confirm("Cancel this invoice?") && act(`/saas-admin/client-invoices/${inv.id}/cancel`, {}, "Invoice cancelled")} style={{ padding:"0 8px" }}><IcX size={12}/></Btn>}
+                        {inv.status === "paid" && <Btn variant="outline" size="sm" color={T.amb} onClick={() => window.confirm("Revert this payment?") && act(`/saas-admin/client-invoices/${inv.id}/revert-paid`, {}, "Payment reverted")}>Revert</Btn>}
                       </div>
                     </td>
                   </InvoiceRows>
@@ -1289,7 +1178,7 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
             </table>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Agreement & documents — the deal on paper */}
       <div style={{ marginTop:16 }}>
@@ -1305,50 +1194,36 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
       {showLifecycle && <LifecycleModal client={client} onClose={() => setShowLifecycle(false)} onSaved={load} setToast={setToast}/>}
       {showSub && <SubscriptionFormModal clientId={client.id} initial={showSub === "new" ? null : showSub} onClose={() => setShowSub(null)} onSaved={load} setToast={setToast}/>}
       {activateSub && (
-        <>
-          <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-          <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:420, background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-            <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, background:"#0D1B2A" }}>
-              <div style={{ fontSize:15, fontWeight:700, color:"white" }}>Activate Subscription</div>
-              <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>Start date se {activateSub.term_months}-month term + invoice schedule generate hoga</div>
-            </div>
-            <div style={{ padding:"20px 22px" }}>
-              <InputField label="Subscription Start Date" type="date" required value={activateDate} onChange={setActivateDate}/>
-            </div>
-            <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-              <Btn onClick={() => setActivateSub(null)} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-              <Btn color={T.grn} disabled={!activateDate || busy} onClick={async () => {
-                const ok = await act(`/saas-admin/client-subscriptions/${activateSub.id}/activate`, { start_date: activateDate });
-                if (ok) setActivateSub(null);
-              }} style={{ flex:2 }}>{busy ? "Activating..." : "Activate & Generate Invoices"}</Btn>
-            </div>
-          </div>
-        </>
+        <Modal width={420} title="Activate Subscription" sub={`Start date se ${activateSub.term_months}-month term + invoice schedule generate hoga`}
+          onClose={() => setActivateSub(null)}
+          footer={<>
+            <Btn onClick={() => setActivateSub(null)} variant="outline">Cancel</Btn>
+            <Btn color={T.grn} disabled={!activateDate || busy} onClick={async () => {
+              const ok = await act(`/saas-admin/client-subscriptions/${activateSub.id}/activate`, { start_date: activateDate });
+              if (ok) setActivateSub(null);
+            }}>{busy ? "Activating..." : "Activate & Generate Invoices"}</Btn>
+          </>}>
+          <InputField label="Subscription Start Date" type="date" required value={activateDate} onChange={setActivateDate}/>
+        </Modal>
       )}
       {payInv && (
-        <>
-          <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-          <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:420, background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-            <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, background:"#0D1B2A" }}>
-              <div style={{ fontSize:15, fontWeight:700, color:"white" }}>Record Payment</div>
-              <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>{payInv.period_label} · {fmtAmt(payInv.total_amount)}</div>
-            </div>
-            <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
-              <InputField label="Payment Date" type="date" value={payDate} onChange={setPayDate}/>
-              <InputField label="Payment Reference (UTR / cheque no.)" value={payRef} onChange={setPayRef} placeholder="Optional"/>
-            </div>
-            <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-              <Btn onClick={() => setPayInv(null)} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-              <Btn color={T.grn} disabled={busy} onClick={async () => {
-                const ok = await act(`/saas-admin/client-invoices/${payInv.id}/mark-paid`, { payment_ref: payRef, paid_date: payDate }, "Payment recorded");
-                if (ok) setPayInv(null);
-              }} style={{ flex:2 }}>{busy ? "Saving..." : "Record Payment"}</Btn>
-            </div>
+        <Modal width={420} title="Record Payment" sub={`${payInv.period_label} · ${fmtAmt(payInv.total_amount)}`}
+          onClose={() => setPayInv(null)}
+          footer={<>
+            <Btn onClick={() => setPayInv(null)} variant="outline">Cancel</Btn>
+            <Btn color={T.grn} disabled={busy} onClick={async () => {
+              const ok = await act(`/saas-admin/client-invoices/${payInv.id}/mark-paid`, { payment_ref: payRef, paid_date: payDate }, "Payment recorded");
+              if (ok) setPayInv(null);
+            }}>{busy ? "Saving..." : "Record Payment"}</Btn>
+          </>}>
+          <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
+            <InputField label="Payment Date" type="date" value={payDate} onChange={setPayDate}/>
+            <InputField label="Payment Reference (UTR / cheque no.)" value={payRef} onChange={setPayRef} placeholder="Optional"/>
           </div>
-        </>
+        </Modal>
       )}
       {editInv && <InvoiceEditModal invoice={editInv} onClose={() => setEditInv(null)} onSaved={load} setToast={setToast}/>}
-    </div>
+    </Page>
   );
 }
 
@@ -1386,7 +1261,7 @@ function TabCustomers({ onOpenCompany }) {
   useEffect(() => { load(); }, [load]);
 
   if (selId) return <ClientDetail clientId={selId} onBack={() => { setSelId(null); load(); }} onOpenCompany={onOpenCompany}/>;
-  if (loading) return <div style={{ padding:60, textAlign:"center", color:T.t3, fontSize:13 }}>Loading customers...</div>;
+  if (loading) return <Page title="Customers" sub="Paying clients, unki companies, limits aur billing — sab ek jagah"><Skeleton rows={8}/></Page>;
 
   const kpi = overview?.kpi || {};
   const overdueInvoices = (overview?.upcoming || []).filter(i => i.is_overdue);
@@ -1421,11 +1296,58 @@ function TabCustomers({ onOpenCompany }) {
     : matched.filter(c => c.lifecycle === bucket);
 
   return (
-    <div style={{ padding:"18px 24px" }}>
+    <Page title="Customers" sub="Paying clients, unki companies, limits aur billing — sab ek jagah"
+      actions={<>
+        {/* "New Client" makes a client with no contract and no company — kept as
+            an escape hatch, but New Customer is the path that can't leave gaps. */}
+        <Btn variant="outline" onClick={() => setShowNew(true)}>New Client only</Btn>
+        <Btn onClick={() => setShowNewCustomer(true)}><IcPlus size={14}/> New Customer</Btn>
+      </>}>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
-      <PageHeader title="Customers" sub="Paying clients, unki companies, limits aur billing — sab ek jagah"
+
+      {/* Billing KPIs */}
+      <KpiGrid min={190}>
+        <StatCard label="Active Subscriptions" value={fmtNum(kpi.active_subs)} sub={`${fmtNum(kpi.pending_subs)} pending activation`} Icon={IcDollar}/>
+        <StatCard label="Annual Contract Value" value={"₹" + fmtMoney(kpi.active_acv)} sub={"live contracts, excl. GST" + (kpi.suspended_acv > 0 ? ` · excl. ₹${fmtMoney(kpi.suspended_acv)} suspended` : "")} Icon={IcTrend}/>
+        <StatCard label="Collected" value={"₹" + fmtMoney(kpi.collected)} sub="all-time, incl. GST" Icon={IcChk}/>
+        <StatCard label="Outstanding" value={"₹" + fmtMoney(kpi.outstanding)} sub={(kpi.overdue_count > 0 ? `${kpi.overdue_count} overdue · ₹${fmtMoney(kpi.overdue_amount)}` : "nothing overdue") + (kpi.outstanding_suspended > 0 ? ` · ₹${fmtMoney(kpi.outstanding_suspended)} from suspended clients` : "")} tone={kpi.overdue_count > 0 ? "danger" : undefined} Icon={IcActivity}/>
+        <StatCard label="Partner settlement" value={"₹" + fmtMoney(kpi.partner_collect_due || 0)} sub={`partners se lena · dena ₹${fmtMoney(kpi.partner_pay_due || 0)}` + (kpi.partner_review > 0 ? ` · ${kpi.partner_review} dhyan` : "")} tone={kpi.partner_review > 0 ? "danger" : undefined} Icon={IcUsers}/>
+      </KpiGrid>
+
+      {/* Billing-gap strip — customer live but nothing to bill against.
+          Deliberately ABOVE the overdue strip: an unbilled customer is worse
+          than a late-paying one (we aren't even asking them for money). */}
+      {billingGaps.length > 0 && (
+        <Callout tone="warn"
+          title={<>BILLING GAP — {billingGaps.length} customer{billingGaps.length > 1 ? "s" : ""} chalu {billingGaps.length > 1 ? "hain" : "hai"} par bill nahi ho {billingGaps.length > 1 ? "rahe" : "raha"}</>}>
+          <div style={{ marginTop:4 }}>
+            {billingGaps.map(c => (
+              <div key={c.id} onClick={() => setSelId(c.id)}
+                style={{ padding:"2px 0", cursor:"pointer" }}>
+                <strong style={{ color:T.t1, fontWeight:600 }}>{c.name}</strong> · {c.company_count} {c.company_count > 1 ? "companies" : "company"} · {c.user_count} users · <span style={{ color:T.amb, fontWeight:600 }}>{c.billing_gap_reason}</span> — subscription banao
+              </div>
+            ))}
+          </div>
+        </Callout>
+      )}
+
+      {/* Overdue strip */}
+      {overdueInvoices.length > 0 && (
+        <Callout tone="danger" title="⚠ OVERDUE — follow up needed">
+          <div style={{ marginTop:4 }}>
+            {overdueInvoices.slice(0, 5).map(i => (
+              <div key={i.id} style={{ padding:"2px 0" }}>
+                <strong style={{ color:T.t1, fontWeight:600 }}>{i.client_name}</strong> · {i.period_label} · {fmtAmt(i.total_amount)} · due {fmtDate(i.due_date)}
+              </div>
+            ))}
+          </div>
+        </Callout>
+      )}
+
+      {/* Search + bucket chips, same chip pattern the Companies tab uses */}
+      <Toolbar
         right={<>
-          <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:11.5, color:T.t3, cursor:"pointer" }}>
+          <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:12.5, color:T.t2, cursor:"pointer" }}>
             <input type="checkbox" checked={showInternal} onChange={e => setShowInternal(e.target.checked)}/> Internal bhi dikhao
           </label>
           <Btn variant="outline" onClick={async () => {
@@ -1438,76 +1360,16 @@ function TabCustomers({ onOpenCompany }) {
             const res = await apiFetch("/saas-admin/lifecycle-config", { method:"PUT", body:{ grace_days: parseInt(g, 10), retention_days: parseInt(r, 10) } });
             setToast({ msg: res.success ? res.message : (res.message || "Failed"), type: res.success ? undefined : "error" });
           }}>⚙ Lifecycle</Btn>
-          <Btn variant="outline" onClick={load}><IcRefresh size={13}/></Btn>
-          {/* "New Client" makes a client with no contract and no company — kept as
-              an escape hatch, but New Customer is the path that can't leave gaps. */}
-          <Btn variant="outline" onClick={() => setShowNew(true)}>New Client only</Btn>
-          <Btn onClick={() => setShowNewCustomer(true)}><IcPlus size={14}/> New Customer</Btn>
-        </>}/>
-
-      {/* Billing KPIs */}
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(5, 1fr)", gap:12, marginBottom:16 }}>
-        <StatCard label="Active Subscriptions" value={fmtNum(kpi.active_subs)} sub={`${fmtNum(kpi.pending_subs)} pending activation`} color={T.grn} Icon={IcDollar}/>
-        <StatCard label="Annual Contract Value" value={"₹" + fmtMoney(kpi.active_acv)} sub={"live contracts, excl. GST" + (kpi.suspended_acv > 0 ? ` · excl. ₹${fmtMoney(kpi.suspended_acv)} suspended` : "")} color={T.blu} Icon={IcTrend}/>
-        <StatCard label="Collected" value={"₹" + fmtMoney(kpi.collected)} sub="all-time, incl. GST" color={T.cyn} Icon={IcChk}/>
-        <StatCard label="Outstanding" value={"₹" + fmtMoney(kpi.outstanding)} sub={(kpi.overdue_count > 0 ? `${kpi.overdue_count} overdue · ₹${fmtMoney(kpi.overdue_amount)}` : "nothing overdue") + (kpi.outstanding_suspended > 0 ? ` · ₹${fmtMoney(kpi.outstanding_suspended)} from suspended clients` : "")} color={kpi.overdue_count > 0 ? T.red : T.amb} Icon={IcActivity}/>
-        <StatCard label="Partner settlement" value={"₹" + fmtMoney(kpi.partner_collect_due || 0)} sub={`partners se lena · dena ₹${fmtMoney(kpi.partner_pay_due || 0)}` + (kpi.partner_review > 0 ? ` · ${kpi.partner_review} dhyan` : "")} color={kpi.partner_review > 0 ? T.red : T.pur} Icon={IcUsers}/>
-      </div>
-
-      {/* Billing-gap strip — customer live but nothing to bill against.
-          Deliberately ABOVE the overdue strip: an unbilled customer is worse
-          than a late-paying one (we aren't even asking them for money). */}
-      {billingGaps.length > 0 && (
-        <div style={{ padding:"12px 16px", background:T.ambL, border:`1px solid ${T.ambM}`, borderRadius:10, marginBottom:16 }}>
-          <div style={{ fontSize:11.5, fontWeight:700, color:T.amb, marginBottom:6, display:"flex", alignItems:"center", gap:6 }}>
-            <IcActivity size={13} color={T.amb}/> BILLING GAP — {billingGaps.length} customer{billingGaps.length > 1 ? "s" : ""} chalu {billingGaps.length > 1 ? "hain" : "hai"} par bill nahi ho {billingGaps.length > 1 ? "rahe" : "raha"}
-          </div>
-          {billingGaps.map(c => (
-            <div key={c.id} onClick={() => setSelId(c.id)}
-              style={{ fontSize:12, color:T.t2, padding:"3px 0", cursor:"pointer" }}>
-              <strong>{c.name}</strong> · {c.company_count} {c.company_count > 1 ? "companies" : "company"} · {c.user_count} users · <span style={{ color:T.amb, fontWeight:600 }}>{c.billing_gap_reason}</span> — subscription banao
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Overdue strip */}
-      {overdueInvoices.length > 0 && (
-        <div style={{ padding:"12px 16px", background:T.redL, border:`1px solid ${T.redM}`, borderRadius:10, marginBottom:16 }}>
-          <div style={{ fontSize:11.5, fontWeight:700, color:T.red, marginBottom:6 }}>⚠ OVERDUE — follow up needed</div>
-          {overdueInvoices.slice(0, 5).map(i => (
-            <div key={i.id} style={{ fontSize:12, color:T.t2, padding:"3px 0" }}>
-              <strong>{i.client_name}</strong> · {i.period_label} · {fmtAmt(i.total_amount)} · due {fmtDate(i.due_date)}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Search + bucket chips, same chip pattern the Companies tab uses */}
-      <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12, flexWrap:"wrap" }}>
-        <div style={{ position:"relative" }}>
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search customer or company..."
-            style={{ width:280, padding:"7px 12px 7px 30px", borderRadius:8, border:`1px solid ${T.b1}`, fontSize:12, color:T.t1, background:T.surface, outline:"none", fontFamily:"inherit" }}/>
-          <IcSearch size={12} color={T.t4} style={{ position:"absolute", left:10, top:"50%", transform:"translateY(-50%)" }}/>
-        </div>
-        <div style={{ display:"flex", gap:6 }}>
-          {["all", ...BUCKET_ORDER].map(b => {
-            const on = bucket === b;
+          <Btn variant="outline" onClick={load} style={{ padding:"0 9px" }}><IcRefresh size={14}/></Btn>
+        </>}>
+        <SearchBox value={search} onChange={setSearch} placeholder="Search customer or company..." width={240}/>
+        <Chips value={bucket} onChange={setBucket}
+          options={["all", ...BUCKET_ORDER].map(b => {
             const meta = LIFECYCLE[b];
-            const col = on ? (meta ? meta.color : T.blu) : T.t3;
-            return (
-              <button key={b} onClick={() => setBucket(b)}
-                title={meta ? meta.blurb : "archived ke alawa sab"}
-                style={{ padding:"5px 11px", borderRadius:7, fontSize:11.5, fontWeight:on ? 700 : 600, cursor:"pointer",
-                  fontFamily:"inherit", color:col, background: on ? col + "18" : T.surface,
-                  border:`1px solid ${on ? col + "55" : T.b1}` }}>
-                {meta ? meta.label : "All"} <span style={{ opacity:0.65 }}>{counts[b] ?? 0}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div style={{ fontSize:11.5, color:T.t4 }}>{visible.length} customers · {visible.reduce((n, c) => n + (byClient[c.id]?.length || 0), 0)} companies</div>
-      </div>
+            return { id: b, label: meta ? meta.label : "All", count: counts[b] ?? 0, dot: meta ? meta.color : undefined, title: meta ? meta.blurb : undefined };
+          })}/>
+        <div style={{ fontSize:12, color:T.t4 }}>{visible.length} customers · {visible.reduce((n, c) => n + (byClient[c.id]?.length || 0), 0)} companies</div>
+      </Toolbar>
 
       {/* ── Customers: ONE row shape, all of it client-level ────────────────
           Companies used to be nested inside this table, which meant company
@@ -1516,16 +1378,15 @@ function TabCustomers({ onOpenCompany }) {
           Companies now have their own tab; here a client shows only what it
           bought and whether it is inside it. Depth is one click away, on the
           client page. */}
-      <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:12, overflow:"hidden" }}>
-        <TableHeader gridCols="2.2fr 1fr 1fr 1fr 1.6fr 1fr" columns={["Customer", "Companies", "Users", "Projects", "Subscription", "Next Due"]}/>
+      <div style={tb.wrap}>
+        <TableHeader gridCols={CUST_GRID} columns={["Customer", "Companies", "Users", "Projects", "Subscription", "Next Due"]}/>
         {visible.length === 0 && <EmptyState Icon={IcUsers} text="Koi customer nahi — New Customer se shuru karo"/>}
-        {visible.map(c => (
-          <div key={c.id} onClick={() => setSelId(c.id)}
-            style={{ display:"grid", gridTemplateColumns:"2.2fr 1fr 1fr 1fr 1.6fr 1fr", padding:"12px 16px", borderTop:`1px solid ${T.b1}`, cursor:"pointer", alignItems:"center", background: c.status === "suspended" ? T.redL : "transparent" }}
-            onMouseEnter={e => e.currentTarget.style.background = c.status === "suspended" ? T.redL : T.surfaceB}
-            onMouseLeave={e => e.currentTarget.style.background = c.status === "suspended" ? T.redL : "transparent"}>
+        {visible.map((c, idx) => (
+          <div key={c.id} onClick={() => setSelId(c.id)} className="hqk-row"
+            style={{ ...tb.line(CUST_GRID), cursor:"pointer", background: c.status === "suspended" ? T.redL : undefined,
+              ...(idx === visible.length - 1 ? { borderBottom:"none" } : null) }}>
             <div style={{ minWidth:0 }}>
-              <div style={{ fontSize:13, fontWeight:700, color:T.t1, display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+              <div style={{ ...tb.primary, display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
                 {c.name}
                 {c.is_internal ? <Badge text="INT" color={T.pur}/> : null}
                 {c.status === "suspended" && <Badge text="SUSPENDED" color={T.red}/>}
@@ -1539,35 +1400,35 @@ function TabCustomers({ onOpenCompany }) {
                 )}
                 {c.lifecycle_override && (
                   <span title={`Manually set${c.lifecycle_note ? " — " + c.lifecycle_note : ""}`} style={{ display:"flex" }}>
-                    <IcEdit size={10} color={T.t4}/>
+                    <IcEdit size={11} color={T.t4}/>
                   </span>
                 )}
               </div>
-              <div style={{ fontSize:10.5, color:T.t4 }}>
+              <div style={tb.meta}>
                 {c.lifecycle && c.lifecycle !== "active"
                   ? c.lifecycle_reason
                   : ([c.city, c.state].filter(Boolean).join(", ") || "--")}
               </div>
             </div>
             {/* used / licensed — limitColor goes amber at 80%, red at the cap */}
-            <div style={{ fontSize:12.5, fontWeight:700, color:limitColor(c.company_count, c.max_companies) }}>{limitStr(c.company_count, c.max_companies)}</div>
-            <div style={{ fontSize:12.5, fontWeight:700, color:limitColor(c.user_count, c.max_users) }}>{limitStr(c.user_count, c.max_users)}</div>
-            <div style={{ fontSize:12.5, fontWeight:700, color:limitColor(c.project_count, c.max_projects) }}>{limitStr(c.project_count, c.max_projects)}</div>
+            <div style={{ fontSize:13, fontWeight:600, fontVariantNumeric:"tabular-nums", color:limitColor(c.company_count, c.max_companies) }}>{limitStr(c.company_count, c.max_companies)}</div>
+            <div style={{ fontSize:13, fontWeight:600, fontVariantNumeric:"tabular-nums", color:limitColor(c.user_count, c.max_users) }}>{limitStr(c.user_count, c.max_users)}</div>
+            <div style={{ fontSize:13, fontWeight:600, fontVariantNumeric:"tabular-nums", color:limitColor(c.project_count, c.max_projects) }}>{limitStr(c.project_count, c.max_projects)}</div>
             <div>
               {c.sub_status
                 ? <>
                     <Badge text={c.sub_status.toUpperCase()} color={SUB_COLORS[c.sub_status] || T.slt}/>
                     {/* the whole billing period, not just when it runs out */}
                     {(c.sub_start || c.sub_end) && (
-                      <div style={{ fontSize:10, color:T.t4, marginTop:3 }}>
+                      <div style={{ fontSize:11, color:T.t4, marginTop:3 }}>
                         {c.sub_start ? fmtDate(c.sub_start) : "?"} → {c.sub_end ? fmtDate(c.sub_end) : "open-ended"}
                       </div>
                     )}
                   </>
-                : <span style={{ fontSize:11, color:T.t4 }}>--</span>}
+                : <span style={{ fontSize:12, color:T.t4 }}>--</span>}
               <AccessBadge c={c}/>
             </div>
-            <div style={{ fontSize:11.5, color: c.overdue_count > 0 ? T.red : T.t3, fontWeight: c.overdue_count > 0 ? 700 : 400 }}>
+            <div style={{ fontSize:12.5, color: c.overdue_count > 0 ? T.red : T.t3, fontWeight: c.overdue_count > 0 ? 600 : 400 }}>
               {c.overdue_count > 0 ? `${c.overdue_count} OVERDUE` : (c.next_due ? fmtDate(c.next_due) : "--")}
             </div>
           </div>
@@ -1576,7 +1437,7 @@ function TabCustomers({ onOpenCompany }) {
 
       {showNew && <ClientFormModal onClose={() => setShowNew(false)} onSaved={load} setToast={setToast}/>}
       {showNewCustomer && <NewCustomerModal onClose={() => setShowNewCustomer(false)} onCreated={load} setToast={setToast}/>}
-    </div>
+    </Page>
   );
 }
 

@@ -4,8 +4,9 @@
 // Lines are created by the server when a client's bill is marked paid; this
 // screen settles them ("Phynaxon ko diya" / "Phynaxon se liya").
 import { useState, useEffect, useCallback } from "react";
-import { apiFetch, API, tok, T, fmtDate, fmtMoney, IcPlus, IcEdit, IcX, IcChevL, IcDownload, IcUsers } from "./tokens";
-import { Toast, StatCard, Badge, Btn, InputField, SelectField, PageHeader } from "./ui";
+import { apiFetch, API, tok, T, fmtDate, fmtMoney, IcPlus, IcEdit, IcChevL, IcDownload, IcUsers } from "./tokens";
+import { Toast, StatCard, KpiGrid, Badge, Btn, InputField, SelectField, PageHeader, Page, Modal, Card,
+         Skeleton, EmptyState, tb } from "./ui";
 import { todayISO } from "../../utils/today";
 
 const fmtRs = n => "₹" + (parseFloat(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -52,19 +53,15 @@ function PartnerFormModal({ initial, onClose, onSaved, setToast }) {
     if (res.success) { setToast({ msg: res.message }); onSaved(); onClose(); }
     else setToast({ msg: res.message || "Failed", type: "error" });
   };
-  const sec = (t) => <div style={{ fontSize:10.5, fontWeight:700, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px", marginTop:4 }}>{t}</div>;
+  const sec = (t) => <div style={{ fontSize:13.5, fontWeight:600, color:T.t1, marginTop:6 }}>{t}</div>;
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400 }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:640, maxWidth:"calc(100vw - 32px)", maxHeight:"92vh", display:"flex", flexDirection:"column", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", background:"#0D1B2A", borderRadius:"16px 16px 0 0", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>{initial?.id ? `Edit — ${initial.name}` : "Naya Partner"}</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>Bill par isi ka naam, GSTIN, pata aur bank chhapta hai (jab ye bill karta hai)</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-        </div>
-        <div style={{ padding:"18px 22px", display:"flex", flexDirection:"column", gap:11, overflowY:"auto" }}>
+    <Modal width={640} title={initial?.id ? `Edit — ${initial.name}` : "Naya Partner"}
+      sub="Bill par isi ka naam, GSTIN, pata aur bank chhapta hai (jab ye bill karta hai)" onClose={onClose}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={save} disabled={saving}>{saving ? "Saving..." : "Save"}</Btn>
+      </>}>
+        <div style={{ display:"flex", flexDirection:"column", gap:11 }}>
           <div style={{ display:"grid", gridTemplateColumns:"1.4fr 1fr", gap:10 }}>
             <InputField label="Naam" required value={f.name} onChange={set("name")}/>
             <InputField label="Contact person" value={f.contact_person || ""} onChange={set("contact_person")}/>
@@ -101,12 +98,7 @@ function PartnerFormModal({ initial, onClose, onSaved, setToast }) {
           )}
           <InputField label="Note" value={f.notes || ""} onChange={set("notes")}/>
         </div>
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB, borderRadius:"0 0 16px 16px" }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving} style={{ flex:2 }}>{saving ? "Saving..." : "Save"}</Btn>
-        </div>
-      </div>
-    </>
+    </Modal>
   );
 }
 
@@ -132,8 +124,8 @@ function PartnerDetail({ partnerId, onBack, setToast }) {
     return res.success;
   };
 
-  if (data === null) return <div style={{ padding:60, textAlign:"center", color:T.t3, fontSize:13 }}>Loading...</div>;
-  if (!data) return <div style={{ padding:60, textAlign:"center", color:T.red, fontSize:13 }}>Load nahi hua. <Btn variant="outline" onClick={onBack}>← Back</Btn></div>;
+  if (data === null) return <Page><Skeleton rows={6}/></Page>;
+  if (!data) return <Page><EmptyState title="Load nahi hua." action={<Btn variant="outline" onClick={onBack}>← Back</Btn>}/></Page>;
 
   const { partner: p, deals, lines } = data;
   const due = lines.filter(l => l.status === "due");
@@ -143,37 +135,35 @@ function PartnerDetail({ partnerId, onBack, setToast }) {
   const picked = due.filter(l => sel[l.id]);
   const pickedNet = picked.reduce((a, l) => a + (l.direction === "collect_from_partner" ? 1 : -1) * (parseFloat(l.settle_amount) || 0), 0);
 
+  const NUM_COLS = ["Bill (GST se pehle)", "Commission", "Rakam"];
+  const tdNum = { ...tb.td, ...tb.num };
   return (
-    <div style={{ padding:"18px 24px" }}>
-      <div style={{ display:"flex", alignItems:"center", gap:14, marginBottom:16 }}>
-        <button onClick={onBack} style={{ padding:"7px 12px", border:`1px solid ${T.b1}`, background:T.surface, borderRadius:8, cursor:"pointer", display:"flex", alignItems:"center", gap:6, fontSize:12, color:T.t2, fontFamily:"inherit" }}>
-          <IcChevL size={14}/> Back
-        </button>
-        <div style={{ flex:1, minWidth:0 }}>
-          <div style={{ fontSize:18, fontWeight:800, color:T.t1, display:"flex", alignItems:"center", gap:10 }}>
-            {p.name} {p.is_owner ? <Badge text="OWNER" color={T.pur}/> : null}
-          </div>
-          <div style={{ fontSize:11, color:T.t4 }}>
-            {[p.contact_person, p.phone, p.email, p.gstin && `GSTIN ${p.gstin}`, p.bank_account && `A/c ${p.bank_account}`].filter(Boolean).join(" · ") || "Details nahi bhari — Edit se bharo (bill par chhapti hain)"}
-          </div>
-        </div>
-        {!p.is_owner && <Btn variant="outline" onClick={() => openPdf(`/saas-admin/partners/${p.id}/statement.pdf`, setToast)}><IcDownload size={13}/> Statement PDF</Btn>}
-        <Btn variant="outline" onClick={() => setEdit(true)}><IcEdit size={13}/> Edit</Btn>
-      </div>
+    <Page>
+      <Btn variant="ghost" size="sm" onClick={onBack} style={{ marginBottom:10, marginLeft:-8 }}>
+        <IcChevL size={14}/> Back
+      </Btn>
+      <PageHeader
+        title={<span style={{ display:"inline-flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+          {p.name} {p.is_owner ? <Badge text="OWNER" color={T.pur}/> : null}
+        </span>}
+        sub={[p.contact_person, p.phone, p.email, p.gstin && `GSTIN ${p.gstin}`, p.bank_account && `A/c ${p.bank_account}`].filter(Boolean).join(" · ") || "Details nahi bhari — Edit se bharo (bill par chhapti hain)"}
+        right={<>
+          {!p.is_owner && <Btn variant="outline" onClick={() => openPdf(`/saas-admin/partners/${p.id}/statement.pdf`, setToast)}><IcDownload size={13}/> Statement PDF</Btn>}
+          <Btn variant="outline" onClick={() => setEdit(true)}><IcEdit size={13}/> Edit</Btn>
+        </>}/>
 
       {!p.is_owner && (
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12, marginBottom:16 }}>
-          <StatCard label={`${p.name} se lena`} value={fmtRs(total(colDue))} sub={`${colDue.length} line · bill ${p.name} ne liya, Blackbox ka hissa`} color={T.grn} Icon={IcUsers}/>
-          <StatCard label={`${p.name} ko dena`} value={fmtRs(total(payDue))} sub={`${payDue.length} line · commission`} color={T.amb} Icon={IcUsers}/>
-          <StatCard label="Default commission" value={commText(p.default_commission_type, p.default_commission_mode, p.default_commission_value)} sub="nayi deal me pehle se" color={T.blu} Icon={IcUsers}/>
-        </div>
+        <KpiGrid min={220}>
+          <StatCard label={`${p.name} se lena`} value={fmtRs(total(colDue))} sub={`${colDue.length} line · bill ${p.name} ne liya, Blackbox ka hissa`} Icon={IcUsers}/>
+          <StatCard label={`${p.name} ko dena`} value={fmtRs(total(payDue))} sub={`${payDue.length} line · commission`} Icon={IcUsers}/>
+          <StatCard label="Default commission" value={commText(p.default_commission_type, p.default_commission_mode, p.default_commission_value)} sub="nayi deal me pehle se" Icon={IcUsers}/>
+        </KpiGrid>
       )}
 
-      <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:12, overflow:"hidden", marginBottom:16 }}>
-        <div style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}`, fontSize:12.5, fontWeight:700, color:T.t1 }}>Deals ({deals.length})</div>
-        {deals.length === 0 && <div style={{ padding:"16px", fontSize:12, color:T.t4 }}>Abhi koi contract is partner se juda nahi — Customers → client → Subscription → Deal.</div>}
-        {deals.map(d => (
-          <div key={d.id} style={{ padding:"10px 16px", borderBottom:`1px solid ${T.b1}`, display:"flex", gap:14, alignItems:"center", fontSize:12 }}>
+      <Card pad={0} style={{ overflow:"hidden", marginBottom:16 }} title={`Deals (${deals.length})`}>
+        {deals.length === 0 && <EmptyState text="Abhi koi contract is partner se juda nahi — Customers → client → Subscription → Deal."/>}
+        {deals.map((d, idx) => (
+          <div key={d.id} className="hqk-row" style={{ padding:"11px 16px", borderBottom: idx === deals.length - 1 ? "none" : `1px solid ${T.b1}`, display:"flex", gap:14, alignItems:"center", fontSize:12.5 }}>
             <div style={{ flex:1, fontWeight:600, color:T.t1 }}>{d.client_name}</div>
             <div style={{ color:T.t3 }}>{Number(d.sourced_by_partner_id) === p.id ? "Laya" : ""}{Number(d.sourced_by_partner_id) === p.id && Number(d.billed_by_partner_id) === p.id ? " + " : ""}{Number(d.billed_by_partner_id) === p.id ? "Bill karta hai" : ""}</div>
             <div style={{ color:T.t2 }}>{Number(d.sourced_by_partner_id) === p.id ? commText(d.commission_type, d.commission_mode, d.commission_value) : "—"}</div>
@@ -181,45 +171,42 @@ function PartnerDetail({ partnerId, onBack, setToast }) {
             <Badge text={d.status} color={d.status === "active" ? T.grn : T.slt}/>
           </div>
         ))}
-      </div>
+      </Card>
 
-      <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:12, overflow:"hidden" }}>
-        <div style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}` }}>
-          <div style={{ fontSize:12.5, fontWeight:700, color:T.t1 }}>Len-den lines ({lines.length})</div>
-          <div style={{ fontSize:10.5, color:T.t4 }}>Client ka bill paid hote hi line banti hai · rakam GST chhod kar · tick karke settle karo</div>
-        </div>
-        {lines.length === 0 && <div style={{ padding:"16px", fontSize:12, color:T.t4 }}>Abhi koi line nahi.</div>}
+      <Card pad={0} style={{ overflow:"hidden" }} title={`Len-den lines (${lines.length})`}
+        sub="Client ka bill paid hote hi line banti hai · rakam GST chhod kar · tick karke settle karo">
+        {lines.length === 0 && <EmptyState text="Abhi koi line nahi."/>}
         {lines.length > 0 && (
           <div style={{ overflowX:"auto" }}>
-            <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
-              <thead><tr style={{ background:T.surfaceB }}>
+            <table style={tb.table}>
+              <thead><tr>
                 {["", "Client paid", "Client / bill", "Bill (GST se pehle)", "Commission", "Kis taraf", "Rakam", "Status", ""].map((h, i) =>
-                  <th key={i} style={{ padding:"9px 12px", textAlign:"left", fontSize:10.5, fontWeight:700, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px" }}>{h}</th>)}
+                  <th key={i} style={NUM_COLS.includes(h) ? { ...tb.th, ...tb.num } : tb.th}>{h}</th>)}
               </tr></thead>
               <tbody>
                 {lines.map(l => {
                   const off = l.status === "cancelled";
                   return (
-                    <tr key={l.id} style={{ borderTop:`1px solid ${T.b1}`, opacity: off ? 0.45 : 1, background: l.needs_review ? T.redL : "transparent" }}>
-                      <td style={{ padding:"9px 12px" }}>{l.status === "due" && <input type="checkbox" checked={!!sel[l.id]} onChange={e => setSel(s => ({ ...s, [l.id]: e.target.checked }))}/>}</td>
-                      <td style={{ padding:"9px 12px", color:T.t2 }}>{fmtDate(l.paid_at)}</td>
-                      <td style={{ padding:"9px 12px" }}><div style={{ fontWeight:600, color:T.t1 }}>{l.client_name}</div><div style={{ fontSize:10.5, color:T.t4 }}>{l.period_label}{l.invoice_no ? ` · ${l.invoice_no}` : ""}</div></td>
-                      <td style={{ padding:"9px 12px" }}>{fmtRs(l.invoice_net)}</td>
-                      <td style={{ padding:"9px 12px" }}>{parseFloat(l.commission_amount) ? <>{fmtRs(l.commission_amount)}<div style={{ fontSize:10.5, color:T.t4 }}>{commText(l.commission_type, l.commission_mode, l.commission_value)}</div></> : "—"}</td>
-                      <td style={{ padding:"9px 12px", color:T.t2 }}>{l.direction === "pay_partner" ? `${p.name} ko dena` : `${p.name} se lena`}</td>
-                      <td style={{ padding:"9px 12px", fontWeight:700, color:T.t1 }}>{fmtRs(l.settle_amount)}</td>
-                      <td style={{ padding:"9px 12px" }}>
+                    <tr key={l.id} className="hqk-row" style={{ opacity: off ? 0.45 : 1, background: l.needs_review ? T.redL : undefined }}>
+                      <td style={tb.td}>{l.status === "due" && <input type="checkbox" checked={!!sel[l.id]} onChange={e => setSel(s => ({ ...s, [l.id]: e.target.checked }))}/>}</td>
+                      <td style={{ ...tb.td, whiteSpace:"nowrap" }}>{fmtDate(l.paid_at)}</td>
+                      <td style={tb.td}><div style={{ fontWeight:600, color:T.t1 }}>{l.client_name}</div><div style={tb.meta}>{l.period_label}{l.invoice_no ? ` · ${l.invoice_no}` : ""}</div></td>
+                      <td style={tdNum}>{fmtRs(l.invoice_net)}</td>
+                      <td style={tdNum}>{parseFloat(l.commission_amount) ? <>{fmtRs(l.commission_amount)}<div style={tb.meta}>{commText(l.commission_type, l.commission_mode, l.commission_value)}</div></> : "—"}</td>
+                      <td style={tb.td}>{l.direction === "pay_partner" ? `${p.name} ko dena` : `${p.name} se lena`}</td>
+                      <td style={{ ...tdNum, fontWeight:600, color:T.t1 }}>{fmtRs(l.settle_amount)}</td>
+                      <td style={tb.td}>
                         <Badge text={l.status === "due" ? "BAAKI" : l.status === "settled" ? "SETTLED" : "CANCEL"} color={l.status === "due" ? T.amb : l.status === "settled" ? T.grn : T.slt}/>
-                        {l.status === "settled" && <div style={{ fontSize:10, color:T.t4, marginTop:2 }}>{fmtDate(l.settled_at)}{l.settle_ref ? ` · ${l.settle_ref}` : ""}</div>}
-                        {l.cancel_reason && <div style={{ fontSize:10, color:T.t4, marginTop:2 }}>{l.cancel_reason}</div>}
-                        {l.needs_review ? <div style={{ fontSize:10, color:T.red, marginTop:2, maxWidth:220 }}>{l.review_note}</div> : null}
+                        {l.status === "settled" && <div style={{ fontSize:11, color:T.t4, marginTop:2 }}>{fmtDate(l.settled_at)}{l.settle_ref ? ` · ${l.settle_ref}` : ""}</div>}
+                        {l.cancel_reason && <div style={{ fontSize:11, color:T.t4, marginTop:2 }}>{l.cancel_reason}</div>}
+                        {l.needs_review ? <div style={{ fontSize:11, color:T.red, marginTop:2, maxWidth:220 }}>{l.review_note}</div> : null}
                       </td>
-                      <td style={{ padding:"9px 12px", whiteSpace:"nowrap" }}>
-                        {l.needs_review ? <Btn variant="outline" color={T.red} disabled={busy} style={{ padding:"3px 8px", fontSize:10.5 }} onClick={() => {
+                      <td style={{ ...tb.td, whiteSpace:"nowrap" }}>
+                        {l.needs_review ? <Btn variant="outline" size="sm" color={T.red} disabled={busy} onClick={() => {
                           const note = window.prompt("Partner ke saath kya tay hua? (nishaan hatega)");
                           if (note !== null) post(`/saas-admin/partner-lines/${l.id}/clear-review`, { note });
                         }}>Theek kiya</Btn> : null}
-                        {l.status === "settled" && !l.needs_review && <Btn variant="outline" color={T.amb} disabled={busy} style={{ padding:"3px 8px", fontSize:10.5 }}
+                        {l.status === "settled" && !l.needs_review && <Btn variant="outline" size="sm" color={T.amb} disabled={busy}
                           onClick={() => window.confirm("Ye line wapas 'baaki' me karni hai?") && post(`/saas-admin/partner-lines/${l.id}/unsettle`)}>Wapas</Btn>}
                       </td>
                     </tr>
@@ -231,21 +218,21 @@ function PartnerDetail({ partnerId, onBack, setToast }) {
         )}
         {picked.length > 0 && (
           <div style={{ padding:"12px 16px", borderTop:`1px solid ${T.b1}`, background:T.surfaceB, display:"flex", alignItems:"flex-end", gap:10, flexWrap:"wrap" }}>
-            <div style={{ fontSize:12, color:T.t2, flex:1, minWidth:220, paddingBottom:9 }}>
+            <div style={{ fontSize:12.5, color:T.t2, flex:1, minWidth:220, paddingBottom:9 }}>
               {picked.length} line chuni · {pickedNet >= 0 ? `${p.name} se lena` : `${p.name} ko dena`} <strong>{fmtRs(Math.abs(pickedNet))}</strong>
             </div>
             <div style={{ width:160 }}><InputField label="Date" type="date" value={settleDate} onChange={setSettleDate}/></div>
             <div style={{ width:220 }}><InputField label="Reference (UTR / cheque)" value={settleRef} onChange={setSettleRef}/></div>
-            <Btn color={T.grn} disabled={busy} onClick={async () => {
+            <Btn color={T.grn} disabled={busy} style={{ marginBottom:1 }} onClick={async () => {
               const okd = await post(`/saas-admin/partners/${p.id}/settle`, { line_ids: picked.map(l => l.id), settled_at: settleDate, settle_ref: settleRef });
               if (okd) setSettleRef("");
             }}>Settle karo</Btn>
           </div>
         )}
-      </div>
+      </Card>
 
       {edit && <PartnerFormModal initial={p} onClose={() => setEdit(false)} onSaved={load} setToast={setToast}/>}
-    </div>
+    </Page>
   );
 }
 
@@ -269,37 +256,38 @@ function TabPartners() {
 
   const list = rows || [];
   const sum = (k) => list.reduce((a, r) => a + (parseFloat(r[k]) || 0), 0);
+  const ROW = "1.6fr 0.8fr 1fr 1fr 1fr";
   return (
-    <div style={{ padding:"18px 24px" }}>
+    <Page title="Partners" sub="Kaun client laya, kaun bill karta hai, commission — client ka paisa aane par line banti hai"
+      actions={<Btn onClick={() => setShowNew(true)}><IcPlus size={14}/> Partner</Btn>}>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
-      <PageHeader title="Partners" sub="Kaun client laya, kaun bill karta hai, commission — client ka paisa aane par line banti hai"
-        right={<Btn onClick={() => setShowNew(true)}><IcPlus size={13}/> Partner</Btn>}/>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12, margin:"14px 0 16px" }}>
-        <StatCard label="Partners se lena (baaki)" value={"₹" + fmtMoney(sum("collect_due"))} sub="jo bill partner ne liya, Blackbox ka hissa" color={T.grn} Icon={IcUsers}/>
-        <StatCard label="Partners ko dena (baaki)" value={"₹" + fmtMoney(sum("pay_due"))} sub="commission, jahan Blackbox ne bill liya" color={T.amb} Icon={IcUsers}/>
-        <StatCard label="Commission (kul)" value={"₹" + fmtMoney(sum("commission_total"))} sub="client ke paid bills par" color={T.blu} Icon={IcUsers}/>
-      </div>
-      <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:12, overflow:"hidden" }}>
-        {rows === null && <div style={{ padding:24, fontSize:12, color:T.t4 }}>Loading...</div>}
-        {list.map(r => (
-          <div key={r.id} onClick={() => setSelId(r.id)}
-            style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}`, display:"grid", gridTemplateColumns:"1.6fr 0.8fr 1fr 1fr 1fr", gap:12, alignItems:"center", cursor:"pointer", opacity: r.is_active ? 1 : 0.5 }}>
-            <div>
-              <div style={{ fontSize:13, fontWeight:700, color:T.blu, display:"flex", alignItems:"center", gap:8 }}>
+      <KpiGrid min={220}>
+        <StatCard label="Partners se lena (baaki)" value={"₹" + fmtMoney(sum("collect_due"))} sub="jo bill partner ne liya, Blackbox ka hissa" Icon={IcUsers}/>
+        <StatCard label="Partners ko dena (baaki)" value={"₹" + fmtMoney(sum("pay_due"))} sub="commission, jahan Blackbox ne bill liya" Icon={IcUsers}/>
+        <StatCard label="Commission (kul)" value={"₹" + fmtMoney(sum("commission_total"))} sub="client ke paid bills par" Icon={IcUsers}/>
+      </KpiGrid>
+      <div style={tb.wrap}>
+        {rows === null && <Skeleton rows={4} style={{ padding:16 }}/>}
+        {list.map((r, idx) => (
+          <div key={r.id} onClick={() => setSelId(r.id)} className="hqk-row"
+            style={{ ...tb.line(ROW), cursor:"pointer", opacity: r.is_active ? 1 : 0.5,
+              ...(idx === list.length - 1 ? { borderBottom:"none" } : null) }}>
+            <div style={{ minWidth:0 }}>
+              <div style={{ ...tb.primary, display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
                 {r.name} {r.is_owner ? <Badge text="OWNER" color={T.pur}/> : null}
                 {Number(r.review_count) > 0 && <Badge text={`${r.review_count} DHYAN`} color={T.red}/>}
               </div>
-              <div style={{ fontSize:10.5, color:T.t4 }}>{r.is_owner ? "Direct deal aur Blackbox ke naam ke bill" : commText(r.default_commission_type, r.default_commission_mode, r.default_commission_value)}</div>
+              <div style={tb.meta}>{r.is_owner ? "Direct deal aur Blackbox ke naam ke bill" : commText(r.default_commission_type, r.default_commission_mode, r.default_commission_value)}</div>
             </div>
-            <div style={{ fontSize:12, color:T.t2 }}>{r.client_count} client</div>
-            <div style={{ fontSize:12, color:T.t2 }}>Commission {fmtRs(r.commission_total)}</div>
-            <div style={{ fontSize:12, color: parseFloat(r.collect_due) ? T.grn : T.t4 }}>Lena {fmtRs(r.collect_due)}</div>
-            <div style={{ fontSize:12, color: parseFloat(r.pay_due) ? T.amb : T.t4 }}>Dena {fmtRs(r.pay_due)}</div>
+            <div style={{ fontSize:12.5, color:T.t2 }}>{r.client_count} client</div>
+            <div style={{ fontSize:12.5, color:T.t2 }}>Commission {fmtRs(r.commission_total)}</div>
+            <div style={{ fontSize:12.5, color: parseFloat(r.collect_due) ? T.grn : T.t4 }}>Lena {fmtRs(r.collect_due)}</div>
+            <div style={{ fontSize:12.5, color: parseFloat(r.pay_due) ? T.amb : T.t4 }}>Dena {fmtRs(r.pay_due)}</div>
           </div>
         ))}
       </div>
       {showNew && <PartnerFormModal onClose={() => setShowNew(false)} onSaved={load} setToast={setToast}/>}
-    </div>
+    </Page>
   );
 }
 

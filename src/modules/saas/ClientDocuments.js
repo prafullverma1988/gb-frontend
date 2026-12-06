@@ -5,7 +5,7 @@
 // hard-deleted — a removed file stays on record with who, when and why.
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, T, fmtDate, fmtDateTime, IcPlus, IcDownload, IcX, IcChk, IcFolder } from "./tokens";
-import { Badge, Btn, InputField, SelectField } from "./ui";
+import { Badge, Btn, InputField, SelectField, Card, Skeleton } from "./ui";
 import { todayISO } from "../../utils/today";
 
 const CLOUD_NAME = "dd632nqfm";
@@ -37,6 +37,14 @@ async function uploadDocFile(file) {
 const sizeStr = (b) => !b ? "" : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(Math.round(b / 1024), 1)} KB`;
 
 const EMPTY = { doc_type: "agreement", title: "", doc_date: "", notes: "", is_final: true };
+
+// Link jo button jaisa dikhe — kit ke Btn outline/sm jaisa (Btn <button> hai, ye <a>).
+const linkBtn = { height: 28, padding: "0 10px", borderRadius: 7, border: `1px solid ${T.b2}`, background: T.surface, color: T.t1,
+  fontSize: 12, fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap",
+  flexShrink: 0, boxSizing: "border-box" };
+const rowTitle = { fontSize: 13, fontWeight: 600, color: T.t1, display: "flex", alignItems: "center", gap: 8 };
+const rowMeta  = { fontSize: 11.5, color: T.t4, marginTop: 2 };
+const rowNote  = { fontSize: 12, color: T.t3, marginTop: 3 };
 
 function ClientDocuments({ clientId, setToast }) {
   const [docs, setDocs] = useState(null);
@@ -99,25 +107,19 @@ function ClientDocuments({ clientId, setToast }) {
   ].filter(Boolean).join(" · ");
 
   const openBtn = (d) => (
-    <a href={d.file_url} target="_blank" rel="noreferrer"
-      style={{ padding: "3px 9px", borderRadius: 6, border: `1px solid ${T.b1}`, background: T.surface, color: T.t2,
-        fontSize: 10.5, fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
-      <IcDownload size={11}/> Kholo
+    <a href={d.file_url} target="_blank" rel="noreferrer" className="hqk-btn" style={linkBtn}>
+      <IcDownload size={12}/> Kholo
     </a>
   );
 
   return (
-    <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 12, overflow: "hidden" }}>
-      <div style={{ padding: "12px 16px", borderBottom: `1px solid ${T.b1}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <div>
-          <div style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>Agreement & Documents</div>
-          <div style={{ fontSize: 10.5, color: T.t4 }}>Deal ka kaagaz — rate ya terms par sawaal ho to yahi dekho. File kabhi delete nahi hoti.</div>
-        </div>
-        {!showForm && <Btn onClick={() => setShowForm(true)} style={{ padding: "5px 10px", fontSize: 11.5 }}><IcPlus size={12}/> File jodo</Btn>}
-      </div>
+    <Card pad={0} style={{ overflow: "hidden" }}
+      title="Agreement & Documents"
+      sub="Deal ka kaagaz — rate ya terms par sawaal ho to yahi dekho. File kabhi delete nahi hoti."
+      right={!showForm && <Btn size="sm" onClick={() => setShowForm(true)}><IcPlus size={12}/> File jodo</Btn>}>
 
       {showForm && (
-        <div style={{ padding: "14px 16px", borderBottom: `1px solid ${T.b1}`, background: T.surfaceB, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ padding: "16px", borderBottom: `1px solid ${T.b1}`, background: T.surfaceB, display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr 1fr", gap: 10 }}>
             <SelectField label="Type" value={f.doc_type} onChange={v => setF(p => ({ ...p, doc_type: v }))} options={DOC_TYPES}/>
             <InputField label="Naam" required value={f.title} onChange={v => setF(p => ({ ...p, title: v }))} placeholder="Signed Agreement 2026-27"/>
@@ -126,22 +128,22 @@ function ClientDocuments({ clientId, setToast }) {
           <InputField label="Note" value={f.notes} onChange={v => setF(p => ({ ...p, notes: v }))} placeholder="Optional — jaise 'Rate ₹10,000/user, 30 users committed'"/>
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
             <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" onChange={e => setFile(e.target.files?.[0] || null)}
-              style={{ fontSize: 12, color: T.t2 }}/>
+              style={{ fontSize: 12.5, color: T.t2, fontFamily: "inherit" }}/>
             {f.doc_type === "agreement" && (
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.t2, cursor: "pointer" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: T.t2, cursor: "pointer" }}>
                 <input type="checkbox" checked={f.is_final} onChange={e => setF(p => ({ ...p, is_final: e.target.checked }))}/>
                 Ye Final Agreement hai (pichhla "Purana" ban jayega)
               </label>
             )}
           </div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-            <Btn variant="outline" onClick={() => { setShowForm(false); setF(EMPTY); setFile(null); }} style={{ padding: "5px 12px", fontSize: 11.5 }}>Cancel</Btn>
-            <Btn onClick={save} disabled={saving} style={{ padding: "5px 12px", fontSize: 11.5 }}>{saving ? "Upload ho raha hai..." : "Save"}</Btn>
+            <Btn variant="outline" size="sm" onClick={() => { setShowForm(false); setF(EMPTY); setFile(null); }}>Cancel</Btn>
+            <Btn size="sm" onClick={save} disabled={saving}>{saving ? "Upload ho raha hai..." : "Save"}</Btn>
           </div>
         </div>
       )}
 
-      {docs === null && <div style={{ padding: "18px 16px", fontSize: 12, color: T.t4 }}>Loading...</div>}
+      {docs === null && <div style={{ padding: "4px 16px" }}><Skeleton rows={3}/></div>}
 
       {docs !== null && (
         <div>
@@ -150,64 +152,60 @@ function ClientDocuments({ clientId, setToast }) {
             {final ? (
               <>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: T.t1, display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={rowTitle}>
                     {final.title} <Badge text="FINAL AGREEMENT" color={T.grn}/>
                   </div>
-                  <div style={{ fontSize: 10.5, color: T.t4 }}>
+                  <div style={rowMeta}>
                     {docMeta(final)} · {final.uploaded_by_name || "--"}, {fmtDateTime(final.created_at)}
                   </div>
-                  {final.notes && <div style={{ fontSize: 11, color: T.t3, marginTop: 2 }}>{final.notes}</div>}
+                  {final.notes && <div style={rowNote}>{final.notes}</div>}
                 </div>
                 {openBtn(final)}
               </>
             ) : (
-              <div style={{ fontSize: 12, color: T.amb, fontWeight: 600 }}>Final Agreement abhi upload nahi hua.</div>
+              <div style={{ fontSize: 12.5, color: T.amb, fontWeight: 600 }}>Final Agreement abhi upload nahi hua.</div>
             )}
           </div>
 
           {rest.map(d => (
-            <div key={d.id} style={{ padding: "10px 16px", borderBottom: `1px solid ${T.b1}`, display: "flex", alignItems: "center", gap: 10 }}>
+            <div key={d.id} className="hqk-row" style={{ padding: "11px 16px", borderBottom: `1px solid ${T.b1}`, display: "flex", alignItems: "center", gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: T.t1, display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={rowTitle}>
                   {d.title}
                   {d.doc_type === "agreement" && <Badge text="Purana" color={T.slt}/>}
                 </div>
-                <div style={{ fontSize: 10.5, color: T.t4 }}>{docMeta(d)} · {d.uploaded_by_name || "--"}, {fmtDateTime(d.created_at)}</div>
-                {d.notes && <div style={{ fontSize: 11, color: T.t3, marginTop: 2 }}>{d.notes}</div>}
+                <div style={rowMeta}>{docMeta(d)} · {d.uploaded_by_name || "--"}, {fmtDateTime(d.created_at)}</div>
+                {d.notes && <div style={rowNote}>{d.notes}</div>}
               </div>
               {openBtn(d)}
               {d.doc_type === "agreement" && (
-                <button onClick={() => window.confirm(`"${d.title}" ko Final Agreement banana hai?`) && post(`/saas-admin/client-documents/${d.id}/final`)}
-                  style={{ padding: "3px 9px", borderRadius: 6, border: `1px solid ${T.b1}`, background: T.surface, color: T.grn, fontSize: 10.5, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <IcChk size={11}/> Final banao
-                </button>
+                <Btn variant="outline" size="sm" onClick={() => window.confirm(`"${d.title}" ko Final Agreement banana hai?`) && post(`/saas-admin/client-documents/${d.id}/final`)}>
+                  <IcChk size={12}/> Final banao
+                </Btn>
               )}
-              <button onClick={() => remove(d)} title="Hatao — record me rahegi"
-                style={{ padding: "3px 7px", borderRadius: 6, border: `1px solid ${T.redM}`, background: T.redL, color: T.red, fontSize: 10.5, cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
-                <IcX size={11}/>
-              </button>
+              <Btn variant="outline" size="sm" color={T.red} onClick={() => remove(d)} title="Hatao — record me rahegi" style={{ width: 28, padding: 0 }}>
+                <IcX size={12}/>
+              </Btn>
             </div>
           ))}
           {final && (
-            <div style={{ padding: "8px 16px", display: "flex", justifyContent: "flex-end", borderBottom: removed.length ? `1px solid ${T.b1}` : "none" }}>
-              <button onClick={() => remove(final)}
-                style={{ padding: 0, border: "none", background: "none", color: T.t4, fontSize: 10.5, cursor: "pointer", textDecoration: "underline" }}>
+            <div style={{ padding: "6px 16px", display: "flex", justifyContent: "flex-end", borderBottom: removed.length ? `1px solid ${T.b1}` : "none" }}>
+              <Btn variant="ghost" size="sm" color={T.red} onClick={() => remove(final)} style={{ fontWeight: 500, marginRight: -10 }}>
                 Final Agreement galat hai? Hatao
-              </button>
+              </Btn>
             </div>
           )}
 
           {removed.length > 0 && (
-            <div style={{ padding: "8px 16px" }}>
-              <button onClick={() => setShowRemoved(v => !v)}
-                style={{ padding: 0, border: "none", background: "none", color: T.t3, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+            <div style={{ padding: "6px 16px 10px" }}>
+              <Btn variant="ghost" size="sm" onClick={() => setShowRemoved(v => !v)} style={{ color: T.t3, marginLeft: -10 }}>
                 {showRemoved ? "▾" : "▸"} Hatayi gayi files ({removed.length})
-              </button>
+              </Btn>
               {showRemoved && removed.map(d => (
                 <div key={d.id} style={{ padding: "8px 0", borderTop: `1px solid ${T.b1}`, marginTop: 6, display: "flex", alignItems: "center", gap: 10, opacity: 0.7 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11.5, color: T.t2, textDecoration: "line-through" }}>{d.title}</div>
-                    <div style={{ fontSize: 10.5, color: T.t4 }}>{docMeta(d)} · hatayi {fmtDateTime(d.removed_at)} — {d.remove_reason}</div>
+                    <div style={{ fontSize: 12.5, color: T.t2, textDecoration: "line-through" }}>{d.title}</div>
+                    <div style={rowMeta}>{docMeta(d)} · hatayi {fmtDateTime(d.removed_at)} — {d.remove_reason}</div>
                   </div>
                   {openBtn(d)}
                 </div>
@@ -216,7 +214,7 @@ function ClientDocuments({ clientId, setToast }) {
           )}
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 

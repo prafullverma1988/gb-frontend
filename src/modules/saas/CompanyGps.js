@@ -8,13 +8,17 @@
 // ⚠️ Naya account banate waqt `create: true` bhejna zaroori hai — warna
 // backend company ka PEHLA account hi update kar deta (accountForWrite).
 import { useState, useEffect, useCallback } from "react";
-import { apiFetch, T, fmtDateTime, IcRefresh, IcPlus, IcX } from "./tokens";
-import { Btn, InputField, SelectField, Badge, Toast } from "./ui";
+import { apiFetch, T, fmtDateTime, IcRefresh, IcPlus, IcX, IcActivity } from "./tokens";
+import { Btn, InputField, SelectField, Badge, Toast, Card, Callout, Skeleton, EmptyState, Toolbar, lbl } from "./ui";
 
 const FIELD_LABEL = {
   base_url: "Base URL", api_token: "API token", resource_id: "Resource ID", report_id: "Report ID",
 };
 const AUTO_OPTS = [0, 5, 10, 15, 30, 60].map((m) => ({ value: String(m), label: m ? `Har ${m} min` : "Band" }));
+
+// Sirf-icon button — kit ka 32 height / 7 radius / T.b2 border.
+const iconBtn = { width: 32, height: 32, borderRadius: 7, border: `1px solid ${T.b2}`, background: T.surface,
+  display: "inline-flex", alignItems: "center", justifyContent: "center", color: T.t3, flexShrink: 0, padding: 0 };
 
 const blank = (vendorKey) => ({
   account_id: null, vendor: vendorKey || "technoton", name: "", base_url: "", api_token: "",
@@ -62,16 +66,13 @@ function AccountForm({ companyId, vendors, initial, onDone, toast }) {
   };
 
   return (
-    <div style={{ background: T.surfaceB, border: `1px solid ${T.b1}`, borderRadius: 10, padding: 16, marginBottom: 14 }}>
-      <div style={{ fontSize: 13.5, fontWeight: 700, color: T.t1, marginBottom: 12 }}>
-        {editing ? "Account badlo" : "Naya GPS account"}
-      </div>
+    <Card title={editing ? "Account badlo" : "Naya GPS account"} style={{ marginBottom: 14 }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
         {editing
           // Vendor badalna = naya account (backend existing ka vendor hi maanta hai).
           ? <div>
-              <div style={{ fontSize: 10.5, fontWeight: 600, color: T.t3, textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 5 }}>Vendor</div>
-              <div style={{ padding: "9px 12px", fontSize: 13, color: T.t2 }}>{vendor.label || f.vendor}</div>
+              <div style={lbl}>Vendor</div>
+              <div style={{ height: 34, display: "flex", alignItems: "center", fontSize: 13, color: T.t2 }}>{vendor.label || f.vendor}</div>
             </div>
           : <SelectField label="Vendor" value={f.vendor} onChange={(v) => up("vendor", v)}
               options={vendors.map((v) => ({ value: v.key, label: v.label }))}/>}
@@ -85,44 +86,42 @@ function AccountForm({ companyId, vendors, initial, onDone, toast }) {
       </div>
 
       {has("groups") && (
-        <div style={{ marginTop: 14 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 600, color: T.t3, textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 6 }}>
+        <div style={{ marginTop: 16 }}>
+          <div style={lbl}>
             Groups (vendor ka object ID) *
           </div>
           {f.groups.map((g, i) => (
-            <div key={i} style={{ display: "flex", gap: 8, marginBottom: 6, alignItems: "center" }}>
+            <div key={i} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
               <InputField value={g.objectId} placeholder="Object ID" style={{ flex: 1 }}
                 onChange={(v) => up("groups", f.groups.map((x, j) => (j === i ? { ...x, objectId: v } : x)))}/>
               <InputField value={g.label} placeholder="Label (jaise Dumper)" style={{ flex: 1.4 }}
                 onChange={(v) => up("groups", f.groups.map((x, j) => (j === i ? { ...x, label: v } : x)))}/>
               <button onClick={() => up("groups", f.groups.filter((_, j) => j !== i))} disabled={f.groups.length === 1} title="Hatao"
-                style={{ background: "none", border: "none", cursor: f.groups.length === 1 ? "not-allowed" : "pointer", color: T.t3, display: "flex" }}>
+                style={{ ...iconBtn, cursor: f.groups.length === 1 ? "not-allowed" : "pointer", opacity: f.groups.length === 1 ? 0.5 : 1 }}>
                 <IcX size={14}/>
               </button>
             </div>
           ))}
-          <button onClick={() => up("groups", [...f.groups, { objectId: "", label: "" }])}
-            style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", color: T.blu, fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit" }}>
+          <Btn variant="ghost" size="sm" onClick={() => up("groups", [...f.groups, { objectId: "", label: "" }])} style={{ marginLeft: -10 }}>
             <IcPlus size={13}/> Group jodo
-          </button>
+          </Btn>
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
-        <Btn variant="ghost" onClick={runTest} disabled={!!busy}>{busy === "test" ? "Vendor se pooch rahe…" : "Test (kal ka data)"}</Btn>
+      <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+        <Btn variant="outline" onClick={runTest} disabled={!!busy}>{busy === "test" ? "Vendor se pooch rahe…" : "Test (kal ka data)"}</Btn>
         <Btn onClick={save} disabled={!!busy}>{busy === "save" ? "Save ho raha…" : "Save"}</Btn>
         <Btn variant="ghost" onClick={() => onDone(false)} disabled={!!busy}>Radd karo</Btn>
       </div>
 
       {test && (
-        <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 7, fontSize: 12.5,
-          background: test.ok ? T.grnL : T.redL, color: test.ok ? T.grn : T.red, border: `1px solid ${test.ok ? T.grnM : T.redM}` }}>
+        <Callout tone={test.ok ? "ok" : "danger"} style={{ marginTop: 12, marginBottom: 0 }}>
           {test.ok
             ? <>Vendor se data mila ({test.day}): {(test.groups || []).map((g) => `${g.group} — ${g.units.length} gaadi`).join(", ") || "koi group nahi"}</>
             : <>Nahi chala: {test.error}</>}
-        </div>
+        </Callout>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -165,43 +164,42 @@ export function CompanyGpsPanel({ companyId }) {
   return (
     <div>
       {toastMsg && <Toast msg={toastMsg.msg} type={toastMsg.type} onClose={() => setToastMsg(null)}/>}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 12.5, color: T.t2, maxWidth: 720, lineHeight: 1.6 }}>
+      <Toolbar right={<>
+        <button onClick={load} title="Dobara" style={{ ...iconBtn, cursor: "pointer" }}><IcRefresh size={14}/></button>
+        {!form && vendors.length > 0 && <Btn onClick={() => setForm(blank(vendors[0].key))}><IcPlus size={13}/> Account jodo</Btn>}
+      </>}>
+        <div style={{ fontSize: 12.5, color: T.t3, maxWidth: 720, lineHeight: 1.6 }}>
           Is company ka GPS vendor aur token. Company ka admin bhi apni Settings → Integrations se yahi dekhta/badalta hai — dono ek hi jagah likhte hain.
         </div>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-          <button onClick={load} title="Dobara" style={{ background: "none", border: "none", cursor: "pointer", display: "flex", color: T.t3 }}><IcRefresh size={14}/></button>
-          {!form && vendors.length > 0 && <Btn onClick={() => setForm(blank(vendors[0].key))}><IcPlus size={13}/> Account jodo</Btn>}
-        </div>
-      </div>
-      {err && <div style={{ color: T.red, fontSize: 13, marginBottom: 10 }}>{err}</div>}
-      {!data && !err && <div style={{ color: T.t3, fontSize: 13 }}>Load ho raha…</div>}
+      </Toolbar>
+      {err && <Callout tone="danger">{err}</Callout>}
+      {!data && !err && <Skeleton rows={3}/>}
 
       {form && <AccountForm key={form.account_id || "new"} companyId={companyId} vendors={vendors} initial={form} toast={toast}
         onDone={(changed) => { setForm(null); if (changed) load(); }}/>}
 
-      {data && !accounts.length && !form && <div style={{ color: T.t3, fontSize: 13 }}>Is company me abhi koi GPS account nahi.</div>}
+      {data && !accounts.length && !form && <Card><EmptyState Icon={IcActivity} text="Is company me abhi koi GPS account nahi."/></Card>}
       {accounts.map((a) => (
-        <div key={a.id} style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, padding: "12px 16px", marginBottom: 10,
+        <div key={a.id} style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, padding: "14px 16px", marginBottom: 10,
           display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", opacity: a.is_active ? 1 : 0.65 }}>
           <div style={{ flex: 1, minWidth: 240 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: T.t1 }}>{a.name || a.vendor_label}</div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: T.t1 }}>{a.name || a.vendor_label}</div>
             <div style={{ fontSize: 12, color: T.t3, marginTop: 2 }}>
               {a.vendor_label} · {a.base_url} · resource {a.resource_id} · token {a.api_token_masked || "—"}
             </div>
-            <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
               {a.is_active ? <Badge text="Chalu" color={T.grn}/> : <Badge text="Band" color={T.slt}/>}
               {!a.api_token_ok && a.api_token_set && <Badge text="Token khul nahi raha — dobara daalo" color={T.red}/>}
               {a.last_sync_status && <Badge text={"Sync: " + a.last_sync_status} color={a.last_sync_status === "ok" ? T.grn : T.amb}/>}
-              <Badge text={`${a.units} gaadi · ${a.linked} judi · ${a.pending} baaki`} color={T.blu}/>
+              <Badge text={`${a.units} gaadi · ${a.linked} judi · ${a.pending} baaki`} tone="neutral"/>
             </div>
-            {a.last_error && <div style={{ fontSize: 11.5, color: T.red, marginTop: 4 }}>{a.last_error}</div>}
-            <div style={{ fontSize: 11, color: T.t4, marginTop: 4 }}>Aakhri sync: {a.last_sync_at ? fmtDateTime(a.last_sync_at) : "kabhi nahi"}</div>
+            {a.last_error && <div style={{ fontSize: 12, color: T.red, marginTop: 6 }}>{a.last_error}</div>}
+            <div style={{ fontSize: 11.5, color: T.t4, marginTop: 6 }}>Aakhri sync: {a.last_sync_at ? fmtDateTime(a.last_sync_at) : "kabhi nahi"}</div>
           </div>
           <div style={{ display: "flex", gap: 6 }}>
-            <Btn variant="ghost" onClick={() => syncNow(a)} disabled={!a.is_active}>Sync karo</Btn>
-            <Btn variant="ghost" onClick={() => edit(a)} disabled={!!form}>Badlo</Btn>
-            <Btn variant="ghost" color={a.is_active ? T.red : T.grn} onClick={() => setActive(a)}>{a.is_active ? "Band karo" : "Chalu karo"}</Btn>
+            <Btn variant="outline" size="sm" onClick={() => syncNow(a)} disabled={!a.is_active}>Sync karo</Btn>
+            <Btn variant="outline" size="sm" onClick={() => edit(a)} disabled={!!form}>Badlo</Btn>
+            <Btn variant="outline" size="sm" color={a.is_active ? T.red : undefined} onClick={() => setActive(a)}>{a.is_active ? "Band karo" : "Chalu karo"}</Btn>
           </div>
         </div>
       ))}

@@ -7,26 +7,29 @@
 // Member hamesha NAYA user banta hai ("Sanchalan HQ" company, role hq_staff);
 // pehla password jodne wale ko dikhta hai, member pehle login par badalta hai.
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { apiFetch, T, fmtDateTime, IcPlus, IcX, IcUsers, IcShield, IcActivity, IcRefresh, IcSearch, IcLock, IcChk, IcChevR } from "../tokens";
-import { Toast, Btn, Badge, InputField, SelectField, EmptyState } from "../ui";
+import { apiFetch, T, fmtDateTime, IcPlus, IcX, IcUsers, IcRefresh, IcLock, IcChk, IcChevR } from "../tokens";
+import { Toast, Btn, Badge, InputField, SelectField, EmptyState, Page, Tabs, Chips, SearchBox, Toolbar, Skeleton, Callout, Card, tb, lbl } from "../ui";
 import { hqCan } from "../hq";
 import { AREA_LABEL, keyLabel, DEPTS, deptLabel, cannotDo, userViewLevel, initials, ago } from "./labels";
 
 const ask = async (m) => (window.confirmAsync ? window.confirmAsync(m) : window.confirm(m));
 
+// Table / label / card — kit (ui.js) se; yahan sirf is desk ke apne tukde.
 const S = {
-  page: { padding: "20px 24px", maxWidth: 1240 },
   card: { background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "hidden" },
-  th: { fontSize: 10.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: "0.5px", padding: "9px 12px", textAlign: "left", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, whiteSpace: "nowrap" },
-  td: { fontSize: 12.5, color: T.t2, padding: "10px 12px", borderBottom: `1px solid ${T.b1}`, verticalAlign: "middle" },
-  av: { width: 28, height: 28, borderRadius: "50%", background: T.bluL, color: T.blu, fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  pill: (c, bg) => ({ display: "inline-block", fontSize: 11, fontWeight: 600, padding: "2px 9px", borderRadius: 20, color: c, background: bg, whiteSpace: "nowrap" }),
-  sub: (on) => ({ padding: "9px 2px", marginRight: 22, border: "none", background: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 13, color: on ? T.t1 : T.t3, fontWeight: on ? 700 : 500, boxShadow: on ? `inset 0 -2px 0 ${T.blu}` : "none" }),
-  label: { fontSize: 10.5, fontWeight: 600, color: T.t3, textTransform: "uppercase", letterSpacing: "0.5px", display: "block", marginBottom: 6 },
-  drawer: { position: "fixed", top: 0, right: 0, width: "min(560px,100%)", height: "100vh", background: T.surface, zIndex: 1001, boxShadow: "-8px 0 30px rgba(0,0,0,.14)", display: "flex", flexDirection: "column" },
+  th: tb.th,
+  td: tb.td,
+  av: { width: 28, height: 28, borderRadius: "50%", background: T.bluL, color: T.blu, fontSize: 11, fontWeight: 600, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  pill: (c, bg) => ({ display: "inline-block", fontSize: 11, fontWeight: 600, lineHeight: "16px", padding: "1px 8px", borderRadius: 999, color: c, background: bg, whiteSpace: "nowrap" }),
+  drawer: { position: "fixed", top: 0, right: 0, width: "min(560px,100%)", height: "100vh", background: T.surface, zIndex: 1001, boxShadow: "-8px 0 30px rgba(16,24,40,.14)", display: "flex", flexDirection: "column" },
   shade: { position: "fixed", inset: 0, background: "rgba(14,27,36,0.35)", zIndex: 1000 },
   muted: { fontSize: 11.5, color: T.t4 },
-  opt: (on) => ({ display: "flex", gap: 10, alignItems: "flex-start", padding: "9px 11px", borderRadius: 8, border: `1.5px solid ${on ? T.blu : T.b1}`, background: on ? T.bluL : T.surface, cursor: "pointer", fontSize: 12.5, color: T.t1 }),
+  opt: (on) => ({ display: "flex", gap: 10, alignItems: "flex-start", padding: "9px 11px", borderRadius: 10, border: `1px solid ${on ? T.blu : T.b1}`, background: on ? T.bluL : T.surface, cursor: "pointer", fontSize: 12.5, color: T.t1 }),
+  // Drawer ka header / footer — kit Modal jaisa (title 15/700, hairline, button daayein).
+  dHead: { padding: "16px 20px", borderBottom: `1px solid ${T.b1}`, display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  dTitle: { fontSize: 15, fontWeight: 700, color: T.t1 },
+  dClose: { border: "none", background: "none", cursor: "pointer", padding: 4, display: "flex", color: T.t4 },
+  dFoot: { padding: "12px 20px", borderTop: `1px solid ${T.b1}`, background: T.surfaceB, display: "flex", justifyContent: "flex-end", gap: 8 },
 };
 
 const statusOf = (m) => {
@@ -58,25 +61,19 @@ export default function TeamDesk({ hq, meId }) {
   const flash = (msg, type = "success") => setToast({ msg, type });
 
   return (
-    <div style={S.page}>
+    <Page title="Team" sub="Sanchalan HQ ke log — kaun kya kar sakta hai, kis company par, kise report karta hai."
+      actions={<>
+        <Btn variant="outline" onClick={load}><IcRefresh size={13} />Taaza karo</Btn>
+        {canManage && sub === "members" && <Btn onClick={() => setDrawer({ mode: "add" })}><IcPlus size={14} />Member jodo</Btn>}
+      </>}>
       {toast && <Toast msg={toast.msg} type={toast.type} onClose={() => setToast(null)} />}
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 6, gap: 12, flexWrap: "wrap" }}>
-        <div>
-          <div style={{ fontSize: 18, fontWeight: 800, color: T.t1 }}>Team</div>
-          <div style={{ fontSize: 12, color: T.t3, marginTop: 2 }}>Sanchalan HQ ke log — kaun kya kar sakta hai, kis company par, kise report karta hai.</div>
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <Btn variant="ghost" color={T.t2} onClick={load}><IcRefresh size={13} />Taaza karo</Btn>
-          {canManage && sub === "members" && <Btn onClick={() => setDrawer({ mode: "add" })}><IcPlus size={14} />Member jodo</Btn>}
-        </div>
-      </div>
-      <div style={{ borderBottom: `1px solid ${T.b1}`, marginBottom: 16, display: "flex" }}>
-        <button style={S.sub(sub === "members")} onClick={() => setSub("members")}>Members ({members.length})</button>
-        <button style={S.sub(sub === "roles")} onClick={() => setSub("roles")}>Roles ({roles.length})</button>
-        {canAudit && <button style={S.sub(sub === "activity")} onClick={() => setSub("activity")}>Activity</button>}
-      </div>
+      <Tabs value={sub} onChange={setSub} tabs={[
+        { id: "members", label: "Members", count: members.length },
+        { id: "roles", label: "Roles", count: roles.length },
+        ...(canAudit ? [{ id: "activity", label: "Activity" }] : []),
+      ]} />
 
-      {loading ? <div style={{ ...S.muted, padding: 30 }}>Load ho raha hai…</div> : (
+      {loading ? <Skeleton rows={6} /> : (
         <>
           {sub === "members" && <Members members={members} roles={roles} meId={meId} canManage={canManage} onOpen={(m) => setDrawer({ mode: "edit", member: m })} />}
           {sub === "roles" && <Roles roles={roles} catalogue={catalogue} hq={hq} canManage={canManage} onSaved={(msg) => { flash(msg); load(); }} onError={(msg) => flash(msg, "error")} />}
@@ -88,7 +85,7 @@ export default function TeamDesk({ hq, meId }) {
         <MemberDrawer mode={drawer.mode} member={drawer.member} members={members} roles={roles} catalogue={catalogue} hq={hq} meId={meId} canManage={canManage}
           onClose={() => setDrawer(null)} onDone={(msg) => { flash(msg); load(); }} onError={(msg) => flash(msg, "error")} />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -103,21 +100,13 @@ function Members({ members, roles, meId, canManage, onOpen }) {
 
   return (
     <>
-      <div style={{ display: "flex", gap: 10, marginBottom: 12, alignItems: "center", flexWrap: "wrap" }}>
-        <div style={{ position: "relative", flex: "1 1 260px", maxWidth: 360 }}>
-          <span style={{ position: "absolute", left: 10, top: 9 }}><IcSearch size={14} color={T.t4} /></span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Naam, mobile, role…"
-            style={{ width: "100%", padding: "8px 10px 8px 32px", borderRadius: 8, border: `1px solid ${T.b1}`, fontSize: 12.5, fontFamily: "inherit", outline: "none", boxSizing: "border-box" }} />
-        </div>
-        <div style={{ display: "flex", border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
-          {[["list", "List"], ["tree", "Hierarchy"]].map(([v, l]) => (
-            <button key={v} onClick={() => setView(v)} style={{ padding: "7px 12px", border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600, background: view === v ? T.bluL : T.surface, color: view === v ? T.blu : T.t3 }}>{l}</button>
-          ))}
-        </div>
-      </div>
+      <Toolbar>
+        <SearchBox value={q} onChange={setQ} placeholder="Naam, mobile, role…" width={320} />
+        <Chips options={[{ id: "list", label: "List" }, { id: "tree", label: "Hierarchy" }]} value={view} onChange={setView} />
+      </Toolbar>
       {view === "list" ? (
-        <div style={{ ...S.card, overflowX: "auto" }}>
-          <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <div style={{ ...tb.wrap, overflowX: "auto" }}>
+          <table style={tb.table}>
             <thead><tr>{["Naam", "Role", "Dept", "Kise report", "Kis company par", "User ki nazar", "Aakhri login", "Status", ""].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
             <tbody>
               {list.map((m) => {
@@ -125,8 +114,7 @@ function Members({ members, roles, meId, canManage, onOpen }) {
                 const owner = !!(m.platform_owner || Number(m.is_owner));
                 const role = roleById[m.role_id];
                 return (
-                  <tr key={m.id} onClick={() => onOpen(m)} style={{ cursor: "pointer" }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = T.surfaceB)} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
+                  <tr key={m.id} onClick={() => onOpen(m)} className="hqk-row" style={{ cursor: "pointer" }}>
                     <td style={S.td}>
                       <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                         <span style={S.av}>{initials(m.name)}</span>
@@ -136,13 +124,13 @@ function Members({ members, roles, meId, canManage, onOpen }) {
                         </div>
                       </div>
                     </td>
-                    <td style={S.td}><span style={owner ? S.pill(T.blu, T.bluL) : S.pill(T.t2, T.sltL)}>{m.role_name || "—"}</span></td>
+                    <td style={S.td}><Badge text={m.role_name || "—"} tone={owner ? "info" : "neutral"} /></td>
                     <td style={S.td}>{deptLabel(m.dept)}</td>
                     <td style={S.td}>{m.reports_to_name || <span style={S.muted}>—</span>}</td>
                     <td style={S.td}>{m.scope === "picked" ? `${m.company_count} chuni hui` : "Sab"}</td>
                     <td style={S.td}>{userViewLevel(role && role.perms, owner)}</td>
                     <td style={S.td}>{ago(m.last_login)}</td>
-                    <td style={S.td}><span style={S.pill(st.c, st.bg)}>{st.t}</span></td>
+                    <td style={S.td}><Badge text={st.t} color={st.c} /></td>
                     <td style={{ ...S.td, width: 24 }}>{canManage && <IcChevR size={14} color={T.t4} />}</td>
                   </tr>
                 );
@@ -178,15 +166,15 @@ function Tree({ members, onOpen }) {
       {rows.map(({ m, depth }) => {
         const st = statusOf(m);
         return (
-          <div key={m.id} onClick={() => onOpen(m)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", paddingLeft: 12 + depth * 26, borderBottom: `1px solid ${T.b1}`, cursor: "pointer", position: "relative" }}>
+          <div key={m.id} onClick={() => onOpen(m)} className="hqk-row" style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 14px", paddingLeft: 14 + depth * 26, borderBottom: `1px solid ${T.b1}`, cursor: "pointer", position: "relative" }}>
             {depth > 0 && <span style={{ position: "absolute", left: depth * 26 - 6, top: 0, bottom: "50%", borderLeft: `1.5px solid ${T.b2}`, borderBottom: `1.5px solid ${T.b2}`, width: 10 }} />}
             <span style={S.av}>{initials(m.name)}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <span style={{ fontWeight: 600, color: T.t1, fontSize: 13 }}>{m.name}</span>
               <span style={{ ...S.muted, marginLeft: 8 }}>{m.title || m.role_name}</span>
             </div>
-            <span style={S.pill(T.t2, T.sltL)}>{m.role_name}</span>
-            <span style={S.pill(st.c, st.bg)}>{st.t}</span>
+            <Badge text={m.role_name} tone="neutral" />
+            <Badge text={st.t} color={st.c} />
           </div>
         );
       })}
@@ -263,33 +251,32 @@ function MemberDrawer({ mode, member, members, roles, catalogue, hq, meId, canMa
     <>
       <div style={S.shade} onClick={onClose} />
       <div style={S.drawer}>
-        <div style={{ padding: "16px 20px", borderBottom: `1px solid ${T.b1}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div>
-            <div style={{ fontSize: 15, fontWeight: 800, color: T.t1 }}>{isAdd ? "Naya member" : member.name}</div>
-            <div style={S.muted}>{isAdd ? "Mobile ka Sanchalan Admin me login pehle se ho to wahi judega; warna naya login banega. Customer company ke login nahi badalte." : (member.role_name || "") + (member.phone ? " · " + member.phone : "")}</div>
+        <div style={S.dHead}>
+          <div style={{ minWidth: 0 }}>
+            <div style={S.dTitle}>{isAdd ? "Naya member" : member.name}</div>
+            <div style={{ fontSize: 12.5, color: T.t3, marginTop: 3 }}>{isAdd ? "Mobile ka Sanchalan Admin me login pehle se ho to wahi judega; warna naya login banega. Customer company ke login nahi badalte." : (member.role_name || "") + (member.phone ? " · " + member.phone : "")}</div>
           </div>
-          <button onClick={onClose} style={{ border: "none", background: "none", cursor: "pointer", display: "flex" }}><IcX size={18} color={T.t3} /></button>
+          <button onClick={onClose} aria-label="Close" style={S.dClose}><IcX size={16} /></button>
         </div>
 
         {creds ? (
           <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
-            <div style={{ ...S.card, padding: 16, borderColor: T.bluM, background: T.bluL }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: T.t1, marginBottom: 8 }}>{creds.name} ka login</div>
-              <div style={{ fontSize: 13, color: T.t2, lineHeight: 1.8 }}>Mobile: <b>{creds.mobile}</b><br />Password: <b>{creds.password}</b></div>
-              <div style={{ ...S.muted, marginTop: 8 }}>Ye member ko khud batao. Pehle login par naya password banana zaroori hai. Ye password dobara nahi dikhega.</div>
-              {creds.others > 0 && <div style={{ ...S.muted, marginTop: 6 }}>Is mobile ke {creds.others} aur company me alag login hain — wo waise hi rahenge. Login ke baad company list me "Sanchalan Admin" select karein.</div>}
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
+            <Card title={`${creds.name} ka login`}>
+              <div style={{ fontSize: 13, color: T.t2, lineHeight: 1.8 }}>Mobile: <b style={{ color: T.t1 }}>{creds.mobile}</b><br />Password: <b style={{ color: T.t1 }}>{creds.password}</b></div>
+              <Callout tone="info" style={{ marginTop: 12, marginBottom: 0 }}>Ye member ko khud batao. Pehle login par naya password banana zaroori hai. Ye password dobara nahi dikhega.</Callout>
+              {creds.others > 0 && <div style={{ ...S.muted, marginTop: 10 }}>Is mobile ke {creds.others} aur company me alag login hain — wo waise hi rahenge. Login ke baad company list me "Sanchalan Admin" select karein.</div>}
+            </Card>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Btn variant="outline" onClick={onClose}>Band karo</Btn>
               <Btn onClick={() => { try { navigator.clipboard.writeText(`Sanchalan Admin login\nMobile: ${creds.mobile}\nPassword: ${creds.password}\nPehle login par naya password banana hoga.`); } catch (_) { /* clipboard band */ } }}><IcChk size={13} />Copy karo</Btn>
-              <Btn variant="ghost" color={T.t2} onClick={onClose}>Band karo</Btn>
             </div>
           </div>
         ) : (
           <div style={{ flex: 1, overflowY: "auto", padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
             {!editable && !isAdd && (
-              <div style={{ ...S.card, padding: "10px 12px", background: T.ambL, borderColor: T.ambM, fontSize: 12, color: T.t2 }}>
-                <IcLock size={12} color={T.amb} /> {isSelf ? "Apna access khud nahi badal sakte — kisi aur se karwao." : targetOwner ? "Owner ko sirf Owner badal sakta hai." : !roleOk ? "Inka role aapse bada hai — sirf Owner badal sakta hai." : "Sirf dekh sakte ho — badalne ke liye 'Member aur role banana' chahiye."}
-              </div>
+              <Callout tone="warn" style={{ marginBottom: 0 }}>
+                {isSelf ? "Apna access khud nahi badal sakte — kisi aur se karwao." : targetOwner ? "Owner ko sirf Owner badal sakta hai." : !roleOk ? "Inka role aapse bada hai — sirf Owner badal sakta hai." : "Sirf dekh sakte ho — badalne ke liye 'Member aur role banana' chahiye."}
+              </Callout>
             )}
             <fieldset disabled={!isAdd && !editable} style={{ border: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 14 }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -303,14 +290,14 @@ function MemberDrawer({ mode, member, members, roles, catalogue, hq, meId, canMa
               </div>
 
               <div>
-                <span style={S.label}>Role *</span>
+                <span style={lbl}>Role *</span>
                 <SelectField value={f.role_id} onChange={(v) => set("role_id", v)} placeholder="— role select karo —"
                   options={(isAdd || editable ? grantable : roles).map((r) => ({ value: String(r.id), label: r.name + (r.description ? " — " + r.description : "") }))} />
                 {role && <RolePreview role={role} catalogue={catalogue} />}
               </div>
 
               <div>
-                <span style={S.label}>Kis company par kaam karega</span>
+                <span style={lbl}>Kis company par kaam karega</span>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   <div style={S.opt(f.scope === "all")} onClick={() => set("scope", "all")}><span>●</span><span><b>Sab companies</b><div style={S.muted}>Role ki har cheez har customer par.</div></span></div>
                   <div style={S.opt(f.scope === "picked")} onClick={() => set("scope", "picked")}><span>●</span><span><b>Sirf chuni hui companies</b><div style={S.muted}>Platform ke jod (Dashboard, Audit) nahi dikhenge.</div></span></div>
@@ -321,19 +308,19 @@ function MemberDrawer({ mode, member, members, roles, catalogue, hq, meId, canMa
 
             {!isAdd && editable && (
               <div style={{ borderTop: `1px solid ${T.b1}`, paddingTop: 14, display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <Btn variant="ghost" color={T.t2} disabled={busy} onClick={() => act("/reset-password", `${member.name} ka password reset karein? Naya password aapko dikhega; pehle login par badalna hoga.`)}>Password reset</Btn>
-                <Btn variant="ghost" color={T.t2} disabled={busy} onClick={() => act("/reset-pin", `${member.name} ka support PIN hata dein? Agli baar wo naya PIN banayega.`, "PIN hata diya")}>Support PIN reset</Btn>
+                <Btn variant="outline" size="sm" disabled={busy} onClick={() => act("/reset-password", `${member.name} ka password reset karein? Naya password aapko dikhega; pehle login par badalna hoga.`)}>Password reset</Btn>
+                <Btn variant="outline" size="sm" disabled={busy} onClick={() => act("/reset-pin", `${member.name} ka support PIN hata dein? Agli baar wo naya PIN banayega.`, "PIN hata diya")}>Support PIN reset</Btn>
                 {Number(member.is_active)
-                  ? <Btn variant="ghost" color={T.red} disabled={busy} onClick={() => act("", `${member.name} ko band karein? Login aur HQ ka access usi pal band.`, "Band ho gaya", { is_active: false })}>Band karo</Btn>
-                  : <Btn variant="ghost" color={T.grn} disabled={busy} onClick={() => act("", `${member.name} ko wapas chalu karein?`, "Chalu ho gaya", { is_active: true })}>Chalu karo</Btn>}
+                  ? <Btn variant="outline" size="sm" color={T.red} disabled={busy} onClick={() => act("", `${member.name} ko band karein? Login aur HQ ka access usi pal band.`, "Band ho gaya", { is_active: false })}>Band karo</Btn>
+                  : <Btn variant="outline" size="sm" disabled={busy} onClick={() => act("", `${member.name} ko wapas chalu karein?`, "Chalu ho gaya", { is_active: true })}>Chalu karo</Btn>}
               </div>
             )}
           </div>
         )}
 
         {!creds && (isAdd || editable) && (
-          <div style={{ padding: "12px 20px", borderTop: `1px solid ${T.b1}`, display: "flex", justifyContent: "flex-end", gap: 8 }}>
-            <Btn variant="ghost" color={T.t2} onClick={onClose}>Rehne do</Btn>
+          <div style={S.dFoot}>
+            <Btn variant="outline" onClick={onClose}>Rehne do</Btn>
             <Btn disabled={busy} onClick={save}>{busy ? "Save ho raha hai…" : isAdd ? "Member banao" : "Save karo"}</Btn>
           </div>
         )}
@@ -348,7 +335,7 @@ function RolePreview({ role, catalogue }) {
   const areas = catalogue.filter((a) => owner || has.has(a.area + ".view"));
   const nope = owner ? [] : cannotDo(catalogue, role.perms);
   return (
-    <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 8, background: T.surfaceB, border: `1px solid ${T.b1}`, fontSize: 12 }}>
+    <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 10, background: T.surfaceB, border: `1px solid ${T.b1}`, fontSize: 12 }}>
       <div style={{ color: T.t2, marginBottom: 6 }}><b>Kar sakta hai:</b> {owner ? "Sab kuch, Team aur roles bhi." : areas.map((a) => AREA_LABEL[a.area] || a.area).join(", ") || "Kuch nahi"}</div>
       {!!nope.length && <div style={{ color: T.t3 }}><b>Nahi kar sakta:</b> {nope.join(", ")}</div>}
       <div style={{ color: T.t3, marginTop: 6 }}><b>User ki nazar se:</b> {userViewLevel(role.perms, owner)}</div>
@@ -371,11 +358,11 @@ function CompanyPicker({ picked, setPicked }) {
             <button type="button" onClick={() => toggle(c)} style={{ border: "none", background: "none", cursor: "pointer", display: "flex", padding: 0 }}><IcX size={11} color={T.blu} /></button>
           </span>
         ))}
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Company khojo…" style={{ flex: "1 1 160px", border: "none", outline: "none", fontSize: 12.5, fontFamily: "inherit", padding: 4 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Company khojo…" style={{ flex: "1 1 160px", border: "none", outline: "none", fontSize: 12.5, fontFamily: "inherit", padding: 4, color: T.t1, background: "transparent" }} />
       </div>
       <div style={{ maxHeight: 200, overflowY: "auto" }}>
-        {all === null ? <div style={{ ...S.muted, padding: 10 }}>Load ho raha hai…</div> : shown.map((c) => (
-          <label key={c.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "7px 10px", fontSize: 12.5, cursor: "pointer", borderBottom: `1px solid ${T.b1}` }}>
+        {all === null ? <Skeleton rows={3} style={{ padding: 10 }} /> : shown.map((c) => (
+          <label key={c.id} className="hqk-row" style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 12px", fontSize: 12.5, cursor: "pointer", borderBottom: `1px solid ${T.b1}` }}>
             <input type="checkbox" checked={sel.has(c.id)} onChange={() => toggle(c)} />
             <span style={{ color: T.t1 }}>{c.name}</span>{c.city && <span style={S.muted}>{c.city}</span>}
             {Number(c.is_internal) === 1 && <Badge text="internal" color={T.slt} />}
@@ -434,7 +421,7 @@ function Roles({ roles, catalogue, hq, canManage, onSaved, onError }) {
     <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: 16, alignItems: "start" }}>
       <div style={S.card}>
         {roles.map((r) => (
-          <div key={r.id} onClick={() => setSelId(r.id)} style={{ padding: "10px 12px", borderBottom: `1px solid ${T.b1}`, cursor: "pointer", background: selId === r.id ? T.bluL : "transparent", boxShadow: selId === r.id ? `inset 3px 0 0 ${T.blu}` : "none" }}>
+          <div key={r.id} onClick={() => setSelId(r.id)} className={selId === r.id ? undefined : "hqk-row"} style={{ padding: "10px 14px", borderBottom: `1px solid ${T.b1}`, cursor: "pointer", background: selId === r.id ? T.bluL : "transparent", boxShadow: selId === r.id ? `inset 2px 0 0 ${T.blu}` : "none" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: T.t1 }}>{r.name}</span>
               <span style={S.muted}>{r.member_count} log</span>
@@ -442,7 +429,7 @@ function Roles({ roles, catalogue, hq, canManage, onSaved, onError }) {
             {r.description && <div style={{ ...S.muted, marginTop: 2 }}>{r.description}</div>}
           </div>
         ))}
-        {canManage && <div onClick={() => setSelId("new")} style={{ padding: "10px 12px", cursor: "pointer", color: T.blu, fontSize: 12.5, fontWeight: 600, display: "flex", gap: 6, alignItems: "center", background: selId === "new" ? T.bluL : "transparent" }}><IcPlus size={13} />Naya role</div>}
+        {canManage && <div onClick={() => setSelId("new")} className={selId === "new" ? undefined : "hqk-row"} style={{ padding: "10px 14px", cursor: "pointer", color: T.blu, fontSize: 12.5, fontWeight: 600, display: "flex", gap: 6, alignItems: "center", background: selId === "new" ? T.bluL : "transparent" }}><IcPlus size={13} />Naya role</div>}
       </div>
 
       {draft && (
@@ -452,10 +439,10 @@ function Roles({ roles, catalogue, hq, canManage, onSaved, onError }) {
             <InputField label="Ek line me kaam" value={draft.description} onChange={(v) => editable && setDraft((d) => ({ ...d, description: v }))} />
           </div>
           {owner ? (
-            <div style={{ fontSize: 12.5, color: T.t2, padding: "10px 12px", background: T.bluL, borderRadius: 8 }}><IcShield size={13} color={T.blu} /> Owner sab kuch kar sakta hai — Team, roles, company hamesha ke liye hatana. Ye role badalta nahi; Owner sirf Owner bana sakta hai.</div>
+            <Callout tone="info" style={{ marginBottom: 0 }}>Owner sab kuch kar sakta hai — Team, roles, company hamesha ke liye hatana. Ye role badalta nahi; Owner sirf Owner bana sakta hai.</Callout>
           ) : (
             <>
-              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+              <div style={{ ...tb.wrap, overflowX: "auto" }}><table style={tb.table}>
                 <thead><tr>{["Kaam ki jagah", "Dekhna", "Kaam karna", "Naazuk kaam (alag tick)"].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
                 <tbody>
                   {catalogue.map((a) => {
@@ -467,7 +454,7 @@ function Roles({ roles, catalogue, hq, canManage, onSaved, onError }) {
                       </label>
                     );
                     return (
-                      <tr key={a.area}>
+                      <tr key={a.area} className="hqk-row">
                         <td style={{ ...S.td, fontWeight: 600, color: T.t1 }}>{AREA_LABEL[a.area] || a.area}</td>
                         <td style={S.td}>{a.levels.includes("view") && <Tick k={vk} label="" />}</td>
                         <td style={S.td}>{a.levels.includes("work") ? <Tick k={wk} label="" /> : <span style={S.muted}>—</span>}</td>
@@ -476,14 +463,14 @@ function Roles({ roles, catalogue, hq, canManage, onSaved, onError }) {
                     );
                   })}
                 </tbody>
-              </table>
+              </table></div>
               <div style={{ marginTop: 12, fontSize: 12, color: T.t3 }}><b>Ye role kya NAHI kar sakta:</b> {cannotDo(catalogue, draft.perms).join(", ") || "Sab kar sakta hai (Owner jaisa) — dhyan se"}</div>
               <div style={{ marginTop: 4, ...S.muted }}>Sirf Owner: company hamesha ke liye hatana, delete password, kisi ko Owner banana.</div>
             </>
           )}
           {editable && (
-            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14, gap: 8 }}>
-              <div>{sel && !Number(sel.is_system) && <Btn variant="ghost" color={T.red} onClick={remove} disabled={busy || sel.member_count > 0} title={sel.member_count > 0 ? "Is role me log hain" : ""}>Role hatao</Btn>}</div>
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16, paddingTop: 14, borderTop: `1px solid ${T.b1}`, gap: 8 }}>
+              <div>{sel && !Number(sel.is_system) && <Btn variant="outline" color={T.red} onClick={remove} disabled={busy || sel.member_count > 0} title={sel.member_count > 0 ? "Is role me log hain" : ""}>Role hatao</Btn>}</div>
               <Btn onClick={save} disabled={busy}>{busy ? "Save ho raha hai…" : selId === "new" ? "Role banao" : "Save karo"}</Btn>
             </div>
           )}
@@ -511,34 +498,32 @@ function Activity({ members }) {
       <div style={{ maxWidth: 320 }}>
         <SelectField label="Kiska kaam" value={uid} onChange={setUid} placeholder="Sab log" options={members.map((m) => ({ value: String(m.id), label: m.name }))} />
       </div>
-      {!d ? <div style={S.muted}>Load ho raha hai…</div> : (
+      {!d ? <Skeleton rows={5} /> : (
         <>
-          <div style={S.card}>
-            <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: 13, borderBottom: `1px solid ${T.b1}`, display: "flex", gap: 8, alignItems: "center" }}><IcActivity size={14} color={T.blu} />User ki nazar se khole</div>
-            {!d.sessions.length ? <div style={{ ...S.muted, padding: 14 }}>Koi session nahi.</div> : (
-              <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%" }}>
+          <Card title="User ki nazar se khole" pad={0} style={{ overflow: "hidden" }}>
+            {!d.sessions.length ? <EmptyState text="Koi session nahi." /> : (
+              <div style={{ overflowX: "auto" }}><table style={tb.table}>
                 <thead><tr>{["Kab", "Kisne", "Kiski ID", "Company", "Mode", "Wajah", "Badlav"].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
                 <tbody>{d.sessions.map((s) => (
-                  <tr key={s.id}>
+                  <tr key={s.id} className="hqk-row">
                     <td style={S.td}>{fmtDateTime(s.started_at)}</td>
                     <td style={S.td}>{s.by_name}</td>
                     <td style={S.td}>{s.target_name} <span style={S.muted}>{s.target_role}</span></td>
                     <td style={S.td}>{s.company_name || s.target_company_id}</td>
-                    <td style={S.td}>{s.mode === "edit" ? <span style={S.pill(T.amb, T.ambL)}>Edit</span> : "Dekhna"}</td>
+                    <td style={S.td}>{s.mode === "edit" ? <Badge text="Edit" color={T.amb} /> : "Dekhna"}</td>
                     <td style={S.td}>{s.reason || <span style={S.muted}>—</span>}</td>
                     <td style={S.td}>{s.writes_count ? `${s.writes_count} · ${s.revert_choice === "reverted" ? "wapas kiye" : "rakhe"}` : "—"}</td>
                   </tr>
                 ))}</tbody>
               </table></div>
             )}
-          </div>
-          <div style={S.card}>
-            <div style={{ padding: "10px 14px", fontWeight: 700, fontSize: 13, borderBottom: `1px solid ${T.b1}` }}>Team ke kaam</div>
-            {!d.actions.length ? <div style={{ ...S.muted, padding: 14 }}>Kuch nahi.</div> : (
-              <div style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%" }}>
+          </Card>
+          <Card title="Team ke kaam" pad={0} style={{ overflow: "hidden" }}>
+            {!d.actions.length ? <EmptyState text="Kuch nahi." /> : (
+              <div style={{ overflowX: "auto" }}><table style={tb.table}>
                 <thead><tr>{["Kab", "Kisne", "Kya", "Kahan", "Detail"].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
                 <tbody>{d.actions.map((a) => (
-                  <tr key={a.id}>
+                  <tr key={a.id} className="hqk-row">
                     <td style={S.td}>{fmtDateTime(a.created_at)}</td>
                     <td style={S.td}>{a.user_name}</td>
                     <td style={S.td}>{a.action} <span style={S.muted}>{a.entity_type}{a.entity_id ? " #" + a.entity_id : ""}</span></td>
@@ -548,7 +533,7 @@ function Activity({ members }) {
                 ))}</tbody>
               </table></div>
             )}
-          </div>
+          </Card>
         </>
       )}
     </div>

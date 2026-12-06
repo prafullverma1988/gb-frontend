@@ -10,7 +10,7 @@
 // Module-owned (module independence): SaaS ke apne tokens/ui hi.
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, T, fmtDateTime, fmtNum, IcRefresh } from "./tokens";
-import { Btn, InputField, SelectField, Badge, Toast } from "./ui";
+import { Btn, InputField, SelectField, Badge, Toast, Card, Callout, Chips, Skeleton, EmptyState, tb } from "./ui";
 
 const PROVIDER_OPTS = [
   { value: "google",    label: "Google Gemini" },
@@ -91,48 +91,42 @@ function FeatureCard({ f, companyId, onSaved, toast }) {
     : (companyId ? "Khaali = default ki key (provider wahi ho) ya Railway env" : "Khaali = Railway env ki key");
 
   return (
-    <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, padding: "16px 18px", marginBottom: 14 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: T.t1 }}>{f.label}</div>
-          <div style={{ fontSize: 12, color: T.t3, marginTop: 2 }}>{f.hint}</div>
+    <Card title={f.label} sub={f.hint} style={{ marginBottom: 14 }} right={
+      <div style={{ textAlign: "right" }}>
+        <div style={{ fontSize: 11, color: T.t3 }}>Abhi chal raha</div>
+        <div style={{ fontSize: 13, fontWeight: 600, color: T.t1, fontFamily: "monospace", marginTop: 1 }}>
+          {PROVIDER_LABEL[eff.provider] || eff.provider} · {eff.model || "—"}
         </div>
-        <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 11, color: T.t3 }}>Abhi chal raha</div>
-          <div style={{ fontSize: 13, fontWeight: 600, color: T.t1, fontFamily: "monospace" }}>
-            {PROVIDER_LABEL[eff.provider] || eff.provider} · {eff.model || "—"}
-          </div>
-          <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 5, flexWrap: "wrap" }}>
-            <Badge text={src.text} color={src.color}/>
-            {eff.key_source === "company"
-              ? <Badge text="Company ki key — bill nahi" color={T.grn}/>
-              : <Badge text="Sanchalan ki key — billable" color={T.amb}/>}
-            {!eff.ready && <Badge text="Key nahi — kaam band" color={T.red}/>}
-          </div>
+        <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 5, flexWrap: "wrap" }}>
+          <Badge text={src.text} color={src.color}/>
+          {eff.key_source === "company"
+            ? <Badge text="Company ki key — bill nahi" color={T.grn}/>
+            : <Badge text="Sanchalan ki key — billable" color={T.amb}/>}
+          {!eff.ready && <Badge text="Key nahi — kaam band" color={T.red}/>}
         </div>
       </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(160px,1fr) minmax(200px,1.4fr) minmax(220px,1.6fr)", gap: 12, marginTop: 14 }}>
+    }>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(160px,1fr) minmax(200px,1.4fr) minmax(220px,1.6fr)", gap: 12 }}>
         <SelectField label="Provider" value={provider} onChange={setProvider} options={PROVIDER_OPTS} placeholder="— chuno —"/>
         <InputField label="Model" value={model} onChange={setModel} placeholder={"jaise " + (MODEL_EG[provider] || "gemini-3.5-flash")}/>
         <InputField label="API key" type="password" value={apiKey} onChange={(v) => { setApiKey(v); if (v) setClearKey(false); }} placeholder={keyHint}/>
       </div>
       {providerChanged && s.key_set && (
-        <div style={{ fontSize: 11.5, color: T.amb, marginTop: 6 }}>
+        <Callout tone="warn" style={{ marginTop: 10, marginBottom: 0 }}>
           Provider badla hai — purani {PROVIDER_LABEL[s.provider]} key is provider par nahi chalegi, save par hat jayegi. Nayi key daalo ya khaali chhodo.
-        </div>
+        </Callout>
       )}
       {s && s.key_set && !providerChanged && !apiKey && (
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.t2, marginTop: 8, cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.t2, marginTop: 10, cursor: "pointer" }}>
           <input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)}/>
           Saved key hata do (upar wali key lagegi)
         </label>
       )}
 
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
-        <Btn variant="ghost" onClick={runTest} disabled={!!busy}>{busy === "test" ? "Test ho raha…" : "Test"}</Btn>
-        <Btn onClick={save} disabled={!!busy}>{busy === "save" ? "Save ho raha…" : "Save"}</Btn>
-        {s && <Btn variant="ghost" color={T.red} onClick={remove} disabled={!!busy}>{companyId ? "Company setting hatao" : "Default hatao"}</Btn>}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
+        <Btn variant="outline" size="sm" onClick={runTest} disabled={!!busy}>{busy === "test" ? "Test ho raha…" : "Test"}</Btn>
+        <Btn size="sm" onClick={save} disabled={!!busy}>{busy === "save" ? "Save ho raha…" : "Save"}</Btn>
+        {s && <Btn variant="outline" size="sm" color={T.red} onClick={remove} disabled={!!busy}>{companyId ? "Company setting hatao" : "Default hatao"}</Btn>}
         <div style={{ fontSize: 11.5, color: T.t3, marginLeft: "auto" }}>
           {/* Company ke liye khaali = PLATFORM default (env nahi). Server batata hai. */}
           {(() => { const fb = f.fallback || { ...f.env_default, source: "env" }; return (<>
@@ -143,14 +137,13 @@ function FeatureCard({ f, companyId, onSaved, toast }) {
       </div>
 
       {test && (
-        <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 7, fontSize: 12.5,
-          background: test.ok ? T.grnL : T.redL, color: test.ok ? T.grn : T.red, border: `1px solid ${test.ok ? T.grnM : T.redM}` }}>
+        <Callout tone={test.ok ? "ok" : "danger"} style={{ marginTop: 12, marginBottom: 0 }}>
           {test.ok
             ? <>Chal gaya — {test.ms} ms, key: {test.key_from}. Jawab: “{test.sample}”</>
             : <>Nahi chala{test.key_from ? ` (key: ${test.key_from})` : ""}: {test.error}</>}
-        </div>
+        </Callout>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -178,8 +171,8 @@ export function AiModelsPanel({ companyId }) {
           : <>Ye <b>sab company</b> ka default hai. Kisi ek company ke liye alag chahiye to Companies → company kholo → <b>AI Models</b>.
              Yahan kuch na bhara ho to bilkul wahi chalta hai jo aaj Railway env se chal raha hai.</>}
       </div>
-      {err && <div style={{ color: T.red, fontSize: 13, marginBottom: 10 }}>{err}</div>}
-      {!data && !err && <div style={{ color: T.t3, fontSize: 13 }}>Load ho raha…</div>}
+      {err && <Callout tone="danger">{err}</Callout>}
+      {!data && !err && <Skeleton rows={5}/>}
       {data && data.features.map((f) => (
         <FeatureCard key={f.feature} f={f} companyId={companyId} onSaved={load} toast={toast}/>
       ))}
@@ -211,52 +204,45 @@ export function AiUsagePanel({ companyId }) {
   const plat = (rows || []).filter((r) => r.key_source !== "company");
   const own = (rows || []).filter((r) => r.key_source === "company");
 
-  const th = { textAlign: "left", fontSize: 10.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: "0.4px", padding: "8px 10px", borderBottom: `1px solid ${T.b1}`, whiteSpace: "nowrap" };
-  const td = { fontSize: 12.5, color: T.t1, padding: "8px 10px", borderBottom: `1px solid ${T.b1}`, whiteSpace: "nowrap" };
-  const num = { ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" };
+  const th = tb.th;
+  const td = { ...tb.td, whiteSpace: "nowrap" };
+  const num = { ...td, ...tb.num };
+  const numTh = { ...tb.th, ...tb.num };
 
   return (
     <div style={{ marginTop: 22 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: T.t1 }}>Kitna AI khaya</div>
-        <div style={{ display: "flex", gap: 4 }}>
-          {[7, 30, 90].map((d) => (
-            <button key={d} onClick={() => setDays(d)}
-              style={{ padding: "4px 10px", borderRadius: 6, fontSize: 12, cursor: "pointer", fontFamily: "inherit",
-                border: `1px solid ${days === d ? T.blu : T.b1}`, background: days === d ? T.bluL : T.surface, color: days === d ? T.blu : T.t2 }}>
-              {d} din
-            </button>
-          ))}
-        </div>
-        <button onClick={load} title="Dobara" style={{ background: "none", border: "none", cursor: "pointer", display: "flex", color: T.t3 }}><IcRefresh size={14}/></button>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 13.5, fontWeight: 600, color: T.t1 }}>Kitna AI khaya</div>
+        <Chips options={[7, 30, 90].map((d) => ({ id: d, label: d + " din" }))} value={days} onChange={setDays}/>
+        <Btn variant="outline" size="sm" onClick={load} title="Dobara" style={{ width: 28, padding: 0 }}><IcRefresh size={14}/></Btn>
         <div style={{ fontSize: 11.5, color: T.t3, marginLeft: "auto" }}>Abhi sirf ginti — rate aur bill baad me</div>
       </div>
-      {err && <div style={{ color: T.red, fontSize: 13 }}>{err}</div>}
-      {rows && !rows.length && <div style={{ color: T.t3, fontSize: 13 }}>Is dauraan koi AI call nahi.</div>}
+      {err && <Callout tone="danger">{err}</Callout>}
+      {rows && !rows.length && <div style={tb.wrap}><EmptyState text="Is dauraan koi AI call nahi."/></div>}
       {rows && rows.length > 0 && (
         <>
-          <div style={{ display: "flex", gap: 12, marginBottom: 10, flexWrap: "wrap" }}>
-            {[["Sanchalan ki key (billable)", plat, T.amb], ["Company ki apni key", own, T.grn]].map(([lbl, list, c]) => (
-              <div key={lbl} style={{ border: `1px solid ${T.b1}`, borderRadius: 8, padding: "8px 14px", background: T.surface, minWidth: 220 }}>
-                <div style={{ fontSize: 11, color: c, fontWeight: 700 }}>{lbl}</div>
-                <div style={{ fontSize: 13, color: T.t1, marginTop: 2 }}>
+          <div style={{ display: "flex", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
+            {[["Sanchalan ki key (billable)", plat], ["Company ki apni key", own]].map(([lbl, list]) => (
+              <div key={lbl} style={{ border: `1px solid ${T.b1}`, borderRadius: 10, padding: "10px 14px", background: T.surface, minWidth: 220 }}>
+                <div style={{ fontSize: 12, color: T.t3, fontWeight: 500 }}>{lbl}</div>
+                <div style={{ fontSize: 13, color: T.t1, marginTop: 3, fontVariantNumeric: "tabular-nums" }}>
                   {fmtNum(sum(list, "calls"))} call · in {fmtNum(sum(list, "in_tokens"))} · out {fmtNum(sum(list, "out_tokens"))}
                 </div>
               </div>
             ))}
           </div>
-          <div style={{ overflowX: "auto", border: `1px solid ${T.b1}`, borderRadius: 8, background: T.surface }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <div style={{ ...tb.wrap, overflowX: "auto" }}>
+            <table style={tb.table}>
               <thead><tr>
                 <th style={th}>Kaam</th><th style={th}>Model</th><th style={th}>Key</th>
-                <th style={{ ...th, textAlign: "right" }}>Call</th><th style={{ ...th, textAlign: "right" }}>Fail</th>
-                <th style={{ ...th, textAlign: "right" }}>In token</th><th style={{ ...th, textAlign: "right" }}>Out token</th>
-                <th style={{ ...th, textAlign: "right" }}>usme soch</th><th style={{ ...th, textAlign: "right" }}>Cache</th>
+                <th style={numTh}>Call</th><th style={numTh}>Fail</th>
+                <th style={numTh}>In token</th><th style={numTh}>Out token</th>
+                <th style={numTh}>usme soch</th><th style={numTh}>Cache</th>
               </tr></thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={i}>
-                    <td style={td}>{FEATURE_NAME[r.feature] || r.feature}</td>
+                  <tr key={i} className="hqk-row">
+                    <td style={{ ...td, color: T.t1 }}>{FEATURE_NAME[r.feature] || r.feature}</td>
                     <td style={{ ...td, fontFamily: "monospace", fontSize: 12 }}>{r.provider ? r.provider + " · " : ""}{r.model || "—"}</td>
                     <td style={td}>{r.key_source === "company" ? <Badge text="Company" color={T.grn}/> : <Badge text="Sanchalan" color={T.amb}/>}</td>
                     <td style={num}>{fmtNum(Number(r.calls))}</td>
@@ -270,7 +256,7 @@ export function AiUsagePanel({ companyId }) {
               </tbody>
             </table>
           </div>
-          <div style={{ fontSize: 11.5, color: T.t3, marginTop: 6 }}>
+          <div style={{ fontSize: 11.5, color: T.t3, marginTop: 8 }}>
             Out token me Gemini ki "soch" shaamil hai (Google use output rate par leta hai). 18 Oct se pehle ki entries me soch nahi gini gayi thi.
           </div>
         </>

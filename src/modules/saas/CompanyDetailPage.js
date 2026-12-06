@@ -3,14 +3,25 @@
 import { useState, useEffect, useCallback } from "react";
 import PickSelect from "../../components/PickSelect";
 import { API, tok, apiFetch, T, fmtDate, fmtDateTime, fmtNum, fmtMoney, DOMAIN_LABELS,
-         IcBuilding, IcUsers, IcPuzzle, IcX, IcChk, IcDownload, IcShield,
+         IcBuilding, IcUsers, IcPuzzle, IcX, IcDownload, IcShield,
          IcActivity, IcDollar, IcEdit, IcClip, IcChevL, IcFolder, IcLock, IcPlus, IcCog } from "./tokens";
-import { Toast, Toggle, StatCard, Badge, Btn, InputField, SelectField, EmptyState, TableHeader } from "./ui";
+import { Toast, Toggle, StatCard, Badge, Btn, InputField, SelectField, EmptyState, TableHeader,
+         Page, Card, KpiGrid, Tabs, Chips, Toolbar, Skeleton, Callout, Modal, tb, inputBase } from "./ui";
 import { BundleView, TicketBadge, fmtTicketTime } from "../shared/TicketBundle";
 import { AiModelsPanel, AiUsagePanel } from "./AiModels";
 import { ClientBilling } from "./AiBilling";
 import { CompanyGpsPanel } from "./CompanyGps";
 import ClientDocuments from "./ClientDocuments";
+
+// Detail page ke chhote shared styles (sirf is file ke).
+const kvLabel = { fontSize:11.5, color:T.t4, marginBottom:3 };
+const kvValue = { fontSize:13, fontWeight:500, color:T.t1 };
+const metaSx  = { fontSize:11.5, color:T.t4, marginTop:2 };
+const credLbl = { fontSize:11.5, color:T.t4, marginBottom:4 };
+// Sirf-icon button — kit: 28 height, radius 7, T.b2 border.
+const iconBtn = { width:28, height:28, borderRadius:7, border:`1px solid ${T.b2}`, background:T.surface, cursor:"pointer",
+  display:"flex", alignItems:"center", justifyContent:"center", padding:0, color:T.t2 };
+const lastLine = (i, n) => (i < n - 1 ? {} : { borderBottom:"none" });
 
 // ── Bugs raised by THIS company ────────────────────────────────────────
 // The cross-tenant Bug Inbox answers "what is broken anywhere". A support
@@ -41,25 +52,17 @@ function CompanyBugsTab({ companyId }) {
       .catch(() => setBusy(false));
   };
 
-  const chip = (on) => ({
-    border:`1px solid ${on ? T.blu : T.b1}`, cursor:"pointer", borderRadius:7,
-    padding:"4px 11px", fontSize:11.5, fontWeight:600, fontFamily:"inherit",
-    background: on ? T.bluL : T.surface, color: on ? T.blu : T.t3,
-  });
-
   return (
     <div>
-      <div style={{ display:"flex", gap:6, marginBottom:12, flexWrap:"wrap", alignItems:"center" }}>
-        {[["bug","Bug"],["query","Sawaal"],["all","Sab"]].map(([id,label]) => (
-          <button key={id} onClick={() => { setType(id); setOpenId(null); }} style={chip(type===id)}>{label}</button>
-        ))}
+      <Toolbar>
+        <Chips value={type} onChange={(id) => { setType(id); setOpenId(null); }}
+          options={[["bug","Bug"],["query","Sawaal"],["all","Sab"]].map(([id,label]) => ({ id, label }))}/>
         <span style={{ width:1, height:18, background:T.b1, margin:"0 4px" }}/>
-        {[["open","Open"],["resolved","Resolved"],["all","Sab"]].map(([id,label]) => (
-          <button key={id} onClick={() => { setStatus(id); setOpenId(null); }} style={chip(status===id)}>{label}</button>
-        ))}
-      </div>
+        <Chips value={status} onChange={(id) => { setStatus(id); setOpenId(null); }}
+          options={[["open","Open"],["resolved","Resolved"],["all","Sab"]].map(([id,label]) => ({ id, label }))}/>
+      </Toolbar>
 
-      {rows === null && <div style={{ padding:18, fontSize:12.5, color:T.t4 }}>Loading...</div>}
+      {rows === null && <Skeleton rows={4}/>}
       {rows && !rows.length && <EmptyState Icon={IcShield} text="Is company se koi ticket nahi aaya."/>}
 
       {rows && rows.map(t => {
@@ -171,69 +174,57 @@ function EditCompanyModal({ company, onClose, onSaved, setToast }) {
   };
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:560, maxHeight:"90vh", overflowY:"auto", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)" }}>
-        <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A" }}>
-          <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"white" }}>Edit Company</div>
-            <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>{company.name} · /{company.slug}</div>
-          </div>
-          <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
+    <Modal title="Edit Company" sub={`${company.name} · /${company.slug}`} onClose={onClose} width={560}
+      footer={<>
+        <Btn onClick={onClose} variant="outline">Cancel</Btn>
+        <Btn onClick={save} disabled={saving || loading}>{saving ? "Saving..." : "Save Changes"}</Btn>
+      </>}>
+      <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
+        <div style={{ fontSize:13, fontWeight:600, color:T.t1 }}>Company details</div>
+        <InputField label="Company Name" required value={co.name} onChange={v => setCo(p=>({...p,name:v}))} placeholder="Company ka naam"/>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+          <InputField label="Company Email" value={co.email} onChange={v => setCo(p=>({...p,email:v}))} placeholder="office@company.com"/>
+          <InputField label="Company Phone" value={co.phone} onChange={v => setCo(p=>({...p,phone:v.replace(/\D/g,"").slice(0,10)}))} placeholder="9876543210"/>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+          <InputField label="City" value={co.city} onChange={v => setCo(p=>({...p,city:v}))} placeholder="Raipur"/>
+          <InputField label="State" value={co.state} onChange={v => setCo(p=>({...p,state:v}))} placeholder="Chhattisgarh"/>
+        </div>
+        <div style={{ fontSize:11.5, color:T.t4 }}>URL (/{company.slug}) rename par nahi badalta — purane links kaam karte rehte hain.</div>
+
+        <div style={{ borderTop:`1px solid ${T.b1}`, paddingTop:14, display:"flex", alignItems:"center", justifyContent:"space-between", gap:10 }}>
+          <div style={{ fontSize:13, fontWeight:600, color:T.t1 }}>Admin login</div>
+          {admins.length > 1 && (
+            <PickSelect value={admin?.id || ""} onChange={e => {
+                const a = admins.find(x => String(x.id) === e.target.value);
+                if (a) setAdmin({ id:a.id, name:a.name||"", email:a.email||"", phone:a.phone||"" });
+              }}
+              style={{ height:28, padding:"0 10px", borderRadius:7, border:`1px solid ${T.b2}`, fontSize:12, color:T.t1, background:T.surface, fontFamily:"inherit", cursor:"pointer", alignItems:"center" }}>
+              {admins.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </PickSelect>
+          )}
         </div>
 
-        <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
-          <div style={{ fontSize:11, fontWeight:700, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px" }}>Company details</div>
-          <InputField label="Company Name" required value={co.name} onChange={v => setCo(p=>({...p,name:v}))} placeholder="Company ka naam"/>
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
-            <InputField label="Company Email" value={co.email} onChange={v => setCo(p=>({...p,email:v}))} placeholder="office@company.com"/>
-            <InputField label="Company Phone" value={co.phone} onChange={v => setCo(p=>({...p,phone:v.replace(/\D/g,"").slice(0,10)}))} placeholder="9876543210"/>
-          </div>
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
-            <InputField label="City" value={co.city} onChange={v => setCo(p=>({...p,city:v}))} placeholder="Raipur"/>
-            <InputField label="State" value={co.state} onChange={v => setCo(p=>({...p,state:v}))} placeholder="Chhattisgarh"/>
-          </div>
-          <div style={{ fontSize:10.5, color:T.t4 }}>URL (/{company.slug}) rename par nahi badalta — purane links kaam karte rehte hain.</div>
-
-          <div style={{ borderTop:`1px solid ${T.b1}`, paddingTop:14, display:"flex", alignItems:"center", justifyContent:"space-between", gap:10 }}>
-            <div style={{ fontSize:11, fontWeight:700, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px" }}>Admin login</div>
-            {admins.length > 1 && (
-              <PickSelect value={admin?.id || ""} onChange={e => {
-                  const a = admins.find(x => String(x.id) === e.target.value);
-                  if (a) setAdmin({ id:a.id, name:a.name||"", email:a.email||"", phone:a.phone||"" });
-                }}
-                style={{ padding:"5px 9px", borderRadius:6, border:`1px solid ${T.b1}`, fontSize:11.5, color:T.t1, background:T.surfaceB, fontFamily:"inherit", cursor:"pointer" }}>
-                {admins.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </PickSelect>
-            )}
-          </div>
-
-          {loading && <div style={{ fontSize:12, color:T.t4 }}>Admin load ho raha hai...</div>}
-          {!loading && !admin && (
-            <div style={{ padding:"10px 14px", background:T.redL, border:`1px solid ${T.redM}`, borderRadius:8, fontSize:11.5, color:T.red }}>
-              Is company me koi active admin user nahi hai — Reset Admin Login se admin set karo.
+        {loading && <Skeleton rows={2}/>}
+        {!loading && !admin && (
+          <Callout tone="danger" style={{ marginBottom:0 }}>
+            Is company me koi active admin user nahi hai — Reset Admin Login se admin set karo.
+          </Callout>
+        )}
+        {admin && (
+          <>
+            <InputField label="Admin Name" required value={admin.name} onChange={v => setAdmin(p=>({...p,name:v}))} placeholder="Full name"/>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+              <InputField label="Admin Email" value={admin.email} onChange={v => setAdmin(p=>({...p,email:v}))} placeholder="admin@company.com"/>
+              <InputField label="Admin Mobile (login id)" value={admin.phone} onChange={v => setAdmin(p=>({...p,phone:v.replace(/\D/g,"").slice(0,10)}))} placeholder="9876543210"/>
             </div>
-          )}
-          {admin && (
-            <>
-              <InputField label="Admin Name" required value={admin.name} onChange={v => setAdmin(p=>({...p,name:v}))} placeholder="Full name"/>
-              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
-                <InputField label="Admin Email" value={admin.email} onChange={v => setAdmin(p=>({...p,email:v}))} placeholder="admin@company.com"/>
-                <InputField label="Admin Mobile (login id)" value={admin.phone} onChange={v => setAdmin(p=>({...p,phone:v.replace(/\D/g,"").slice(0,10)}))} placeholder="9876543210"/>
-              </div>
-              <div style={{ padding:"10px 14px", background:T.ambL, border:`1px solid ${T.ambM}`, borderRadius:8, fontSize:11.5, color:T.amb }}>
-                <strong>Admin Mobile hi login id hai</strong> — badalne par admin ko naye number se login karna hoga. Password yahan se nahi badalta; uske liye "Reset Admin Login".
-              </div>
-            </>
-          )}
-        </div>
-
-        <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-          <Btn onClick={onClose} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-          <Btn onClick={save} disabled={saving || loading} style={{ flex:2 }}>{saving ? "Saving..." : "Save Changes"}</Btn>
-        </div>
+            <Callout tone="warn" style={{ marginBottom:0 }}>
+              <strong>Admin Mobile hi login id hai</strong> — badalne par admin ko naye number se login karna hoga. Password yahan se nahi badalta; uske liye "Reset Admin Login".
+            </Callout>
+          </>
+        )}
       </div>
-    </>
+    </Modal>
   );
 }
 
@@ -271,46 +262,47 @@ function CompanyModulesTab({ companyId }) {
     setSaving(null);
   };
 
-  if (loading) return <div style={{ padding:40, textAlign:"center", color:T.t3, fontSize:13 }}>Loading modules...</div>;
+  if (loading) return <Skeleton rows={5}/>;
   if (!modules.length) return <EmptyState Icon={IcPuzzle} text="No modules configured for this company"/>;
 
   const core = modules.filter(m => !m.canDisable);
   const std  = modules.filter(m => m.canDisable);
+  const groupHead = { marginBottom:8, fontSize:12, fontWeight:600, color:T.t3, display:"flex", alignItems:"center", gap:8 };
 
   return (
     <div>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:14 }}>
-        <div style={{ fontSize:13, fontWeight:700, color:T.t1 }}>Module Access</div>
-        <div style={{ padding:"6px 12px", background:T.bluL, border:`1px solid ${T.bluM}`, borderRadius:8, fontSize:11.5, color:T.blu, fontWeight:600 }}>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
+        <div style={{ fontSize:13.5, fontWeight:600, color:T.t1 }}>Module Access</div>
+        <div style={{ fontSize:12.5, color:T.t3, fontVariantNumeric:"tabular-nums" }}>
           {modules.filter(m => m.is_enabled).length} / {modules.length} enabled
         </div>
       </div>
-      <div style={{ marginBottom:6, fontSize:10, fontWeight:700, color:T.t4, textTransform:"uppercase", letterSpacing:"1px", display:"flex", alignItems:"center", gap:8 }}>
+      <div style={groupHead}>
         Core Modules <div style={{ flex:1, height:1, background:T.b1 }}/> <Badge text="Always included" color={T.grn}/>
       </div>
-      <div style={{ display:"flex", flexDirection:"column", gap:7, marginBottom:20 }}>
-        {core.map(m => <ModAccessRow key={m.key} m={m} saving={saving} onToggle={toggle}/>)}
+      <div style={{ ...(core.length ? tb.wrap : null), marginBottom:20 }}>
+        {core.map((m, i) => <ModAccessRow key={m.key} m={m} saving={saving} onToggle={toggle} last={i === core.length - 1}/>)}
       </div>
-      <div style={{ marginBottom:6, fontSize:10, fontWeight:700, color:T.t4, textTransform:"uppercase", letterSpacing:"1px", display:"flex", alignItems:"center", gap:8 }}>
+      <div style={groupHead}>
         Standard Modules <div style={{ flex:1, height:1, background:T.b1 }}/> <Badge text="Toggleable" color={T.amb}/>
       </div>
-      <div style={{ display:"flex", flexDirection:"column", gap:7 }}>
-        {std.map(m => <ModAccessRow key={m.key} m={m} saving={saving} onToggle={toggle}/>)}
+      <div style={std.length ? tb.wrap : undefined}>
+        {std.map((m, i) => <ModAccessRow key={m.key} m={m} saving={saving} onToggle={toggle} last={i === std.length - 1}/>)}
       </div>
     </div>
   );
 }
 
-function ModAccessRow({ m, saving, onToggle }) {
+function ModAccessRow({ m, saving, onToggle, last }) {
   const isCore = !m.canDisable;
   return (
-    <div style={{ display:"flex", alignItems:"center", gap:14, padding:"11px 16px", background:T.surface, borderRadius:8, border:`1px solid ${T.b1}`, opacity: isCore ? 1 : (m.is_enabled ? 1 : 0.65) }}>
+    <div className="hqk-row" style={{ display:"flex", alignItems:"center", gap:14, padding:"11px 16px", borderBottom: last ? "none" : `1px solid ${T.b1}`, opacity: isCore ? 1 : (m.is_enabled ? 1 : 0.65) }}>
       <div style={{ flex:1 }}>
         <div style={{ display:"flex", alignItems:"center", gap:7 }}>
           <span style={{ fontSize:13, fontWeight:600, color: m.is_enabled ? T.t1 : T.t3 }}>{m.label}</span>
           <Badge text={m.tier} color={isCore ? T.grn : T.amb}/>
-          {isCore && <span style={{ fontSize:10, color:T.t4 }}>-- locked</span>}
+          {isCore && <span style={{ fontSize:11, color:T.t4 }}>-- locked</span>}
         </div>
       </div>
       <Badge text={m.is_enabled ? "ON" : "OFF"} color={m.is_enabled ? T.grn : T.slt}/>
@@ -355,52 +347,38 @@ function AddUserModal({ companyId, companyName, onClose, onSaved, setToast }) {
   };
 
   if (done) {
+    // No onClose on purpose: the one-time password must not vanish on an
+    // overlay click / Esc — only "Done" closes it (and refreshes the parent).
     return (
-      <>
-        <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:500, backdropFilter:"blur(3px)" }}/>
-        <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:420, background:T.surface, borderRadius:16, zIndex:501, boxShadow:"0 24px 64px rgba(0,0,0,0.3)", overflow:"hidden" }}>
-          <div style={{ padding:"18px 22px", background:"linear-gradient(135deg, #059669, #10B981)", textAlign:"center" }}>
-            <div style={{ fontSize:16.5, fontWeight:800, color:"white" }}>{done.name} add ho gaya</div>
-            <div style={{ fontSize:11.5, color:"rgba(255,255,255,0.75)", marginTop:3 }}>{companyName}</div>
-          </div>
-          <div style={{ padding:"20px 22px" }}>
-            <div style={{ background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:10, padding:"15px 17px", marginBottom:15 }}>
-              <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", marginBottom:4 }}>Login Mobile</div>
-              <div style={{ fontSize:16, fontWeight:800, color:T.blu, fontFamily:"monospace" }}>{done.credentials.mobile}</div>
-              <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", margin:"12px 0 4px" }}>Password</div>
-              <div style={{ fontSize:17, fontWeight:800, color:T.t1, fontFamily:"monospace", background:T.ambL, padding:"7px 11px", borderRadius:6, border:`1px solid ${T.ambM}` }}>{done.credentials.password}</div>
-              <div style={{ fontSize:10.5, color:T.t4, marginTop:6 }}>Pehli login par badalna padega.</div>
-            </div>
-            <Btn style={{ width:"100%", justifyContent:"center" }} onClick={() => { onSaved(); onClose(); }}>Done</Btn>
-          </div>
+      <Modal title={`${done.name} add ho gaya`} sub={companyName} width={420}
+        footer={<Btn onClick={() => { onSaved(); onClose(); }}>Done</Btn>}>
+        <div style={{ background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:10, padding:"14px 16px" }}>
+          <div style={credLbl}>Login Mobile</div>
+          <div style={{ fontSize:15, fontWeight:700, color:T.t1, fontFamily:"monospace" }}>{done.credentials.mobile}</div>
+          <div style={{ ...credLbl, marginTop:12 }}>Password</div>
+          <div style={{ fontSize:15, fontWeight:700, color:T.t1, fontFamily:"monospace", background:T.ambL, padding:"7px 11px", borderRadius:7, border:`1px solid ${T.ambM}` }}>{done.credentials.password}</div>
+          <div style={{ fontSize:11.5, color:T.t4, marginTop:6 }}>Pehli login par badalna padega.</div>
         </div>
-      </>
+      </Modal>
     );
   }
 
   return (
-    <>
-      <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:500, backdropFilter:"blur(3px)" }}/>
-      <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:430, background:T.surface, borderRadius:16, zIndex:501, boxShadow:"0 24px 64px rgba(0,0,0,0.3)", overflow:"hidden" }}>
-        <div style={{ padding:"16px 22px", borderBottom:`1px solid ${T.b1}` }}>
-          <div style={{ fontSize:14.5, fontWeight:700, color:T.t1 }}>Naya user</div>
-          <div style={{ fontSize:11.5, color:T.t3, marginTop:2 }}>{companyName}</div>
-        </div>
-        <div style={{ padding:"18px 22px", display:"flex", flexDirection:"column", gap:13 }}>
-          <InputField label="Naam" value={f.name} onChange={set("name")} placeholder="jaise: Ramesh Kumar" required/>
-          <InputField label="Mobile (login id)" value={f.phone} onChange={set("phone")} placeholder="10 digit" required/>
-          <InputField label="Email (optional)" value={f.email} onChange={set("email")} placeholder="name@company.com"/>
-          <SelectField label="Role" value={f.role} onChange={set("role")} options={ADD_USER_ROLES}/>
-          <div style={{ fontSize:10.5, color:T.t4, lineHeight:1.45 }}>
-            Password apne aap banega aur next screen par ek baar dikhega. Ye seat customer ke licence me se jayegi.
-          </div>
-        </div>
-        <div style={{ padding:"13px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", justifyContent:"flex-end", gap:9 }}>
-          <Btn variant="outline" onClick={onClose} disabled={saving}>Rehne do</Btn>
-          <Btn onClick={save} disabled={saving}>{saving ? "Ruko..." : "Add karo"}</Btn>
+    <Modal title="Naya user" sub={companyName} width={430} onClose={saving ? undefined : onClose}
+      footer={<>
+        <Btn variant="outline" onClick={onClose} disabled={saving}>Rehne do</Btn>
+        <Btn onClick={save} disabled={saving}>{saving ? "Ruko..." : "Add karo"}</Btn>
+      </>}>
+      <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
+        <InputField label="Naam" value={f.name} onChange={set("name")} placeholder="jaise: Ramesh Kumar" required/>
+        <InputField label="Mobile (login id)" value={f.phone} onChange={set("phone")} placeholder="10 digit" required/>
+        <InputField label="Email (optional)" value={f.email} onChange={set("email")} placeholder="name@company.com"/>
+        <SelectField label="Role" value={f.role} onChange={set("role")} options={ADD_USER_ROLES}/>
+        <div style={{ fontSize:11.5, color:T.t4, lineHeight:1.5 }}>
+          Password apne aap banega aur next screen par ek baar dikhega. Ye seat customer ke licence me se jayegi.
         </div>
       </div>
-    </>
+    </Modal>
   );
 }
 
@@ -520,8 +498,8 @@ function CompanyDetailPage({ companyId, onBack }) {
     setExporting(false);
   };
 
-  if (loading) return <div style={{ padding:60, textAlign:"center", color:T.t3, fontSize:13 }}>Loading company details...</div>;
-  if (!data)   return <div style={{ padding:60, textAlign:"center", color:T.red, fontSize:13 }}>Failed to load.<br/><Btn onClick={onBack} variant="outline" style={{ marginTop:12 }}>← Back</Btn></div>;
+  if (loading) return <Page><Skeleton rows={6}/></Page>;
+  if (!data)   return <Page><Callout tone="danger" title="Failed to load." right={<Btn onClick={onBack} variant="outline" size="sm">← Back</Btn>}/></Page>;
 
   const { company, current_sub, subscriptions, users, modules, audit_logs, feature_requests, crm_notes, usage, health } = data;
   const healthColor = health.score >= 75 ? T.grn : health.score >= 50 ? T.amb : T.red;
@@ -530,78 +508,71 @@ function CompanyDetailPage({ companyId, onBack }) {
     { id:"overview",    label:"Overview",            Icon:IcBuilding },
     { id:"subscription",label:"Subscription",        Icon:IcDollar   },
     { id:"agreement",   label:"Agreement",           Icon:IcFolder   },
-    { id:"users",       label:`Users (${users.length})`, Icon:IcUsers },
+    { id:"users",       label:"Users",               Icon:IcUsers,   count: users.length },
     { id:"modules",     label:"Module Access",       Icon:IcPuzzle   },
     { id:"bugs",        label:"Bugs",                Icon:IcShield   },
     { id:"audit",       label:"Activity",            Icon:IcActivity },
-    { id:"features",    label:`Requests (${feature_requests.length})`, Icon:IcClip },
-    { id:"crm",         label:`Notes/CRM (${crm_notes.length})`, Icon:IcShield },
+    { id:"features",    label:"Requests",            Icon:IcClip,    count: feature_requests.length },
+    { id:"crm",         label:"Notes/CRM",           Icon:IcShield,  count: crm_notes.length },
     { id:"aimodels",    label:"AI Models",           Icon:IcCog      },
     { id:"aibilling",   label:"AI Billing",          Icon:IcDollar   },
     { id:"gps",         label:"GPS",                 Icon:IcActivity },
   ];
 
   return (
-    <div style={{ padding:"18px 24px" }}>
+    <Page>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
 
-      {/* Back + company header */}
-      <div style={{ display:"flex", alignItems:"center", gap:14, marginBottom:16 }}>
-        <button onClick={onBack} style={{ padding:"7px 12px", border:`1px solid ${T.b1}`, background:T.surface, borderRadius:8, cursor:"pointer", display:"flex", alignItems:"center", gap:6, fontSize:12, color:T.t2, fontFamily:"inherit" }}>
-          <IcChevL size={14}/> Back
-        </button>
-        <div style={{ width:48, height:48, borderRadius:10, background:T.bluL, display:"flex", alignItems:"center", justifyContent:"center" }}>
-          <span style={{ fontSize:20, fontWeight:800, color:T.blu }}>{(company.name||"?")[0]}</span>
+      {/* Back — is page ka EKLAUTA back (shell ki "‹ Company" patti hat gayi) */}
+      <Btn variant="ghost" size="sm" onClick={onBack} style={{ marginLeft:-10, marginBottom:10, color:T.t3 }}>
+        <IcChevL size={14}/> Back
+      </Btn>
+
+      {/* Company header: avatar · naam + status · meta | actions · health */}
+      <div style={{ display:"flex", alignItems:"center", gap:14, marginBottom:20, flexWrap:"wrap" }}>
+        <div style={{ width:40, height:40, borderRadius:10, background:T.surfaceB, border:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+          <span style={{ fontSize:15, fontWeight:700, color:T.t2 }}>{(company.name||"?")[0]}</span>
         </div>
-        <div style={{ flex:1, minWidth:0 }}>
-          <div style={{ fontSize:18, fontWeight:800, color:T.t1 }}>{company.name}</div>
-          <div style={{ fontSize:11, color:T.t4 }}>/{company.slug} · {DOMAIN_LABELS[company.module_type] || company.module_type || "--"} · Registered {fmtDate(company.created_at)}</div>
+        <div style={{ flex:1, minWidth:240 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+            <h1 style={{ margin:0, fontSize:20, fontWeight:700, color:T.t1, letterSpacing:"-0.2px", lineHeight:1.25 }}>{company.name}</h1>
+            <Badge text={company.is_active ? "Active" : "Inactive"} color={company.is_active ? T.grn : T.red}/>
+          </div>
+          <div style={{ fontSize:12.5, color:T.t3, marginTop:4 }}>/{company.slug} · {DOMAIN_LABELS[company.module_type] || company.module_type || "--"} · Registered {fmtDate(company.created_at)}</div>
         </div>
-        <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-          <Badge text={company.is_active ? "Active" : "Inactive"} color={company.is_active ? T.grn : T.red}/>
-          <div style={{ textAlign:"right" }}>
-            <div style={{ fontSize:10, color:T.t4, textTransform:"uppercase", fontWeight:600 }}>Health Score</div>
-            <div style={{ fontSize:20, fontWeight:800, color:healthColor }}>{health.score}/100</div>
+        <div style={{ display:"flex", alignItems:"center", gap:16, flexWrap:"wrap" }}>
+          {/* Company-scoped actions — all of these used to live in the Companies tab
+              or as their own top-level tab with a company picker. */}
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+            <Btn variant="outline" size="sm" onClick={() => setShowEdit(true)}><IcEdit size={13}/> Edit</Btn>
+            <Btn variant="outline" size="sm" onClick={() => { setShowResetAdmin(true); setResetMobile(""); }}>Reset Admin Login</Btn>
+            <Btn variant="outline" size="sm" onClick={doExport} disabled={exporting}>
+              <IcDownload size={13}/> {exporting ? "Exporting..." : "Export Data"}
+            </Btn>
+            <Btn variant="outline" size="sm" onClick={() => { setShowDelPw(true); setDelPw(""); setDelPwMsg(""); }}>
+              🔑 Delete Password {delPwSet === null ? "" : delPwSet ? "· set hai" : "· set nahi"}
+            </Btn>
+          </div>
+          <div style={{ paddingLeft:16, borderLeft:`1px solid ${T.b1}`, textAlign:"right" }}>
+            <div style={{ fontSize:11.5, color:T.t4 }}>Health Score</div>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"flex-end", gap:6, marginTop:2 }}>
+              <span style={{ width:7, height:7, borderRadius:"50%", background:healthColor }}/>
+              <span style={{ fontSize:15, fontWeight:700, color:T.t1, fontVariantNumeric:"tabular-nums" }}>{health.score}/100</span>
+            </div>
           </div>
         </div>
-      </div>
-
-      {/* Company-scoped actions — all of these used to live in the Companies tab
-          or as their own top-level tab with a company picker. */}
-      <div style={{ display:"flex", gap:8, marginBottom:16, flexWrap:"wrap" }}>
-        <Btn variant="outline" onClick={() => setShowEdit(true)}><IcEdit size={13}/> Edit</Btn>
-        <Btn variant="outline" onClick={() => { setShowResetAdmin(true); setResetMobile(""); }}>Reset Admin Login</Btn>
-        <Btn variant="outline" onClick={doExport} disabled={exporting}>
-          <IcDownload size={13}/> {exporting ? "Exporting..." : "Export Data"}
-        </Btn>
-        <Btn variant="outline" onClick={() => { setShowDelPw(true); setDelPw(""); setDelPwMsg(""); }}>
-          🔑 Delete Password {delPwSet === null ? "" : delPwSet ? "· set hai" : "· set nahi"}
-        </Btn>
       </div>
 
       {/* ── DELETE PASSWORD — company ke admin ko permanent delete ka taala ──
           Bina iske company ka admin apna project/tender permanently mita hi
           nahi sakta. Hash me jaata hai; yahan bhi kabhi wapas nahi aata —
           sirf "set hai / nahi hai". */}
-      {showDelPw && (<>
-        <div onClick={() => setShowDelPw(false)} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.45)", zIndex:400 }}/>
-        <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", background:T.surface,
-          borderRadius:12, width:"min(430px,94vw)", zIndex:401, padding:"18px 20px", boxShadow:"0 24px 64px rgba(0,0,0,0.3)" }}>
-          <div style={{ fontSize:15, fontWeight:700, color:T.t1, marginBottom:4 }}>Delete Password</div>
-          <div style={{ fontSize:12, color:T.t3, lineHeight:1.6, marginBottom:14 }}>
-            Is company ka admin project ya tender <b>permanently</b> tabhi mita sakega jab ye password set ho
-            aur wo ise theek type kare. Password sirf aapke paas rehta hai — company ko batana aapka faisla hai.
-            {delPwSet && <><br/><b style={{color:T.grn}}>Abhi set hai.</b> Naya likhne par purana badal jayega.</>}
-          </div>
-          <input type="password" value={delPw} onChange={e => setDelPw(e.target.value)}
-            placeholder="naya delete password (kam se kam 6 akshar)" autoComplete="new-password"
-            style={{ width:"100%", padding:"9px 11px", borderRadius:7, border:"1.5px solid " + T.b1, fontSize:13,
-              color:T.t1, background:T.surface, outline:"none", boxSizing:"border-box", fontFamily:"inherit", marginBottom:10 }}/>
-          {delPwMsg && <div style={{ fontSize:12, color: /gaya|hata/.test(delPwMsg) ? T.grn : T.red, marginBottom:10 }}>{delPwMsg}</div>}
-          <div style={{ display:"flex", gap:8 }}>
+      {showDelPw && (
+        <Modal title="Delete Password" onClose={() => setShowDelPw(false)} width={430}
+          footer={<>
             <Btn variant="outline" onClick={() => setShowDelPw(false)}>Band karo</Btn>
             {delPwSet && (
-              <Btn variant="outline" onClick={async () => {
+              <Btn variant="outline" color={T.red} onClick={async () => {
                 const r = await apiFetch("/saas-admin/companies/" + companyId + "/delete-password",
                   { method:"PUT", body:{ password:"" } });
                 setDelPwMsg(r?.message || "Hata diya"); if (r?.success) setDelPwSet(false);
@@ -613,31 +584,26 @@ function CompanyDetailPage({ companyId, onBack }) {
               setDelPwMsg(r?.message || (r?.success ? "Set ho gaya" : "Nahi hua"));
               if (r?.success) { setDelPwSet(true); setDelPw(""); }
             }} disabled={!delPw || delPw.length < 6}>Set karo</Btn>
+          </>}>
+          <div style={{ fontSize:12.5, color:T.t2, lineHeight:1.6, marginBottom:14 }}>
+            Is company ka admin project ya tender <b>permanently</b> tabhi mita sakega jab ye password set ho
+            aur wo ise theek type kare. Password sirf aapke paas rehta hai — company ko batana aapka faisla hai.
+            {delPwSet && <><br/><b style={{color:T.grn}}>Abhi set hai.</b> Naya likhne par purana badal jayega.</>}
           </div>
-        </div>
-      </>)}
+          <input type="password" value={delPw} onChange={e => setDelPw(e.target.value)}
+            placeholder="naya delete password (kam se kam 6 akshar)" autoComplete="new-password" className="hqk-in"
+            style={inputBase}/>
+          {delPwMsg && <div style={{ fontSize:12.5, color: /gaya|hata/.test(delPwMsg) ? T.grn : T.red, marginTop:10 }}>{delPwMsg}</div>}
+        </Modal>
+      )}
 
       {/* Sub-tabs */}
-      <div style={{ display:"flex", gap:4, background:T.surface, padding:4, border:`1px solid ${T.b1}`, borderRadius:10, marginBottom:16, overflowX:"auto" }}>
-        {TABS_DET.map(t => {
-          const isA = tab === t.id;
-          return (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              style={{ display:"flex", alignItems:"center", gap:6, padding:"8px 14px", border:"none", borderRadius:7, cursor:"pointer",
-                color: isA ? "white" : T.t3, fontWeight: isA ? 700 : 500, fontSize:12,
-                background: isA ? T.blu : "transparent", whiteSpace:"nowrap", fontFamily:"inherit" }}>
-              <t.Icon size={13} color={isA ? "white" : T.t3}/>
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs tabs={TABS_DET} value={tab} onChange={setTab}/>
 
       {/* TAB 1: Overview */}
       {tab === "overview" && (
         <div style={{ display:"grid", gridTemplateColumns:"1.2fr 1fr", gap:16 }}>
-          <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 20px" }}>
-            <div style={{ fontSize:13, fontWeight:700, color:T.t1, marginBottom:14 }}>Company Info</div>
+          <Card title="Company Info">
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
               {[
                 { l:"Email", v: company.email || "--" },
@@ -650,23 +616,22 @@ function CompanyDetailPage({ companyId, onBack }) {
                 { l:"Projects", v: company.project_count },
               ].map((x,i) => (
                 <div key={i}>
-                  <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", marginBottom:3 }}>{x.l}</div>
-                  <div style={{ fontSize:13, fontWeight:500, color:T.t1 }}>{x.v}</div>
+                  <div style={kvLabel}>{x.l}</div>
+                  <div style={kvValue}>{x.v}</div>
                 </div>
               ))}
             </div>
-          </div>
+          </Card>
 
-          <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 20px" }}>
-            <div style={{ fontSize:13, fontWeight:700, color:T.t1, marginBottom:14 }}>Health Breakdown</div>
+          <Card title="Health Breakdown">
             {Object.entries(health.breakdown).map(([k, v]) => {
               const max = { login:30, features:25, payment:20, support:15, growth:10 }[k] || 20;
               const pct = (v / max) * 100;
               return (
-                <div key={k} style={{ marginBottom:10 }}>
-                  <div style={{ display:"flex", justifyContent:"space-between", marginBottom:4 }}>
-                    <span style={{ fontSize:11, color:T.t2, textTransform:"capitalize", fontWeight:500 }}>{k}</span>
-                    <span style={{ fontSize:11, fontWeight:700, color:T.t1 }}>{Math.round(v)}/{max}</span>
+                <div key={k} style={{ marginBottom:12 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", marginBottom:5 }}>
+                    <span style={{ fontSize:12, color:T.t2, textTransform:"capitalize", fontWeight:500 }}>{k}</span>
+                    <span style={{ fontSize:12, fontWeight:600, color:T.t1, fontVariantNumeric:"tabular-nums" }}>{Math.round(v)}/{max}</span>
                   </div>
                   <div style={{ height:6, background:T.b1, borderRadius:3, overflow:"hidden" }}>
                     <div style={{ height:"100%", width:`${pct}%`, background: pct >= 70 ? T.grn : pct >= 40 ? T.amb : T.red, borderRadius:3 }}/>
@@ -674,106 +639,95 @@ function CompanyDetailPage({ companyId, onBack }) {
                 </div>
               );
             })}
-            <div style={{ marginTop:14, padding:10, background:T.surfaceB, borderRadius:8, fontSize:11, color:T.t3 }}>
-              Last login: <strong style={{ color:T.t1 }}>{health.days_since_login == null ? "Never" : health.days_since_login + "d ago"}</strong>
+            <div style={{ marginTop:14, padding:"9px 12px", background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:7, fontSize:12, color:T.t3 }}>
+              Last login: <strong style={{ color:T.t1, fontWeight:600 }}>{health.days_since_login == null ? "Never" : health.days_since_login + "d ago"}</strong>
             </div>
-          </div>
+          </Card>
 
-          <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 20px" }}>
-            <div style={{ fontSize:13, fontWeight:700, color:T.t1, marginBottom:14 }}>Usage Stats</div>
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
-              <StatCard label="Projects" value={fmtNum(usage.projects)} color={T.blu} Icon={IcFolder}/>
-              <StatCard label="Transactions" value={fmtNum(usage.transactions)} color={T.grn} Icon={IcActivity}/>
+          <Card title="Usage Stats">
+            <KpiGrid min={120} style={{ marginBottom:0 }}>
+              <StatCard label="Projects" value={fmtNum(usage.projects)} Icon={IcFolder}/>
+              <StatCard label="Transactions" value={fmtNum(usage.transactions)} Icon={IcActivity}/>
               {/* Money received from the tenant's clients (receipts) — not the sum of every transaction (SAAS-07) */}
-              <StatCard label="Received" value={"₹" + fmtMoney(usage.revenue)} sub="client receipts" color={T.amb} Icon={IcDollar}/>
-            </div>
-          </div>
+              <StatCard label="Received" value={"₹" + fmtMoney(usage.revenue)} sub="client receipts" Icon={IcDollar}/>
+            </KpiGrid>
+          </Card>
 
-          <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 20px" }}>
-            {/* The CLIENT's contract — a company has no subscription of its own */}
-            <div style={{ fontSize:13, fontWeight:700, color:T.t1, marginBottom:14 }}>Client Contract</div>
+          {/* The CLIENT's contract — a company has no subscription of its own */}
+          <Card title="Client Contract">
             {current_sub ? (
               <div>
-                <div style={{ fontSize:16, fontWeight:700, color:T.blu }}>₹{fmtMoney(current_sub.base_annual_value)}<span style={{ fontSize:11, fontWeight:500, color:T.t4 }}> / yr</span></div>
-                <div style={{ fontSize:11, color:T.t4, marginBottom:10 }}>{current_sub.billing_cycle} · <Badge text={current_sub.status} color={current_sub.status === "active" ? T.grn : T.amb}/></div>
-                <div style={{ fontSize:11, color:T.t3 }}>Valid till <strong style={{ color:T.t1 }}>{fmtDate(current_sub.end_date)}</strong></div>
-                <div style={{ fontSize:11, color:T.t3 }}>
+                <div style={{ fontSize:20, fontWeight:700, color:T.t1, letterSpacing:"-0.2px", fontVariantNumeric:"tabular-nums" }}>₹{fmtMoney(current_sub.base_annual_value)}<span style={{ fontSize:12, fontWeight:500, color:T.t4 }}> / yr</span></div>
+                <div style={{ fontSize:12, color:T.t3, margin:"4px 0 12px", display:"flex", alignItems:"center", gap:6 }}>{current_sub.billing_cycle} · <Badge text={current_sub.status} color={current_sub.status === "active" ? T.grn : T.amb}/></div>
+                <div style={{ fontSize:12.5, color:T.t3, lineHeight:1.7 }}>Valid till <strong style={{ color:T.t1, fontWeight:600 }}>{fmtDate(current_sub.end_date)}</strong></div>
+                <div style={{ fontSize:12.5, color:T.t3, lineHeight:1.7 }}>
                   {current_sub.committed_users} committed{current_sub.addon_users ? ` + ${current_sub.addon_users} add-on` : ""} users
                 </div>
-                <div style={{ fontSize:10.5, color:T.t4, marginTop:6 }}>{current_sub.client_name} · invoices under Customers</div>
+                <div style={{ fontSize:11.5, color:T.t4, marginTop:8 }}>{current_sub.client_name} · invoices under Customers</div>
               </div>
-            ) : <div style={{ fontSize:12, color:T.t4 }}>No contract on this company's client</div>}
-          </div>
+            ) : <div style={{ fontSize:12.5, color:T.t4 }}>No contract on this company's client</div>}
+          </Card>
         </div>
       )}
 
       {/* TAB 2: Subscription */}
       {tab === "subscription" && (
-        <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, overflow:"hidden" }}>
-          <div style={{ padding:"11px 16px", borderBottom:`1px solid ${T.b1}`, background:T.surfaceB, fontSize:13, fontWeight:700, color:T.t1 }}>
-            Client Contract History
-            <span style={{ fontSize:10.5, fontWeight:400, color:T.t4, marginLeft:8 }}>billing is client-level — edit under Customers</span>
-          </div>
-          {subscriptions.length === 0 && <div style={{ padding:30, textAlign:"center", color:T.t4, fontSize:12 }}>No contract on this company's client</div>}
+        <Card title="Client Contract History" sub="billing is client-level — edit under Customers" pad={0} style={{ overflow:"hidden" }}>
+          {subscriptions.length === 0 && <EmptyState Icon={IcDollar} text="No contract on this company's client"/>}
           {subscriptions.map((s, i) => (
-            <div key={i} style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}`, display:"grid", gridTemplateColumns:"1.5fr 1fr 1.2fr 1fr 1fr", gap:10, alignItems:"center" }}>
+            <div key={i} className="hqk-row" style={{ ...tb.line("1.5fr 1fr 1.2fr 1fr 1fr"), ...lastLine(i, subscriptions.length) }}>
               <div>
-                <div style={{ fontSize:13, fontWeight:700, color:T.t1 }}>₹{fmtMoney(s.base_annual_value)}/yr</div>
-                <div style={{ fontSize:10, color:T.t4 }}>{s.billing_cycle} · {s.term_months}mo term</div>
+                <div style={tb.primary}>₹{fmtMoney(s.base_annual_value)}/yr</div>
+                <div style={tb.meta}>{s.billing_cycle} · {s.term_months}mo term</div>
               </div>
               <div><Badge text={s.status} color={s.status === "active" ? T.grn : s.status === "pending" ? T.amb : T.slt}/></div>
-              <div style={{ fontSize:11, color:T.t3 }}>{fmtDate(s.start_date)} → {fmtDate(s.end_date)}</div>
-              <div style={{ fontSize:12, color:T.t2 }}>{s.committed_users}{s.addon_users ? ` + ${s.addon_users} add-on` : ""} users</div>
-              <div style={{ fontSize:11, color:T.t4 }}>{s.order_ref || "--"}</div>
+              <div style={{ fontSize:12, color:T.t3 }}>{fmtDate(s.start_date)} → {fmtDate(s.end_date)}</div>
+              <div style={{ fontSize:12.5, color:T.t2 }}>{s.committed_users}{s.addon_users ? ` + ${s.addon_users} add-on` : ""} users</div>
+              <div style={{ fontSize:12, color:T.t4 }}>{s.order_ref || "--"}</div>
             </div>
           ))}
-        </div>
+        </Card>
       )}
 
       {/* TAB 3: Users — edit / reset-password per user */}
       {tab === "users" && (
-        <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, overflow:"hidden" }}>
+        <Card title={`Users (${users.length})`} pad={0} style={{ overflow:"hidden" }}
+          right={<Btn size="sm" onClick={() => setShowAddUser(true)}><IcPlus size={12}/> Add User</Btn>}>
           {/* Adding a user lives here so support can do it without asking the
               company admin — previously a user could only be born with its
               company, and the workaround was handing out the admin login. */}
-          <div style={{ padding:"10px 16px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-            <span style={{ fontSize:12.5, fontWeight:700, color:T.t1 }}>Users ({users.length})</span>
-            <Btn onClick={() => setShowAddUser(true)} style={{ padding:"5px 11px", fontSize:11.5 }}>
-              <IcPlus size={11}/> Add User
-            </Btn>
-          </div>
           <TableHeader columns={["Name / Mobile","Email","Role","Last Login","Status","Actions"]} gridCols="1.5fr 1.7fr 1fr 0.9fr 84px 88px"/>
-          {users.length === 0 && <div style={{ padding:30, textAlign:"center", color:T.t4, fontSize:12 }}>No users</div>}
+          {users.length === 0 && <EmptyState Icon={IcUsers} text="No users"/>}
           {users.map((u, i) => (
-            <div key={u.id || i} style={{ display:"grid", gridTemplateColumns:"1.5fr 1.7fr 1fr 0.9fr 84px 88px", padding:"11px 16px", borderBottom: i < users.length-1 ? `1px solid ${T.b1}` : "none", alignItems:"center" }}>
+            <div key={u.id || i} className="hqk-row" style={{ ...tb.line("1.5fr 1.7fr 1fr 0.9fr 84px 88px"), ...lastLine(i, users.length) }}>
               <div style={{ minWidth:0 }}>
-                <div style={{ fontSize:13, fontWeight:600, color:T.t1 }}>{u.name}</div>
-                <div style={{ fontSize:10.5, color:T.t4, fontFamily:"monospace" }}>{u.phone || "no mobile"}</div>
+                <div style={tb.primary}>{u.name}</div>
+                <div style={{ ...metaSx, fontFamily:"monospace" }}>{u.phone || "no mobile"}</div>
               </div>
-              <div style={{ fontSize:11, color:T.t3, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{u.email || "--"}</div>
-              <div><Badge text={(u.role||"").replace(/_/g," ")} color={T.pur}/></div>
-              <div style={{ fontSize:10.5, color:T.t4 }}>{u.last_login ? fmtDateTime(u.last_login) : "Never"}</div>
+              <div style={{ fontSize:12.5, color:T.t3, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{u.email || "--"}</div>
+              <div><Badge text={(u.role||"").replace(/_/g," ")} tone="neutral"/></div>
+              <div style={{ fontSize:12, color:T.t3 }}>{u.last_login ? fmtDateTime(u.last_login) : "Never"}</div>
               <div><Badge text={u.is_active ? "Active" : "Inactive"} color={u.is_active ? T.grn : T.red}/></div>
               <div style={{ display:"flex", gap:6, justifyContent:"flex-end" }}>
                 <button onClick={() => setEditUser({ id:u.id, name:u.name||"", email:u.email||"", phone:u.phone||"", role:u.role||"", is_active: !!u.is_active })} title="Edit user"
-                  style={{ width:28, height:28, borderRadius:6, border:`1px solid ${T.bluM}`, background:T.bluL, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}>
-                  <IcEdit size={12} color={T.blu}/>
+                  className="hqk-btn" style={iconBtn}>
+                  <IcEdit size={13}/>
                 </button>
                 <button onClick={() => resetUserPassword(u)} disabled={resettingId === u.id} title="Reset password"
-                  style={{ width:28, height:28, borderRadius:6, border:`1px solid ${T.ambM}`, background:T.ambL, cursor: resettingId===u.id ? "wait" : "pointer", display:"flex", alignItems:"center", justifyContent:"center" }}>
-                  <IcLock size={12} color={T.amb}/>
+                  className="hqk-btn" style={{ ...iconBtn, cursor: resettingId===u.id ? "wait" : "pointer" }}>
+                  <IcLock size={13}/>
                 </button>
               </div>
             </div>
           ))}
-        </div>
+        </Card>
       )}
 
       {/* TAB 4: Module Access — editable, was a separate top-level tab */}
       {tab === "modules" && (
-        <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 20px" }}>
+        <Card>
           <CompanyModulesTab companyId={companyId}/>
-        </div>
+        </Card>
       )}
 
       {/* TAB: Bugs raised by this company */}
@@ -781,43 +735,42 @@ function CompanyDetailPage({ companyId, onBack }) {
 
       {/* TAB 5: Activity / Audit */}
       {tab === "audit" && (
-        <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, overflow:"hidden", maxHeight:500, overflowY:"auto" }}>
-          {audit_logs.length === 0 && <div style={{ padding:30, textAlign:"center", color:T.t4, fontSize:12 }}>No activity logged</div>}
+        <Card pad={0} style={{ overflow:"hidden" }} bodyStyle={{ maxHeight:500, overflowY:"auto" }}>
+          {audit_logs.length === 0 && <EmptyState Icon={IcActivity} text="No activity logged"/>}
           {audit_logs.map((a, i) => (
-            <div key={i} style={{ display:"flex", alignItems:"flex-start", gap:10, padding:"10px 16px", borderBottom:`1px solid ${T.b1}` }}>
-              <div style={{ width:26, height:26, borderRadius:6, background:T.bluL, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-                <IcActivity size={12} color={T.blu}/>
+            <div key={i} className="hqk-row" style={{ display:"flex", alignItems:"flex-start", gap:10, padding:"11px 16px", borderBottom:`1px solid ${T.b1}`, ...lastLine(i, audit_logs.length) }}>
+              <div style={{ display:"flex", paddingTop:2, flexShrink:0 }}>
+                <IcActivity size={14} color={T.t4}/>
               </div>
               <div style={{ flex:1, minWidth:0 }}>
-                <div style={{ fontSize:12, color:T.t1 }}>
-                  <strong>{a.user_name || "System"}</strong> <span style={{ color:T.blu, fontWeight:600 }}>{a.action}</span> <span style={{ color:T.t3 }}>{a.entity_type}</span>{a.entity_id && <span style={{ color:T.t4 }}> #{a.entity_id}</span>}
+                <div style={{ fontSize:12.5, color:T.t1 }}>
+                  <strong style={{ fontWeight:600 }}>{a.user_name || "System"}</strong> <span style={{ color:T.t1, fontWeight:600 }}>{a.action}</span> <span style={{ color:T.t3 }}>{a.entity_type}</span>{a.entity_id && <span style={{ color:T.t4 }}> #{a.entity_id}</span>}
                 </div>
-                <div style={{ fontSize:10, color:T.t4, marginTop:1 }}>{fmtDateTime(a.created_at)}</div>
+                <div style={metaSx}>{fmtDateTime(a.created_at)}</div>
               </div>
             </div>
           ))}
-        </div>
+        </Card>
       )}
 
       {/* TAB 6: Feature Requests */}
       {tab === "features" && (
-        <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, overflow:"hidden" }}>
-          <div style={{ padding:"11px 16px", borderBottom:`1px solid ${T.b1}`, background:T.surfaceB, fontSize:13, fontWeight:700, color:T.t1 }}>Feature Requests from {company.name}</div>
-          {feature_requests.length === 0 && <div style={{ padding:30, textAlign:"center", color:T.t4, fontSize:12 }}>No feature requests yet</div>}
+        <Card title={`Feature Requests from ${company.name}`} pad={0} style={{ overflow:"hidden" }}>
+          {feature_requests.length === 0 && <EmptyState Icon={IcClip} text="No feature requests yet"/>}
           {feature_requests.map((f, i) => (
-            <div key={i} style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}` }}>
-              <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:4 }}>
-                <div style={{ fontSize:13, fontWeight:700, color:T.t1 }}>{f.title}</div>
+            <div key={i} className="hqk-row" style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}`, ...lastLine(i, feature_requests.length) }}>
+              <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, marginBottom:4 }}>
+                <div style={tb.primary}>{f.title}</div>
                 <div style={{ display:"flex", gap:6 }}>
                   <Badge text={f.priority} color={f.priority === "critical" ? T.red : f.priority === "high" ? T.amb : T.slt}/>
                   <Badge text={f.status} color={f.status === "shipped" ? T.grn : f.status === "in_development" ? T.blu : T.pur}/>
                 </div>
               </div>
-              <div style={{ fontSize:11, color:T.t3, marginBottom:4 }}>{f.description}</div>
-              <div style={{ fontSize:10, color:T.t4 }}>Requested by {f.user_name} · {fmtDateTime(f.created_at)} {f.module && `· ${f.module}`}</div>
+              <div style={{ fontSize:12.5, color:T.t3, marginBottom:4, lineHeight:1.5 }}>{f.description}</div>
+              <div style={{ fontSize:11.5, color:T.t4 }}>Requested by {f.user_name} · {fmtDateTime(f.created_at)} {f.module && `· ${f.module}`}</div>
             </div>
           ))}
-        </div>
+        </Card>
       )}
 
       {/* TAB 7: CRM / Notes */}
@@ -831,60 +784,47 @@ function CompanyDetailPage({ companyId, onBack }) {
           hisaab aur invoice. Wahi panel jo AI Billing tab me hai. */}
       {tab === "aibilling" && (company.client_id
         ? <ClientBilling clientId={company.client_id} companyName={company.name}/>
-        : <div style={{ padding:30, textAlign:"center", color:T.t4, fontSize:12.5 }}>Ye company kisi client se judi nahi — AI billing client par hoti hai.</div>)}
+        : <Card><EmptyState Icon={IcDollar} text="Ye company kisi client se judi nahi — AI billing client par hoti hai."/></Card>)}
       {tab === "gps" && <CompanyGpsPanel companyId={companyId}/>}
 
       {/* Agreement — the paying client's deal papers; same list on every
           company of that client and on the Customers page */}
       {tab === "agreement" && (company.client_id
         ? <ClientDocuments clientId={company.client_id} setToast={setToast}/>
-        : <div style={{ padding:30, textAlign:"center", color:T.t4, fontSize:12, background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10 }}>
-            Ye company kisi paying customer (client) se judi nahi hai — pehle Customers me assign karo.
-          </div>)}
+        : <Card><EmptyState Icon={IcFolder} text="Ye company kisi paying customer (client) se judi nahi hai — pehle Customers me assign karo."/></Card>)}
       {tab === "crm" && (
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1.3fr", gap:16 }}>
-          <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 20px" }}>
-            <div style={{ fontSize:13, fontWeight:700, color:T.t1, marginBottom:12 }}>Add Note / Log Activity</div>
-            <div style={{ display:"flex", gap:6, marginBottom:10, flexWrap:"wrap" }}>
-              {["note","call","email","whatsapp","meeting"].map(t => (
-                <button key={t} onClick={() => setNoteType(t)}
-                  style={{ padding:"5px 12px", borderRadius:18, fontSize:11, fontWeight: noteType===t ? 700 : 500,
-                    border:`1px solid ${noteType===t ? T.blu : T.b1}`,
-                    background: noteType===t ? T.bluL : T.surface, color: noteType===t ? T.blu : T.t3,
-                    cursor:"pointer", textTransform:"capitalize", fontFamily:"inherit" }}>{t}</button>
-              ))}
-            </div>
-            <textarea value={noteText} onChange={e => setNoteText(e.target.value)} placeholder="Write your note here..."
-              style={{ width:"100%", minHeight:100, padding:"10px 12px", border:`1px solid ${T.b1}`, borderRadius:8, fontSize:12, color:T.t1, background:T.surface, outline:"none", fontFamily:"inherit", resize:"vertical", boxSizing:"border-box" }}/>
-            <Btn onClick={addNote} disabled={savingNote || !noteText.trim()} style={{ marginTop:10, width:"100%" }}>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1.3fr", gap:16, alignItems:"start" }}>
+          <Card title="Add Note / Log Activity">
+            <Chips value={noteType} onChange={setNoteType} style={{ marginBottom:12 }}
+              options={["note","call","email","whatsapp","meeting"].map(t => ({ id:t, label:<span style={{ textTransform:"capitalize" }}>{t}</span> }))}/>
+            <textarea value={noteText} onChange={e => setNoteText(e.target.value)} placeholder="Write your note here..." className="hqk-in"
+              style={{ ...inputBase, height:"auto", minHeight:100, padding:"10px 12px", lineHeight:1.5, resize:"vertical" }}/>
+            <Btn onClick={addNote} disabled={savingNote || !noteText.trim()} style={{ marginTop:12, width:"100%" }}>
               {savingNote ? "Saving..." : "Add Note"}
             </Btn>
-          </div>
+          </Card>
 
-          <div style={{ background:T.surface, border:`1px solid ${T.b1}`, borderRadius:10, overflow:"hidden" }}>
-            <div style={{ padding:"11px 16px", borderBottom:`1px solid ${T.b1}`, background:T.surfaceB, fontSize:13, fontWeight:700, color:T.t1 }}>Activity Timeline</div>
-            <div style={{ maxHeight:450, overflowY:"auto" }}>
-              {crm_notes.length === 0 && <div style={{ padding:30, textAlign:"center", color:T.t4, fontSize:12 }}>No notes yet. Start tracking customer interactions!</div>}
+          <Card title="Activity Timeline" pad={0} style={{ overflow:"hidden" }} bodyStyle={{ maxHeight:450, overflowY:"auto" }}>
+              {crm_notes.length === 0 && <EmptyState Icon={IcEdit} text="No notes yet. Start tracking customer interactions!"/>}
               {crm_notes.map((n, i) => {
                 const typeColor = { note:T.slt, call:T.blu, email:T.pur, whatsapp:T.grn, meeting:T.amb }[n.type] || T.slt;
                 return (
-                  <div key={i} style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}` }}>
-                    <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:4 }}>
+                  <div key={i} className="hqk-row" style={{ padding:"12px 16px", borderBottom:`1px solid ${T.b1}`, ...lastLine(i, crm_notes.length) }}>
+                    <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:6 }}>
                       <div style={{ display:"flex", alignItems:"center", gap:8 }}>
                         <Badge text={n.type} color={typeColor}/>
-                        <span style={{ fontSize:11, fontWeight:600, color:T.t2 }}>{n.author_name}</span>
+                        <span style={{ fontSize:12, fontWeight:600, color:T.t2 }}>{n.author_name}</span>
                       </div>
-                      <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                        <span style={{ fontSize:10, color:T.t4 }}>{fmtDateTime(n.created_at)}</span>
-                        <button onClick={() => deleteNote(n.id)} style={{ background:"none", border:"none", cursor:"pointer", color:T.t4, display:"flex", padding:2 }}><IcX size={12}/></button>
+                      <div style={{ display:"flex", alignItems:"center", gap:4 }}>
+                        <span style={{ fontSize:11.5, color:T.t4 }}>{fmtDateTime(n.created_at)}</span>
+                        <Btn variant="ghost" size="sm" onClick={() => deleteNote(n.id)} aria-label="Delete note" style={{ width:28, padding:0, color:T.t4 }}><IcX size={13}/></Btn>
                       </div>
                     </div>
-                    <div style={{ fontSize:12, color:T.t1, whiteSpace:"pre-wrap" }}>{n.content}</div>
+                    <div style={{ fontSize:12.5, color:T.t1, whiteSpace:"pre-wrap", lineHeight:1.5 }}>{n.content}</div>
                   </div>
                 );
               })}
-            </div>
-          </div>
+          </Card>
         </div>
       )}
 
@@ -898,118 +838,87 @@ function CompanyDetailPage({ companyId, onBack }) {
 
       {/* Reset Admin Login */}
       {showResetAdmin && (
-        <>
-          <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-          <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:440, background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)", overflow:"hidden" }}>
-            <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A" }}>
-              <div>
-                <div style={{ fontSize:15, fontWeight:700, color:"white" }}>Reset Admin Login</div>
-                <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>{company.name}</div>
-              </div>
-              <button onClick={() => setShowResetAdmin(false)} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
-            </div>
-            <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
-              <InputField label="Login Mobile (leave blank to keep current)" value={resetMobile} onChange={v => setResetMobile(v.replace(/\D/g,"").slice(0,10))} placeholder="Set / change 10-digit mobile"/>
-              <div style={{ padding:"10px 14px", background:T.ambL, border:`1px solid ${T.ambM}`, borderRadius:8, fontSize:11.5, color:T.amb }}>
-                A new password will be generated and shown once. Share the <strong>mobile + password</strong> with the admin. (OTP login also works as a fallback.)
-              </div>
-            </div>
-            <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-              <Btn onClick={() => setShowResetAdmin(false)} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-              <Btn onClick={resetAdminLogin} disabled={resettingAdmin} style={{ flex:2 }}>{resettingAdmin ? "Resetting..." : "Generate New Password"}</Btn>
-            </div>
+        <Modal title="Reset Admin Login" sub={company.name} onClose={() => setShowResetAdmin(false)} width={440}
+          footer={<>
+            <Btn onClick={() => setShowResetAdmin(false)} variant="outline">Cancel</Btn>
+            <Btn onClick={resetAdminLogin} disabled={resettingAdmin}>{resettingAdmin ? "Resetting..." : "Generate New Password"}</Btn>
+          </>}>
+          <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
+            <InputField label="Login Mobile (leave blank to keep current)" value={resetMobile} onChange={v => setResetMobile(v.replace(/\D/g,"").slice(0,10))} placeholder="Set / change 10-digit mobile"/>
+            <Callout tone="warn" style={{ marginBottom:0 }}>
+              A new password will be generated and shown once. Share the <strong>mobile + password</strong> with the admin. (OTP login also works as a fallback.)
+            </Callout>
           </div>
-        </>
+        </Modal>
       )}
 
       {/* Edit User Modal */}
       {showAddUser && <AddUserModal companyId={companyId} companyName={company.name} onClose={() => setShowAddUser(false)} onSaved={load} setToast={setToast}/>}
       {editUser && (
-        <>
-          <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:400, backdropFilter:"blur(2px)" }}/>
-          <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:460, maxWidth:"94vw", background:T.surface, borderRadius:16, zIndex:401, boxShadow:"0 24px 64px rgba(0,0,0,0.25)", overflow:"hidden" }}>
-            <div style={{ padding:"18px 22px", borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:"#0D1B2A" }}>
+        <Modal title="Edit User" sub={company.name} onClose={() => setEditUser(null)} width={460}
+          footer={<>
+            <Btn onClick={() => setEditUser(null)} variant="outline">Cancel</Btn>
+            <Btn onClick={saveUser} disabled={savingUser}>{savingUser ? "Saving..." : "Save Changes"}</Btn>
+          </>}>
+          <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
+            <InputField label="Name" value={editUser.name} onChange={v => setEditUser({ ...editUser, name:v })} placeholder="Full name"/>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+              <InputField label="Login Mobile" value={editUser.phone} onChange={v => setEditUser({ ...editUser, phone:v.replace(/\D/g,"").slice(0,10) })} placeholder="10-digit mobile"/>
+              <SelectField label="Role" value={editUser.role} onChange={v => setEditUser({ ...editUser, role:v })}
+                options={(() => {
+                  const base = [
+                    { value:"admin", label:"Admin" },
+                    { value:"project_manager", label:"Project Manager" },
+                    { value:"supervisor", label:"Site Supervisor" },
+                    { value:"accountant", label:"Accountant" },
+                    { value:"viewer", label:"Viewer" },
+                  ];
+                  return base.some(o => o.value === editUser.role) ? base : [{ value:editUser.role, label:(editUser.role||"—")+" (current)" }, ...base];
+                })()}/>
+            </div>
+            <InputField label="Email (reference)" value={editUser.email} onChange={v => setEditUser({ ...editUser, email:v })} placeholder="name@example.com"/>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"4px 2px" }}>
               <div>
-                <div style={{ fontSize:15, fontWeight:700, color:"white" }}>Edit User</div>
-                <div style={{ fontSize:10, color:"rgba(255,255,255,0.4)", marginTop:2 }}>{company.name}</div>
+                <div style={{ fontSize:13, fontWeight:600, color:T.t1 }}>Account Active</div>
+                <div style={metaSx}>Inactive users can't log in</div>
               </div>
-              <button onClick={() => setEditUser(null)} style={{ background:"none", border:"none", cursor:"pointer", color:"rgba(255,255,255,0.5)", display:"flex" }}><IcX size={16}/></button>
+              <Toggle value={editUser.is_active} onChange={v => setEditUser({ ...editUser, is_active:v })}/>
             </div>
-            <div style={{ padding:"20px 22px", display:"flex", flexDirection:"column", gap:13 }}>
-              <InputField label="Name" value={editUser.name} onChange={v => setEditUser({ ...editUser, name:v })} placeholder="Full name"/>
-              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
-                <InputField label="Login Mobile" value={editUser.phone} onChange={v => setEditUser({ ...editUser, phone:v.replace(/\D/g,"").slice(0,10) })} placeholder="10-digit mobile"/>
-                <SelectField label="Role" value={editUser.role} onChange={v => setEditUser({ ...editUser, role:v })}
-                  options={(() => {
-                    const base = [
-                      { value:"admin", label:"Admin" },
-                      { value:"project_manager", label:"Project Manager" },
-                      { value:"supervisor", label:"Site Supervisor" },
-                      { value:"accountant", label:"Accountant" },
-                      { value:"viewer", label:"Viewer" },
-                    ];
-                    return base.some(o => o.value === editUser.role) ? base : [{ value:editUser.role, label:(editUser.role||"—")+" (current)" }, ...base];
-                  })()}/>
-              </div>
-              <InputField label="Email (reference)" value={editUser.email} onChange={v => setEditUser({ ...editUser, email:v })} placeholder="name@example.com"/>
-              <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"4px 2px" }}>
-                <div>
-                  <div style={{ fontSize:12.5, fontWeight:600, color:T.t1 }}>Account Active</div>
-                  <div style={{ fontSize:10.5, color:T.t4 }}>Inactive users can't log in</div>
-                </div>
-                <Toggle value={editUser.is_active} onChange={v => setEditUser({ ...editUser, is_active:v })}/>
-              </div>
-              <div style={{ padding:"9px 13px", background:T.ambL, border:`1px solid ${T.ambM}`, borderRadius:8, fontSize:11, color:T.amb }}>
-                Login is <strong>mobile + password</strong>. To hand a fresh password, use <strong>Reset password</strong> (🔒) on the user row.
-              </div>
-            </div>
-            <div style={{ padding:"14px 22px", borderTop:`1px solid ${T.b1}`, display:"flex", gap:9, background:T.surfaceB }}>
-              <Btn onClick={() => setEditUser(null)} variant="outline" style={{ flex:1 }}>Cancel</Btn>
-              <Btn onClick={saveUser} disabled={savingUser} style={{ flex:2 }}>{savingUser ? "Saving..." : "Save Changes"}</Btn>
-            </div>
+            <Callout tone="warn" style={{ marginBottom:0 }}>
+              Login is <strong>mobile + password</strong>. To hand a fresh password, use <strong>Reset password</strong> (🔒) on the user row.
+            </Callout>
           </div>
-        </>
+        </Modal>
       )}
 
-      {/* New-credentials Modal (after a user password reset) */}
+      {/* New-credentials Modal (after a user password reset). No onClose on
+          purpose — the password is shown once, so only Copy / Done act here. */}
       {newCreds && (
-        <>
-          <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:500, backdropFilter:"blur(3px)" }}/>
-          <div style={{ position:"fixed", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:440, maxWidth:"94vw", background:T.surface, borderRadius:16, zIndex:501, boxShadow:"0 24px 64px rgba(0,0,0,0.3)", overflow:"hidden" }}>
-            <div style={{ padding:"20px 22px", background:"linear-gradient(135deg, #059669, #10B981)", textAlign:"center" }}>
-              <div style={{ width:48, height:48, borderRadius:"50%", background:"rgba(255,255,255,0.2)", display:"inline-flex", alignItems:"center", justifyContent:"center", marginBottom:10 }}>
-                <IcChk size={24} color="white"/>
-              </div>
-              <div style={{ fontSize:17, fontWeight:800, color:"white" }}>New Password</div>
-              <div style={{ fontSize:12, color:"rgba(255,255,255,0.75)", marginTop:4 }}>Share these with {newCreds.name || "the user"}</div>
+        <Modal title="New Password" sub={`Share these with ${newCreds.name || "the user"}`} width={440}
+          footer={<>
+            <Btn variant="outline" onClick={() => {
+              navigator.clipboard.writeText(`Login Mobile: ${newCreds.mobile || ""}\nPassword: ${newCreds.password}\nLogin with mobile + password.`);
+              setToast({ msg:"Credentials copied!", type:"success" });
+            }}><IcClip size={13}/> Copy</Btn>
+            <Btn onClick={() => setNewCreds(null)}>Done</Btn>
+          </>}>
+          <div style={{ background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:10, padding:"14px 16px", marginBottom:14 }}>
+            <div style={{ marginBottom:12 }}>
+              <div style={credLbl}>Login Mobile</div>
+              <div style={{ fontSize:15, fontWeight:700, color:T.t1, fontFamily:"monospace", letterSpacing:"0.5px" }}>{newCreds.mobile || "— (set a mobile via Edit)"}</div>
+              {newCreds.email && <div style={{ ...metaSx, marginTop:3 }}>Email (reference): {newCreds.email}</div>}
             </div>
-            <div style={{ padding:"24px 22px" }}>
-              <div style={{ background:T.surfaceB, border:`1px solid ${T.b1}`, borderRadius:10, padding:"16px 18px", marginBottom:16 }}>
-                <div style={{ marginBottom:12 }}>
-                  <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", marginBottom:4 }}>Login Mobile</div>
-                  <div style={{ fontSize:16, fontWeight:800, color:T.blu, fontFamily:"monospace", letterSpacing:"0.5px" }}>{newCreds.mobile || "— (set a mobile via Edit)"}</div>
-                  {newCreds.email && <div style={{ fontSize:10.5, color:T.t4, marginTop:3 }}>Email (reference): {newCreds.email}</div>}
-                </div>
-                <div>
-                  <div style={{ fontSize:10, fontWeight:600, color:T.t4, textTransform:"uppercase", marginBottom:4 }}>New Password</div>
-                  <div style={{ fontSize:18, fontWeight:800, color:T.t1, fontFamily:"monospace", letterSpacing:"1px", background:T.ambL, padding:"8px 12px", borderRadius:6, border:`1px solid ${T.ambM}` }}>{newCreds.password}</div>
-                </div>
-              </div>
-              <div style={{ padding:"10px 14px", background:T.redL, border:`1px solid ${T.redM}`, borderRadius:8, fontSize:11, color:T.red, marginBottom:16 }}>
-                <strong>Shown once!</strong> Copy it now. The user must change it after first login.
-              </div>
-              <div style={{ display:"flex", gap:8 }}>
-                <Btn variant="outline" style={{ flex:1 }} onClick={() => {
-                  navigator.clipboard.writeText(`Login Mobile: ${newCreds.mobile || ""}\nPassword: ${newCreds.password}\nLogin with mobile + password.`);
-                  setToast({ msg:"Credentials copied!", type:"success" });
-                }}><IcClip size={13}/> Copy</Btn>
-                <Btn style={{ flex:1 }} onClick={() => setNewCreds(null)}>Done</Btn>
-              </div>
+            <div>
+              <div style={credLbl}>New Password</div>
+              <div style={{ fontSize:15, fontWeight:700, color:T.t1, fontFamily:"monospace", letterSpacing:"1px", background:T.ambL, padding:"8px 12px", borderRadius:7, border:`1px solid ${T.ambM}` }}>{newCreds.password}</div>
             </div>
           </div>
-        </>
+          <Callout tone="danger" style={{ marginBottom:0 }}>
+            <strong>Shown once!</strong> Copy it now. The user must change it after first login.
+          </Callout>
+        </Modal>
       )}
-    </div>
+    </Page>
   );
 }
 

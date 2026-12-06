@@ -97,8 +97,8 @@ const INV_COLORS = { scheduled: T.slt, issued: T.blu, paid: T.grn, cancelled: T.
 const CYCLE_LABELS = { monthly: "Monthly", quarterly: "Quarterly", half_yearly: "Half-Yearly", yearly: "Yearly" };
 
 // Plain-table cell styles — used by the Sanchalan tab and the invoice ledger.
-const th = { padding:"10px 14px", textAlign:"left", fontSize:10.5, fontWeight:700, color:T.t3, textTransform:"uppercase", letterSpacing:"0.5px" };
-const td = { padding:"11px 14px", color:T.t2 };
+const th = { padding:"9px 14px", textAlign:"left", fontSize:11, fontWeight:600, color:T.t3, textTransform:"uppercase", letterSpacing:"0.4px", background:T.surfaceB, borderBottom:`1px solid ${T.b1}`, whiteSpace:"nowrap" };
+const td = { padding:"11px 14px", color:T.t2, borderBottom:`1px solid ${T.b1}` };
 
 export {
   th, td,
