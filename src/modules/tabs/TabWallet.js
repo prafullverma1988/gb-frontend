@@ -11,6 +11,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import PickSelect from "../../components/PickSelect";
 import PayWatchHint from "../../components/PayWatchHint";
+import GstBillStrip, { gstInit, gstDerive } from "../../components/GstBillStrip";
+import { MAX_ROUND } from "../reports/gstInvoiceMath";
 import api, { getUser } from "../../config/api";
 import { T } from "../shared/tokens";
 import { t } from "../../i18n";
@@ -114,6 +116,8 @@ export default function TabWallet() {
   const [msg, setMsg] = useState(null);                // {ok, text}
   const [materials, setMaterials] = useState([]);
   const [photoSettings, setPhotoSettings] = useState(null);
+  // Dukaan ka GST bill (GST Phase E) — sirf Site kharch (party ko payment par nahi)
+  const [gstInv, setGstInv] = useState(() => gstInit());
   const idemKey = useRef(uid());
 
   useEffect(() => {
@@ -150,6 +154,24 @@ export default function TabWallet() {
   const linesTotal = lines.reduce((s, l) => s + lineAmount(l), 0);
   const slipActive = isMaterial && lines.some((l) => l.slip);
   const slipTotal = slip.result && slip.result.totals ? slip.result.totals.final_total : null;
+
+  // ── GST bill (Phase E, Finance ke Petty Cash jaisa) ──
+  // Line = wahi jo payload.items me jaati hai, usi kram me (submit ka useLines filter).
+  // Default % = Library ke material ka, khaali = 0. Diya = Shamil me likha / "Asli diya";
+  // Alag se me base + GST (server ±₹5 ke saath milata hai).
+  const libGst = (id) => { const m = materials.find((x) => x.id === id); return m ? m.gst_rate : null; };
+  const gstLines = isMaterial
+    ? lines.filter((l) => l.item_name || num(l.qty) || num(l.rate) || (l.slip && l.slip.text))
+      .map((l) => ({ key: l._k, name: l.item_name || l.text, amount: Math.round(lineAmount(l) * 100) / 100, defRate: l.material_id ? libGst(l.material_id) : null }))
+    : [];
+  // Material: patti me bill ka total (GST ke saath, rupaye me gol); "Kitna diya" patti ke
+  // NEECHE alag (owner, 6 Dec). Quick: likha amount hi bill (Shamil) / base (Alag se).
+  const gstBillTotal = isMaterial ? null : (gstInv.includes && num(amount) > 0 ? num(amount) : null);
+  const gstD = !isParty && gstInv.on ? gstDerive(gstInv, gstLines, { base: isMaterial ? 0 : num(amount), billTotal: gstBillTotal, billDate: date }) : null;
+  const gstMat = !!gstD && isMaterial;
+  // Diya: likha ho to wahi, warna bill ka total. Server ±₹5 (round-off) tak hi maanta hai.
+  const gstPaid = gstMat ? (override.trim() ? num(override) : gstD.calc.total) : null;
+  const gstPaidFar = gstMat && gstD.sumBase > 0 && Math.abs(gstPaid - gstD.calc.gross) > MAX_ROUND;
 
   // ── Lines ────────────────────────────────────────────────────
   const refs = useRef({});                 // _k → {mat, qty, rate}
@@ -207,6 +229,7 @@ export default function TabWallet() {
   const reset = () => {
     setAmount(""); setNote(""); setLines(isMaterial ? [newLine()] : []); setOverride(""); setPhotoUrl(null);
     setSlip({ busy: false, url: null, result: null, err: null }); setParty(null); setPartyText(""); setHeadId("");
+    setGstInv(gstInit());
     idemKey.current = uid();
   };
 
@@ -225,6 +248,12 @@ export default function TabWallet() {
       if (slipActive && !override.trim()) { setMsg({ ok: false, text: t("wallet_web.slip_paid_required", { total: fmtRs(slipTotal != null ? slipTotal : linesTotal) }) }); return; }
       amt = override.trim() ? num(override) : useLines.reduce((s, l) => s + lineAmount(l), 0);
     } else amt = num(amount);
+    if (gstD) {
+      if (gstD.missing) { setMsg({ ok: false, text: gstD.missing }); return; }
+      if (!party && !partyText.trim()) { setMsg({ ok: false, text: t("wallet_web.party_required") }); return; }
+      if (gstPaidFar) { setMsg({ ok: false, text: t("fin_gstb.paid_far", { max: MAX_ROUND }) }); return; }
+      amt = gstMat ? gstPaid : gstD.calc.total;   // Material: kitna diya · Quick: Alag se → base + GST, Shamil → jo likha
+    }
     if (!(amt > 0)) { setMsg({ ok: false, text: t("wallet_web.sahi_amount") }); return; }
     if (isParty && !party && !partyText.trim()) { setMsg({ ok: false, text: t("wallet_web.party_required") }); return; }
     if (isQuick && !headId) { setMsg({ ok: false, text: t("wallet_web.category_required") }); return; }
@@ -259,6 +288,7 @@ export default function TabWallet() {
         });
         if (texts.length) payload.note = [payload.note, t("wallet_web.other_note", { list: texts.join(", ") })].filter(Boolean).join(" · ");
       }
+      if (gstD) payload.gst_invoice = gstD.payload;
       const r = await api.post("/wallets/expense", payload, { headers: { "Idempotency-Key": idemKey.current } });
       if (!r || r.success === false) { setMsg({ ok: false, text: (r && r.message) || t("wallet_web.save_fail") }); setBusy(false); return; }
       const st = r.data && (r.data.approval_status || r.data.status);
@@ -415,7 +445,8 @@ export default function TabWallet() {
                 <span style={{ marginLeft: "auto", fontSize: 11.5, color: T.t3 }}>{t("wallet_web.n_lines_total", { n: lines.filter((l) => l.item_name || num(l.rate)).length })}</span>
                 <span style={{ fontSize: 17, fontWeight: 800, color: T.t1, fontVariantNumeric: "tabular-nums" }}>{fmtRs(linesTotal)}</span>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+              {/* GST bill ho to "kitna diya" GST patti ke neeche (bill ke saath) */}
+              {!gstInv.on && <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
                 <div style={{ width: 220 }}>
                   <Label req={slipActive}>{slipActive ? t("wallet_web.kitna_diya") : t("wallet_web.asli_diya_optional")}</Label>
                   <input value={override} inputMode="decimal" onChange={(e) => setOverride(e.target.value.replace(/[^0-9.]/g, ""))}
@@ -425,6 +456,35 @@ export default function TabWallet() {
                 {override.trim() !== "" && num(override) !== linesTotal && (
                   <span style={{ fontSize: 11.5, color: T.amb, marginTop: 14 }}>{t("wallet_web.actual_diff", { actual: fmtRs(num(override)), diff: fmtRs(Math.abs(num(override) - linesTotal)) })}</span>
                 )}
+              </div>}
+            </div>
+          )}
+
+          {/* Dukaan ka GST bill (Phase E) — Quick me sirf poore bill par ek % */}
+          {!isParty && (
+            <GstBillStrip value={gstInv} onChange={setGstInv} lines={gstLines} base={isMaterial ? 0 : num(amount)} billTotal={gstBillTotal}
+              billDate={date} partyId={party ? party.id : null} allowItems={isMaterial} payLabel={isMaterial ? t("fin_gstb.bill_total") : t("fin_gstb.paid")}
+              style={{ background: T.surface, borderRadius: 8, border: `1px solid ${T.b1}`, padding: "10px 14px", marginBottom: gstMat ? 0 : 12,
+                ...(gstMat ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 } : {}) }} />
+          )}
+          {/* Kitne ka bill, kitna diya — GST patti ke theek neeche */}
+          {gstMat && (
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 16, flexWrap: "wrap", padding: "10px 14px", marginBottom: 12,
+              border: `1px solid ${T.b1}`, borderTop: "none", borderRadius: "0 0 8px 8px", background: T.surfaceB }}>
+              <div>
+                <Label>{t("fin_gstb.bill_total")}</Label>
+                <div style={{ fontSize: 16, fontWeight: 800, color: T.t1, fontVariantNumeric: "tabular-nums", lineHeight: "34px" }}>{fmtRs(gstD.calc.total)}</div>
+              </div>
+              <div style={{ width: 200 }}>
+                <Label req={slipActive}>{t("wallet_web.kitna_diya")}</Label>
+                <input value={override} inputMode="decimal" onChange={(e) => setOverride(e.target.value.replace(/[^0-9.]/g, ""))}
+                  placeholder={String(gstD.calc.total)} style={inp({ textAlign: "right", fontWeight: 700, fontSize: 15 })} />
+              </div>
+              <div style={{ fontSize: 11.5, paddingBottom: 9, color: gstPaidFar ? T.red : T.t3, fontWeight: gstPaidFar ? 700 : 500 }}>
+                {gstPaidFar ? t("fin_gstb.paid_far", { max: MAX_ROUND })
+                  : Math.abs(gstPaid - gstD.calc.total) >= 0.005
+                    ? t(gstPaid < gstD.calc.total ? "fin_gstb.paid_less" : "fin_gstb.paid_more", { amt: fmtRs(Math.abs(gstPaid - gstD.calc.total)) })
+                    : t("fin_gstb.paid_same")}
               </div>
             </div>
           )}
@@ -452,7 +512,7 @@ export default function TabWallet() {
             )}
           </div>
 
-          <PayWatchHint partyId={party && party.id} amount={isMaterial ? (override.trim() ? num(override) : linesTotal) : amount} date={date} via="wallet" style={{ marginBottom: 10 }} />
+          <PayWatchHint partyId={party && party.id} amount={gstMat ? gstPaid : gstD ? gstD.calc.total : isMaterial ? (override.trim() ? num(override) : linesTotal) : amount} date={date} via="wallet" style={{ marginBottom: 10 }} />
           {msg && <div style={{ marginBottom: 10, padding: "9px 12px", borderRadius: 7, fontSize: 12.5, fontWeight: 600, background: msg.ok ? T.grnL : T.redL, color: msg.ok ? T.grn : T.red, border: `1px solid ${msg.ok ? T.grnM : T.redM}` }}>{msg.text}</div>}
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button onClick={submit} disabled={busy || photoBusy || slip.busy}

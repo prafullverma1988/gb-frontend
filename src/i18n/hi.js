@@ -18952,6 +18952,11 @@ const dict = {
   "fin_gstb.d_no_itc": "ITC नहीं लेना",
   "fin_gstb.drop": "GST बिल हटाओ",
   "fin_gstb.petty_edit_hint": "रकम बदली तो GST बिल नई रकम पर (GST शामिल मानकर) अपने आप बदलेगा",
+  "fin_gstb.bill_total": "बिल का कुल",
+  "fin_gstb.paid_same": "पूरा बिल दिया",
+  "fin_gstb.paid_less": "बिल से {amt} कम दिया (राउंड-ऑफ / छूट)",
+  "fin_gstb.paid_more": "बिल से {amt} ज़्यादा दिया",
+  "fin_gstb.paid_far": "दिया और बिल में ₹{max} से ज़्यादा फ़र्क — बिल की रकम या GST % दोबारा देखो",
 };
 
 export default dict;

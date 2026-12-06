@@ -18953,6 +18953,11 @@ const dict = {
   "fin_gstb.d_no_itc": "No ITC",
   "fin_gstb.drop": "Remove GST bill",
   "fin_gstb.petty_edit_hint": "If the amount changes, the GST bill is recalculated on the new amount (GST included)",
+  "fin_gstb.bill_total": "Bill total",
+  "fin_gstb.paid_same": "Full bill paid",
+  "fin_gstb.paid_less": "{amt} less than the bill (round-off / discount)",
+  "fin_gstb.paid_more": "{amt} more than the bill",
+  "fin_gstb.paid_far": "Paid and bill differ by more than ₹{max} — check the bill amount or GST %",
 };
 
 export default dict;
