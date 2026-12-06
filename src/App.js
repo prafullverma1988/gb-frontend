@@ -2411,9 +2411,13 @@ function App(){
         loadApprovalAuthority(true);
         setNav("dashboard");
         // Re-fetch modules for new company
-        const modRes=await api.get("/settings/modules");
-        if(modRes.success) setEnabledModules(toModuleMap(modRes.data));
-        else setEnabledModules({});
+        // HQ login ke liye tenant modules ki call server par band hai — mat maango.
+        if(res.user&&res.user.role==="hq_staff") setEnabledModules({});
+        else{
+          const modRes=await api.get("/settings/modules");
+          if(modRes.success) setEnabledModules(toModuleMap(modRes.data));
+          else setEnabledModules({});
+        }
       }
     }catch(e){console.error("Switch company error:",e);}
     setSwitching(false);
@@ -2424,7 +2428,7 @@ function App(){
   };
 
   // Sanchalan HQ staff (support / sales team) — tenant ka ERP nahi, poori screen par sirf HQ panel.
-  if(user?.role==="hq_staff") return <ToastProvider><ConfirmProvider><PromptProvider><AppErrorBoundary><Suspense fallback={<ModuleLoader/>}><SaaSModule hqStaff onLogout={handleLogout}/></Suspense></AppErrorBoundary></PromptProvider></ConfirmProvider></ToastProvider>;
+  if(user?.role==="hq_staff") return <ToastProvider><ConfirmProvider><PromptProvider><AppErrorBoundary><Suspense fallback={<ModuleLoader/>}><SaaSModule hqStaff onLogout={handleLogout} companies={companies} onSwitchCompany={handleSwitchCompany} switching={switching}/></Suspense></AppErrorBoundary></PromptProvider></ConfirmProvider></ToastProvider>;
   if(!loggedIn) return <ToastProvider><ConfirmProvider><PromptProvider><LoginScreen onLogin={(u,cos)=>{setUser(u);setNav(landingNav(u));setCompanies(cos||getCompanies());clearApprovalAuthority();loadApprovalAuthority(true);}}/></PromptProvider></ConfirmProvider></ToastProvider>;
 
   const PAGES={

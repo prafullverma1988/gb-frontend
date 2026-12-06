@@ -1526,9 +1526,48 @@ const SH = {
   item: (on) => ({ display:"flex", alignItems:"center", gap:9, margin:"1px 8px", padding:"7px 10px", borderRadius:6, cursor:"pointer", border:"none", width:"calc(100% - 16px)", textAlign:"left",
     background: on ? T.railOn : "transparent", color: on ? "#fff" : T.railText, fontSize:13, fontWeight: on ? 600 : 500, fontFamily:"inherit", boxShadow: on ? `inset 2px 0 0 ${T.railAcc}` : "none" }),
   badge: { marginLeft:"auto", fontSize:11, fontWeight:600, color:T.railAcc },
+  // HQ login: abhi ki company + same mobile ki baaki companies (wapas jaane ka raasta)
+  co: (can) => ({ display:"flex", alignItems:"center", gap:7, margin:"0 8px 6px", padding:"7px 10px", borderRadius:6, width:"calc(100% - 16px)", textAlign:"left",
+    background:"rgba(255,255,255,0.06)", border:"1px solid rgba(255,255,255,0.10)", color:"#fff", fontSize:12.5, fontWeight:600, fontFamily:"inherit", cursor: can ? "pointer" : "default" }),
+  coHead: { fontSize:10.5, letterSpacing:"0.6px", color:T.railMuted, padding:"4px 18px 2px", fontWeight:600 },
+  coItem: (on) => ({ display:"block", margin:"1px 8px", padding:"6px 10px", borderRadius:6, width:"calc(100% - 16px)", textAlign:"left", border:"none", fontFamily:"inherit",
+    background: on ? T.railOn : "transparent", color: on ? "#fff" : T.railText, cursor: on ? "default" : "pointer" }),
 };
+const CO_ROLE = { admin:"Admin", hq_staff:"HQ team", project_manager:"Project Manager", supervisor:"Supervisor", accountant:"Accountant", viewer:"Viewer" };
 
-export default function SaaSModule({ hqStaff = false, onLogout, desk = null, onDesk, rail = false }) {
+// HQ login (hq_staff) par company ka naam + same mobile ki baaki companies me
+// jaane ka raasta — warna HQ me aane ke baad sirf Logout bachta tha.
+function HqCompanySwitch({ me, cos, onSwitch, switching }) {
+  const [open, setOpen] = useState(false);
+  const list = Array.isArray(cos) ? cos : [];
+  const can = !!onSwitch && list.length > 1;
+  return (
+    <div>
+      <button type="button" onClick={() => can && setOpen(o => !o)} disabled={switching} aria-expanded={can ? open : undefined}
+        title={can ? "Company badlo" : undefined} style={SH.co(can)}>
+        <IcBuilding size={13} color={T.railMuted}/>
+        <span style={{ flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{switching ? "Badal rahe hain…" : (me.company_name || "—")}</span>
+        {can && <span style={{ display:"flex", transform: open ? "rotate(90deg)" : "none", transition:"transform .15s" }}><IcChevR size={12} color={T.railMuted}/></span>}
+      </button>
+      {can && open && (
+        <div style={{ marginBottom:8 }}>
+          <div style={SH.coHead}>AAPKI COMPANIES</div>
+          {list.map(co => {
+            const on = String(co.id) === String(me.company_id);
+            return (
+              <button key={co.id} type="button" disabled={on || switching} onClick={() => { setOpen(false); onSwitch(co.id); }} style={SH.coItem(on)}>
+                <div style={{ fontSize:12.5, fontWeight: on ? 600 : 500, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{co.name}</div>
+                <div style={{ fontSize:10.5, color:T.railMuted, marginTop:1 }}>{co.locked ? co.domain_label : (CO_ROLE[co.role] || co.role || "")}{on ? " · abhi yahan" : ""}</div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function SaaSModule({ hqStaff = false, onLogout, desk = null, onDesk, rail = false, companies: myCos = [], onSwitchCompany, switching = false }) {
   const { hq, ready } = useHqAccess();
   // App ke andar (super admin): desk app ke haath me (sidebar ka "SaaS Admin"
   // dropdown). Rail sirf tab jab sidebar icon-mode / chhoti screen (`rail`).
@@ -1575,6 +1614,9 @@ export default function SaaSModule({ hqStaff = false, onLogout, desk = null, onD
         <IcLock size={30} color={T.t4}/>
         <div style={{ fontSize:15, fontWeight:700, color:T.t1, marginTop:10 }}>Sanchalan HQ</div>
         <div style={{ fontSize:13, marginTop:6 }}>{hq ? "Aapke role me abhi koi desk nahi hai. Team ke head se poochho." : "Ye panel sirf Sanchalan HQ team ke liye hai."}</div>
+        {hqStaff && onSwitchCompany && myCos.filter(co => String(co.id) !== String(me.company_id)).map(co => (
+          <div key={co.id} style={{ marginTop:10 }}><Btn variant="outline" disabled={switching} onClick={() => onSwitchCompany(co.id)}><IcBuilding size={13}/>{co.name} me jao</Btn></div>
+        ))}
         {hqStaff && onLogout && <div style={{ marginTop:16, display:"inline-block" }}><Btn variant="ghost" color={T.t2} onClick={onLogout}><IcLogin size={13}/>Logout</Btn></div>}
       </div>
     );
@@ -1585,6 +1627,7 @@ export default function SaaSModule({ hqStaff = false, onLogout, desk = null, onD
     <div style={SH.root(hqStaff)}>
       {!embedded && <nav style={SH.rail}>
         <div style={SH.brand}><span style={{ width:9, height:9, borderRadius:2, background:T.railAcc, display:"block" }}/>Sanchalan HQ</div>
+        {hqStaff && <HqCompanySwitch me={me} cos={myCos} onSwitch={onSwitchCompany} switching={switching}/>}
         {DESKS.map(d => {
           const items = d.items.filter(can);
           if (!items.length) return null;
