@@ -18955,6 +18955,11 @@ const dict = {
   "fin_gstb.d_no_itc": "ITC nahi lena",
   "fin_gstb.drop": "GST bill hatao",
   "fin_gstb.petty_edit_hint": "Rakam badli to GST bill nayi rakam par (GST shamil maan kar) apne aap badlega",
+  "fin_gstb.bill_total": "Bill ka total",
+  "fin_gstb.paid_same": "Poora bill diya",
+  "fin_gstb.paid_less": "Bill se {amt} kam diya (round-off / chhoot)",
+  "fin_gstb.paid_more": "Bill se {amt} zyada diya",
+  "fin_gstb.paid_far": "Diya aur bill me ₹{max} se zyada farak — bill ki rakam ya GST % dobara dekho",
 };
 
 export default dict;
