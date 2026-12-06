@@ -260,6 +260,8 @@ const dict = {
   "app.rmc_sub":                                              "प्लांट का प्रोडक्शन — ऑर्डर, चालान, साइट पर एक्सेप्ट",
   "app.saas_admin":                                            "सास एडमिन",
   "app.saas_leads":                                            "सास लीड्स",
+  "app.nav_modules":                                           "मॉड्यूल",
+  "app.nav_all_leads":                                         "सब लीड्स",
   "app.sahayak_ai":                                            "सहायक एआई",
   "app.sahayak_ai_kuch_bhi_poochein":                          "सहायक एआई — कुछ भी पूछें",
   "app.sales_pipeline":                                        "सेल्स पाइपलाइन",

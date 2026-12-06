@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from "react";
 import PickSelect from "../components/PickSelect";
 import api, { getUser } from "../config/api";
+import { LEAD_STAGES } from "./saas/desks";
 
 // ── ICONS ───────────────────────────────────────────────────────
 const Ic = ({ d, size = 18, color = "currentColor", sw = 1.8 }) => (
@@ -45,14 +46,17 @@ const T = {
 };
 
 // ── SaaS SALES PIPELINE ─────────────────────────────────────────
-const STAGES = [
-  { id:"new",       label:"New",       c:T.blu, bg:T.bluL, brd:T.bluM },
-  { id:"contacted", label:"Contacted", c:T.pur, bg:T.purL, brd:T.purM },
-  { id:"demo",      label:"Demo",      c:T.amb, bg:T.ambL, brd:T.ambM },
-  { id:"trial",     label:"Trial",     c:T.cyn, bg:T.cynL, brd:T.cynM },
-  { id:"won",       label:"Won",       c:T.grn, bg:T.grnL, brd:T.grnM },
-  { id:"lost",      label:"Lost",      c:T.slt, bg:T.sltL, brd:T.b2  },
-];
+// Stage ki list saas/desks.js me (app ke sidebar ka "SaaS Leads" dropdown bhi
+// wahi dikhata hai); yahan sirf rang.
+const STAGE_C = {
+  new:       { c:T.blu, bg:T.bluL, brd:T.bluM },
+  contacted: { c:T.pur, bg:T.purL, brd:T.purM },
+  demo:      { c:T.amb, bg:T.ambL, brd:T.ambM },
+  trial:     { c:T.cyn, bg:T.cynL, brd:T.cynM },
+  won:       { c:T.grn, bg:T.grnL, brd:T.grnM },
+  lost:      { c:T.slt, bg:T.sltL, brd:T.b2  },
+};
+const STAGES = LEAD_STAGES.map(s => ({ id: s.id, label: s.label, ...(STAGE_C[s.id] || STAGE_C.lost) }));
 const STAGE_MAP = Object.fromEntries(STAGES.map(s => [s.id, s]));
 const PRIORITIES = ["High", "Medium", "Low"];
 const PRIO_C = { High:T.red, Medium:T.amb, Low:T.slt };
@@ -115,7 +119,8 @@ function TextInput(props){ return <input {...props} style={{ ...inputStyle, ...(
 function Select({ value, onChange, children, style:sx }){ return <PickSelect value={value||""} onChange={onChange} style={{ ...inputStyle, cursor:"pointer", ...(sx||{}) }}>{children}</PickSelect>; }
 
 // ─────────────────────────────────────────────────────────────────
-export default function SaaSLeadsModule() {
+// stage: sidebar ke dropdown se chuna stage (null = sab). onStage(null) = sab dikhao.
+export default function SaaSLeadsModule({ stage = null, onStage } = {}) {
   const user = getUser();
   // HQ team: dekhna = leads.view, badalna = leads.work (server bhi yahi jaanchta hai).
   const hqPerms = user?.hq?.perms || [];
@@ -185,6 +190,7 @@ export default function SaaSLeadsModule() {
   }
 
   const filtered = leads.filter(l => {
+    if (stage && l.stage !== stage) return false;
     if (!q.trim()) return true;
     const s = q.toLowerCase();
     return [l.name, l.company, l.phone, l.email].some(v => (v||"").toLowerCase().includes(s));
@@ -213,7 +219,7 @@ export default function SaaSLeadsModule() {
               style={{ ...inputStyle, width:200, padding:"8px 11px 8px 30px", background:T.surface }}/>
           </div>
           <div style={{ display:"flex", background:T.surface, border:`1px solid ${T.b1}`, borderRadius:8, overflow:"hidden" }}>
-            <button onClick={()=>setView("kanban")} title="Board" style={{ padding:"8px 10px", border:"none", cursor:"pointer", background: view==="kanban"?T.bluL:"transparent", display:"flex" }}><IcGrid size={15} color={view==="kanban"?T.blu:T.t4}/></button>
+            <button onClick={()=>{ setView("kanban"); if (stage && onStage) onStage(null); }} title="Board" style={{ padding:"8px 10px", border:"none", cursor:"pointer", background: view==="kanban"?T.bluL:"transparent", display:"flex" }}><IcGrid size={15} color={view==="kanban"?T.blu:T.t4}/></button>
             <button onClick={()=>setView("list")} title="List" style={{ padding:"8px 10px", border:"none", cursor:"pointer", background: view==="list"?T.bluL:"transparent", display:"flex" }}><IcList size={15} color={view==="list"?T.blu:T.t4}/></button>
           </div>
           <Btn variant="ghost" color={T.t2} onClick={load}><IcRefresh size={14}/></Btn>
@@ -230,9 +236,20 @@ export default function SaaSLeadsModule() {
         <StatCard label="Needs Action" value={(stats?.byStage?.new?.count||0)} sub="new, untouched" color={T.cyn} Icon={IcCal}/>
       </div>
 
+      {stage && STAGE_MAP[stage] && (
+        <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:12 }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"5px 11px", borderRadius:20, fontSize:12, fontWeight:700,
+            color:STAGE_MAP[stage].c, background:STAGE_MAP[stage].bg, border:`1px solid ${STAGE_MAP[stage].brd}` }}>
+            <span style={{ width:7, height:7, borderRadius:4, background:STAGE_MAP[stage].c }}/>
+            {STAGE_MAP[stage].label} · {filtered.length}
+          </span>
+          {onStage && <button onClick={()=>onStage(null)} style={{ border:"none", background:"none", color:T.t3, fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>Show all</button>}
+        </div>
+      )}
+
       {loading ? (
         <div style={{ padding:60, textAlign:"center", color:T.t4, fontSize:13 }}>Loading pipeline…</div>
-      ) : view === "kanban" ? (
+      ) : (view === "kanban" && !stage) ? (
         <KanbanView leads={filtered} onOpen={setSel} onMove={(id,stage)=>patchLead(id,{stage},"Moved to "+STAGE_MAP[stage].label)}/>
       ) : (
         <ListView leads={filtered} onOpen={setSel}/>

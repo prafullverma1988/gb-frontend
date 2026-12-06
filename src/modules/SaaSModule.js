@@ -9,7 +9,7 @@ import { useState, useEffect, useCallback } from "react";
 import PickSelect from "../components/PickSelect";
 import { BundleView, TicketBadge, fmtTicketTime } from "./shared/TicketBundle";
 import { apiFetch, T, fmtDate, fmtDateTime, fmtNum, fmtMoney,
-         IcBuilding, IcUsers, IcTrend, IcPlus, IcX, IcChk,
+         IcBuilding, IcUsers, IcPlus, IcX, IcChk,
          IcRefresh, IcLock, IcClip, IcDownload, IcShield, IcSearch, IcActivity,
          IcDollar, IcCog, IcChevR, IcChevL, IcFilter, IcLogin, th, td } from "./saas/tokens";
 import { Toast, Toggle, StatCard, Badge, Btn, EmptyState, TableHeader, PageHeader } from "./saas/ui";
@@ -22,6 +22,7 @@ import TabCompanies from "./saas/Companies";
 import TeamDesk from "./saas/team/TeamDesk";
 import SaaSLeadsModule from "./SaaSLeadsModule";
 import { useHqAccess, hqCan, HqContext } from "./saas/hq";
+import { DESKS, ALL_DESK_ITEMS as ALL_ITEMS, deskOpen } from "./saas/desks";
 
 
 // ════════════════════════════════════════════════════════════════════════
@@ -1660,45 +1661,9 @@ function TabBugInbox() {
 //   CRM & Health -> deleted. Its churn/health lists duplicated the Dashboard;
 //                   its genuinely useful half (scheduler, email queue, auto-email
 //                   toggle) moved onto the Dashboard as Platform Ops.
-// Pehle upar 13 tab ki patti thi aur sab kuch sirf super_admin ka. Ab bayen
-// gehra rail, kaam ke hisaab se desk (Sales, Customers, Billing, Onboarding,
-// Support, Platform, Team). Har item ki ek permission (backend
-// utils/saasAccess.js) — jo nahi khulega wo dikhta hi nahi. `global` = poore
-// platform ka jod; sirf "sab companies" wale member ko.
-const DESKS = [
-  { grp: null, items: [
-    { id:"stats",     label:"Dashboard",        Icon:IcTrend,    perm:"dashboard.view", global:true },
-  ]},
-  { grp: "SALES", items: [
-    { id:"leads",     label:"Leads",            Icon:IcFilter,   perm:"leads.view" },
-    { id:"partners",  label:"Partners",         Icon:IcUsers,    perm:"partners.view" },
-  ]},
-  { grp: "CUSTOMERS", items: [
-    { id:"customers", label:"Customers",        Icon:IcDollar,   perm:"customers.view" },
-    { id:"companies", label:"Companies",        Icon:IcBuilding, perm:"companies.view" },
-    { id:"users",     label:"All Users",        Icon:IcUsers,    perm:"companies.view" },
-  ]},
-  { grp: "BILLING", items: [
-    { id:"aibilling", label:"AI Billing",       Icon:IcDollar,   perm:"billing.view", global:true },
-  ]},
-  { grp: "ONBOARDING", items: [
-    { id:"golive",    label:"Go-Live",          Icon:IcChk,      perm:"onboarding.view" },
-    { id:"sanchalan", label:"Demo / Internal",  Icon:IcLock,     perm:"demo.view" },
-  ]},
-  { grp: "SUPPORT", items: [
-    { id:"bugs",      label:"Tickets",          Icon:IcShield,   perm:"support.view", badge:"tickets" },
-    { id:"kbgaps",    label:"KB Gaps",          Icon:IcClip,     perm:"kb.view" },
-    { id:"features",  label:"Feature Requests", Icon:IcClip,     perm:"requests.view" },
-  ]},
-  { grp: "PLATFORM", items: [
-    { id:"aimodels",  label:"AI Models",        Icon:IcCog,      perm:"platform.view" },
-    { id:"audit",     label:"Audit Logs",       Icon:IcActivity, perm:"audit.view", global:true },
-  ]},
-  { grp: "TEAM", items: [
-    { id:"team",      label:"Team",             Icon:IcUsers,    perm:"team.view" },
-  ]},
-];
-const ALL_ITEMS = DESKS.flatMap(d => d.items);
+// Desk ki list (permission ke saath) saas/desks.js me — app ka sidebar bhi wahi
+// padhta hai. HQ staff ko yahan bayan rail; super admin ko app ke sidebar ka
+// "SaaS Admin" dropdown (tab ye panel `desk` / `onDesk` se chalta hai).
 
 const SH = {
   // App ke andar (super_admin) content-area ki poori uchaai; HQ staff ko poori screen.
@@ -1712,11 +1677,16 @@ const SH = {
   top: { height:52, flexShrink:0, background:T.surface, borderBottom:`1px solid ${T.b1}`, display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 20px", gap:12 },
 };
 
-export default function SaaSModule({ hqStaff = false, onLogout }) {
+export default function SaaSModule({ hqStaff = false, onLogout, desk = null, onDesk, rail = false }) {
   const { hq, ready } = useHqAccess();
-  const can = useCallback((it) => hqCan(hq, it.perm) && (!it.global || (hq && hq.scope === "all")), [hq]);
+  // App ke andar (super admin): desk app ke haath me (sidebar ka "SaaS Admin"
+  // dropdown). Rail sirf tab jab sidebar icon-mode / chhoti screen (`rail`).
+  const controlled = !hqStaff && typeof onDesk === "function";
+  const embedded = controlled && !rail;
+  const can = useCallback((it) => deskOpen(hq, it), [hq]);
   const visible = ALL_ITEMS.filter(can);
-  const [tab, setTab]               = useState(null);
+  const [tabLocal, setTab]          = useState(null);
+  const tab = controlled ? desk : tabLocal;
   const [companies, setCompanies]   = useState([]);
   const [detailCompanyId, setDetailCompanyId] = useState(null);
   const [denied, setDenied]         = useState(null);   // {msg, n} — n badle to toast naya
@@ -1741,6 +1711,9 @@ export default function SaaSModule({ hqStaff = false, onLogout }) {
     return () => clearInterval(t);
   }, [hq]);
 
+  // Sidebar se doosra desk chuna → khula company page band.
+  useEffect(() => { setDetailCompanyId(null); }, [desk]);
+
   // Server ka "ye tumhare role me nahi" — ek saaf toast (tokens.js apiFetch bhejta hai).
   useEffect(() => {
     const on = (e) => setDenied((d) => ({ msg: e.detail && e.detail.message ? e.detail.message : "Ye kaam aapke role me nahi hai.", n: (d ? d.n : 0) + 1 }));
@@ -1749,7 +1722,7 @@ export default function SaaSModule({ hqStaff = false, onLogout }) {
   }, []);
 
   const handleOpenDetail = (c) => setDetailCompanyId(c.id);
-  const go = (id) => { setTab(id); setDetailCompanyId(null); };
+  const go = (id) => { if (controlled) onDesk(id); else setTab(id); setDetailCompanyId(null); };
   const cur = ALL_ITEMS.find(i => i.id === active);
 
   if (!ready && !hq) return <div style={{ padding:40, color:T.t3, fontSize:13 }}>Load ho raha hai…</div>;
@@ -1768,7 +1741,7 @@ export default function SaaSModule({ hqStaff = false, onLogout }) {
     <HqContext.Provider value={hq}>
     <div style={SH.root(hqStaff)}>
       {denied && <Toast key={denied.n} msg={denied.msg} type="error" onClose={() => setDenied(null)}/>}
-      <nav style={SH.rail}>
+      {!embedded && <nav style={SH.rail}>
         <div style={SH.brand}><span style={{ width:9, height:9, borderRadius:2, background:T.railAcc, display:"block" }}/>Sanchalan HQ</div>
         {DESKS.map(d => {
           const items = d.items.filter(can);
@@ -1795,7 +1768,7 @@ export default function SaaSModule({ hqStaff = false, onLogout }) {
             </button>
           )}
         </div>
-      </nav>
+      </nav>}
 
       <div style={{ flex:1, display:"flex", flexDirection:"column", minWidth:0 }}>
         <div style={SH.top}>

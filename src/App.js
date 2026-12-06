@@ -17,6 +17,7 @@ import ExpenseNudge from "./modules/tabs/ExpenseNudge";
 import SalaryNudge from "./modules/tabs/SalaryNudge";
 import { t, loadFullPack } from "./i18n";
 import { visiblePoll } from "./utils/poll";
+import { DESKS, deskOpen, hqOf, LEAD_STAGES } from "./modules/saas/desks";
 
 // ── LAZY + PRELOAD: shared promise so prefetch & React.lazy use same cache ──
 // When preload() resolves, React.lazy gets already-resolved promise = NO spinner
@@ -200,6 +201,7 @@ const IcMargin=(p)=><Ic {...p} d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l
 const IcApprv =(p)=><Ic {...p} d="M22 11.08V12a10 10 0 11-5.93-9.14M22 4L12 14.01l-3-3"/>;
 const IcCal   =(p)=><Ic {...p} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>;
 const IcFilter=(p)=><Ic {...p} d="M22 3H2l8 9.46V19l4 2v-8.54L22 3"/>;
+const IcGrid  =(p)=><Ic {...p} d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>;
 const IcStar  =(p)=><Ic {...p} d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
 const IcLock  =(p)=><Ic {...p} d="M19 11H5a2 2 0 00-2 2v7a2 2 0 002 2h14a2 2 0 002-2v-7a2 2 0 00-2-2zM7 11V7a5 5 0 0110 0v4"/>;
 const IcHelp  =(p)=><Ic {...p} d="M12 22a10 10 0 100-20 10 10 0 000 20zM9.09 9a3 3 0 015.83 1c0 2-3 3-3 3M12 17h.01"/>;
@@ -895,8 +897,25 @@ function ShortcutCheatsheet({onClose}){
 }
 
 // ── SIDEBAR ───────────────────────────────────────────────────────────
-function Sidebar({active,setActive,collapsed,setCollapsed,user,onLogout,enabledModules,isMobile,companies,onSwitchCompany,ticketCount,sahayakNotifCount=0,flagCount=0}){
+// Sanchalan Admin (super admin) ka sidebar teen dropdown me: Modules (company
+// ke module) / SaaS Admin (HQ ke desk) / SaaS Leads (pipeline stage). Pehle
+// SaaS kholne par andar ek aur rail aata tha aur screen chhoti ho jaati thi.
+const SAAS_NAV=["saas","saas-leads"];
+const navGrpOf=(id)=>id==="saas"?"saas":id==="saas-leads"?"leads":"mods";
+// Dropdown ka khulna/band — grid-rows 0fr→1fr se asli oonchai tak smooth.
+// Band hisse ke button Tab se na pakde jaayen, isliye inert.
+function NavCollapse({open,children}){
+  return(
+    <div style={{display:"grid",gridTemplateRows:open?"1fr":"0fr",opacity:open?1:0,transition:"grid-template-rows .3s cubic-bezier(.4,0,.2,1), opacity .22s ease"}}>
+      <div inert={!open} style={{overflow:"hidden",minHeight:0}}>{children}</div>
+    </div>
+  );
+}
+function Sidebar({active,setActive,collapsed,setCollapsed,user,onLogout,enabledModules,isMobile,companies,onSwitchCompany,ticketCount,sahayakNotifCount=0,flagCount=0,saasDesk=null,onSaasDesk,leadStage=null,onLeadStage}){
   const [showSwitcher,setShowSwitcher]=useState(false);
+  // Ek waqt me ek dropdown khula (accordion) — chalu page wala apne aap khulta hai.
+  const [openGrp,setOpenGrp]=useState(()=>navGrpOf(active));
+  useEffect(()=>{ setOpenGrp(navGrpOf(active)); },[active]);
   const [showCreateCo,setShowCreateCo]=useState(false);
   const [newCo,setNewCo]=useState({name:"",domain:"surya_ghar",city:""});
   const [creating,setCreating]=useState(false);
@@ -951,6 +970,75 @@ function Sidebar({active,setActive,collapsed,setCollapsed,user,onLogout,enabledM
   const mobileHidden = isMobile && collapsed;
   const handleNav=(id)=>{setActive(id); if(isMobile) setCollapsed(true);};
   const showLabel=isMobile||!collapsed;
+  // ── nav ke tukde (Modules ki list, SaaS desk, lead stage — sab ek jaise button) ──
+  const navBtn=({key,label,Icon,dot,isA,onClick,badge,bc,sc,inGroup})=>(
+    <button key={key} onClick={onClick} title={sc?`${label}  (Alt+${sc})`:label}
+      style={{width:"100%",display:"flex",alignItems:"center",gap:12,padding:(!isMobile&&collapsed)?"10px 0":isMobile?(inGroup?"11px 16px 11px 24px":"12px 16px"):(inGroup?"8px 14px 8px 22px":"9px 14px"),background:isA?"rgba(59,130,246,0.22)":"none",border:"none",cursor:"pointer",color:isA?"#fff":"rgba(255,255,255,0.65)",transition:"background .12s, color .12s",position:"relative",justifyContent:(!isMobile&&collapsed)?"center":"flex-start",borderLeft:isA&&showLabel?`3px solid #3B82F6`:"3px solid transparent",fontFamily:"inherit",textAlign:"left"}}
+      onMouseEnter={e=>{if(!isA){e.currentTarget.style.background="rgba(255,255,255,0.05)";e.currentTarget.style.color="#fff";}}}
+      onMouseLeave={e=>{if(!isA){e.currentTarget.style.background="none";e.currentTarget.style.color="rgba(255,255,255,0.65)";}}}
+    >
+      {Icon
+        ? <Icon size={isMobile?19:(inGroup?16:17)} color="currentColor"/>
+        : <span style={{width:isMobile?19:16,display:"flex",justifyContent:"center",flexShrink:0}}><span style={{width:8,height:8,borderRadius:4,background:dot}}/></span>}
+      {showLabel&&<span style={{fontSize:isMobile?14:(inGroup?12.5:13),fontWeight:isA?600:450,flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",letterSpacing:".1px"}}>{label}</span>}
+      {showLabel&&!isMobile&&sc&&!badge&&<span style={{fontSize:9,color:isA?"rgba(255,255,255,0.45)":"rgba(255,255,255,0.25)",fontWeight:500,fontVariantNumeric:"tabular-nums",flexShrink:0}}>{t("app.alt_sc", { sc })}</span>}
+      {showLabel&&badge&&<span style={{background:bc,color:"white",fontSize:typeof badge==="number"?9.5:8.5,fontWeight:700,padding:"2px 7px",borderRadius:10,letterSpacing:typeof badge==="number"?0:".3px",fontVariantNumeric:"tabular-nums",flexShrink:0}}>{badge}</span>}
+      {isA&&!showLabel&&<div style={{position:"absolute",right:0,top:"50%",transform:"translateY(-50%)",width:3,height:22,background:"#3B82F6",borderRadius:"2px 0 0 2px"}}/>}
+    </button>
+  );
+  const modItem=(item0)=>{
+    // Ticket badge, injected at render time because the nav array is
+    // static while the count is live. Whose count depends on who is
+    // looking: super_admin gets open cross-company BUGS on SaaS Admin,
+    // a company admin gets their own open QUERIES on Sahayak — the
+    // same ownership split the backend enforces.
+    const badgeTarget = user?.role==="super_admin" ? "saas" : "sahayak";
+    // Sahayak nav folds in the advisory Sahayak-stream count (nudges
+    // + insight digests, now separated out of the main bell); SaaS
+    // Admin keeps just the open-bug count.
+    const badgeCount = item0.id==="sahayak" ? ticketCount + sahayakNotifCount : ticketCount;
+    const item = (badgeCount>0 && item0.id===badgeTarget)
+      ? {...item0, badge:badgeCount, bc:"#DC2626"}
+      : (item0.id==="flags" && flagCount>0 ? {...item0, badge:flagCount, bc:"#DC2626"} : item0);
+    return navBtn({key:item.id,label:item.label,Icon:item.Icon,sc:item.sc,badge:item.badge,bc:item.bc,
+      isA:active===item.id,onClick:()=>handleNav(item.id),inGroup:saasMode});
+  };
+  const modGroups=(skip)=>NAV_GROUPS.map((grp,gi)=>{
+    const visibleItems=grp.items.filter(item=>isVisible(item.id)&&!skip.includes(item.id));
+    if(!visibleItems.length) return null;
+    return(
+      <div key={gi}>
+        {grp.section&&showLabel&&(
+          <div style={{color:"rgba(255,255,255,0.3)",fontSize:9,fontWeight:700,letterSpacing:"1.3px",textTransform:"uppercase",padding:saasMode?"12px 22px 5px":(gi>0?"16px 18px 6px":"6px 18px 6px")}}>{grp.section}</div>
+        )}
+        {visibleItems.map(modItem)}
+      </div>
+    );
+  });
+  // ── Sanchalan Admin: teen dropdown (icon-mode me purani seedhi list) ──
+  const saasMode=showLabel&&isVisible("saas")&&typeof onSaasDesk==="function";
+  const hqMe=hqOf(user);
+  // "leads" desk = SaaS Leads module hi — wo apne dropdown me hai.
+  const deskGroups=saasMode?DESKS.map(d=>({grp:d.grp,items:d.items.filter(it=>it.id!=="leads"&&deskOpen(hqMe,it))})).filter(d=>d.items.length):[];
+  const effDesk=deskGroups.some(d=>d.items.some(it=>it.id===saasDesk))?saasDesk:(deskGroups[0]?.items[0]?.id||null);
+  const pickDesk=(id)=>{onSaasDesk(id); if(isMobile) setCollapsed(true);};
+  const pickStage=(st)=>{onLeadStage(st); if(isMobile) setCollapsed(true);};
+  const subHead={color:"rgba(255,255,255,0.28)",fontSize:8.5,fontWeight:700,letterSpacing:"1.2px",textTransform:"uppercase",padding:"10px 22px 3px"};
+  const grpHead=(g,label,Icon,badge)=>{
+    const open=openGrp===g;
+    const here=navGrpOf(active)===g;
+    return(
+      <button onClick={()=>setOpenGrp(o=>o===g?null:g)} aria-expanded={open}
+        style={{width:"100%",display:"flex",alignItems:"center",gap:10,padding:isMobile?"12px 16px":"10px 14px",marginTop:g==="mods"?0:4,background:open?"rgba(255,255,255,0.04)":"none",border:"none",borderTop:g==="mods"?"none":"1px solid rgba(255,255,255,0.07)",borderLeft:"3px solid transparent",cursor:"pointer",color:here?"#fff":"rgba(255,255,255,0.8)",fontFamily:"inherit",textAlign:"left",transition:"background .15s"}}
+        onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,0.07)";}}
+        onMouseLeave={e=>{e.currentTarget.style.background=open?"rgba(255,255,255,0.04)":"none";}}>
+        <Icon size={16} color={here?"#60A5FA":"currentColor"}/>
+        <span style={{flex:1,fontSize:12.5,fontWeight:700,letterSpacing:".2px",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{label}</span>
+        {badge>0&&!open&&<span style={{background:"#DC2626",color:"#fff",fontSize:9.5,fontWeight:700,padding:"2px 7px",borderRadius:10,fontVariantNumeric:"tabular-nums",flexShrink:0}}>{badge}</span>}
+        <span style={{display:"flex",flexShrink:0,opacity:.55,transition:"transform .3s cubic-bezier(.4,0,.2,1)",transform:open?"rotate(0deg)":"rotate(-90deg)"}}><IcDown size={13} color="currentColor"/></span>
+      </button>
+    );
+  };
   return(<>
     {isMobile&&!collapsed&&<div onClick={()=>setCollapsed(true)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",zIndex:199,transition:"opacity 0.2s"}}/>}
     <div style={{
@@ -1031,47 +1119,29 @@ function Sidebar({active,setActive,collapsed,setCollapsed,user,onLogout,enabledM
         )}
       </div>
       <nav style={{flex:1,padding:"8px 0 12px",overflowY:"auto"}}>
-        {NAV_GROUPS.map((grp,gi)=>{
-          const visibleItems=grp.items.filter(item=>isVisible(item.id));
-          const showLabel=isMobile||!collapsed;
-          if(!visibleItems.length) return null;
-          return(
-            <div key={gi}>
-              {grp.section&&showLabel&&(
-                <div style={{color:"rgba(255,255,255,0.3)",fontSize:9,fontWeight:700,letterSpacing:"1.3px",textTransform:"uppercase",padding:gi>0?"16px 18px 6px":"6px 18px 6px"}}>{grp.section}</div>
-              )}
-              {visibleItems.map(item0=>{
-                // Ticket badge, injected at render time because the nav array is
-                // static while the count is live. Whose count depends on who is
-                // looking: super_admin gets open cross-company BUGS on SaaS Admin,
-                // a company admin gets their own open QUERIES on Sahayak — the
-                // same ownership split the backend enforces.
-                const badgeTarget = user?.role==="super_admin" ? "saas" : "sahayak";
-                // Sahayak nav folds in the advisory Sahayak-stream count (nudges
-                // + insight digests, now separated out of the main bell); SaaS
-                // Admin keeps just the open-bug count.
-                const badgeCount = item0.id==="sahayak" ? ticketCount + sahayakNotifCount : ticketCount;
-                const item = (badgeCount>0 && item0.id===badgeTarget)
-                  ? {...item0, badge:badgeCount, bc:"#DC2626"}
-                  : (item0.id==="flags" && flagCount>0 ? {...item0, badge:flagCount, bc:"#DC2626"} : item0);
-                const isA=active===item.id;
-                return(
-                  <button key={item.id} onClick={()=>handleNav(item.id)} title={item.sc?`${item.label}  (Alt+${item.sc})`:item.label}
-                    style={{width:"100%",display:"flex",alignItems:"center",gap:12,padding:(!isMobile&&collapsed)?"10px 0":isMobile?"12px 16px":"9px 14px",background:isA?"rgba(59,130,246,0.22)":"none",border:"none",cursor:"pointer",color:isA?"#fff":"rgba(255,255,255,0.65)",transition:"background .12s, color .12s",position:"relative",justifyContent:(!isMobile&&collapsed)?"center":"flex-start",borderLeft:isA&&showLabel?`3px solid #3B82F6`:"3px solid transparent",fontFamily:"inherit",textAlign:"left"}}
-                    onMouseEnter={e=>{if(!isA){e.currentTarget.style.background="rgba(255,255,255,0.05)";e.currentTarget.style.color="#fff";}}}
-                    onMouseLeave={e=>{if(!isA){e.currentTarget.style.background="none";e.currentTarget.style.color="rgba(255,255,255,0.65)";}}}
-                  >
-                    <item.Icon size={isMobile?19:17} color="currentColor"/>
-                    {showLabel&&<span style={{fontSize:isMobile?14:13,fontWeight:isA?600:450,flex:1,whiteSpace:"nowrap",letterSpacing:".1px"}}>{item.label}</span>}
-                    {showLabel&&!isMobile&&item.sc&&!item.badge&&<span style={{fontSize:9,color:isA?"rgba(255,255,255,0.45)":"rgba(255,255,255,0.25)",fontWeight:500,fontVariantNumeric:"tabular-nums",flexShrink:0}}>{t("app.alt_sc", { sc: item.sc })}</span>}
-                    {showLabel&&item.badge&&<span style={{background:item.bc,color:"white",fontSize:typeof item.badge==="number"?9.5:8.5,fontWeight:700,padding:"2px 7px",borderRadius:10,letterSpacing:typeof item.badge==="number"?0:".3px",fontVariantNumeric:"tabular-nums",flexShrink:0}}>{item.badge}</span>}
-                    {isA&&!showLabel&&<div style={{position:"absolute",right:0,top:"50%",transform:"translateY(-50%)",width:3,height:22,background:"#3B82F6",borderRadius:"2px 0 0 2px"}}/>}
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
+        {saasMode ? (<>
+          {grpHead("mods",t("app.nav_modules"),IcGrid,0)}
+          <NavCollapse open={openGrp==="mods"}>{modGroups(SAAS_NAV)}</NavCollapse>
+          {deskGroups.length>0&&<>
+            {grpHead("saas",t("app.saas_admin"),IcStar,ticketCount)}
+            <NavCollapse open={openGrp==="saas"}>{deskGroups.map(d=>(
+              <div key={d.grp||"top"}>
+                {d.grp&&<div style={subHead}>{d.grp}</div>}
+                {d.items.map(it=>navBtn({key:"d-"+it.id,label:it.label,Icon:it.Icon,inGroup:true,
+                  isA:active==="saas"&&effDesk===it.id,onClick:()=>pickDesk(it.id),
+                  badge:(it.badge==="tickets"&&ticketCount>0)?ticketCount:null,bc:"#DC2626"}))}
+              </div>
+            ))}<div style={{height:6}}/></NavCollapse>
+          </>}
+          {isVisible("saas-leads")&&<>
+            {grpHead("leads",t("app.saas_leads"),IcFilter,0)}
+            <NavCollapse open={openGrp==="leads"}>
+              {[{id:null,label:t("app.nav_all_leads"),Icon:IcFilter},...LEAD_STAGES].map(st=>navBtn({key:"l-"+(st.id||"all"),label:st.label,Icon:st.Icon,dot:st.dot,inGroup:true,
+                isA:active==="saas-leads"&&(leadStage||null)===st.id,onClick:()=>pickStage(st.id)}))}
+              <div style={{height:6}}/>
+            </NavCollapse>
+          </>}
+        </>) : modGroups([])}
       </nav>
     </div>
   </>);
@@ -1962,6 +2032,12 @@ function App(){
   const [companies,setCompanies]=useState(()=>getCompanies());
   const [switching,setSwitching]=useState(false);
   const [nav,setNav]=useState("projects");
+  // Sanchalan Admin sidebar: SaaS Admin ka chuna desk + SaaS Leads ka stage (null = sab).
+  // "leads" desk = SaaS Leads module (dashboard ka "aaj ka kaam" bhi wahan bhejta hai).
+  const [saasDesk,setSaasDesk]=useState(null);
+  const [leadStage,setLeadStage]=useState(null);
+  const openSaasDesk=useCallback((id)=>{ if(id==="leads"){ setLeadStage(null); setNav("saas-leads"); return; } setSaasDesk(id); setNav("saas"); },[]);
+  const openLeadStage=useCallback((st)=>{ setLeadStage(st); setNav("saas-leads"); },[]);
   // TopBar ka ↻ — badalne par chalu module dobara banta hai (apna data naya mangta hai).
   const [refreshKey,setRefreshKey]=useState(0);
   // Module badalna = ek kadam; browser Back pichhle module par le aata hai.
@@ -2410,8 +2486,8 @@ function App(){
     tenders:   guard("tenders",  "Tenders",        <TendersModule onOpenProject={(pid,tab)=>handleNotifNav("projects","/projects/"+pid+"/"+(tab||"overview"))}/>),
     settings:  <SettingsModule onOpenModule={openModuleAt}/>,
     profile:   <SettingsModule initialSection="profile" onOpenModule={openModuleAt}/>,
-    saas:     <SaaSModule/>,
-    "saas-leads": <SaaSLeadsModule/>,
+    saas:     <SaaSModule desk={saasDesk} onDesk={openSaasDesk} rail={collapsed||isMobile}/>,
+    "saas-leads": <SaaSLeadsModule stage={leadStage} onStage={openLeadStage}/>,
     sahayak:  <SahayakModule onNavigate={handleNotifNav} onNotifCount={setSahayakNotifCount} fromScreen={sahayakFrom}/>,
   };
 
@@ -2439,7 +2515,7 @@ function App(){
         <div style={{width:32,height:32,border:"3px solid rgba(255,255,255,0.15)",borderTopColor:"#3B82F6",borderRadius:"50%",animation:"spin .7s linear infinite"}}/>
         <div style={{color:"white",fontSize:14,fontWeight:600}}>{t("app.switching_company")}</div>
       </div>}
-      {!hideAppShell && !isMobile && <Sidebar active={nav} setActive={setNav} collapsed={collapsed} setCollapsed={setCollapsed} user={user} onLogout={handleLogout} enabledModules={enabledModules} isMobile={isMobile} companies={companies} onSwitchCompany={handleSwitchCompany} ticketCount={ticketCount} sahayakNotifCount={sahayakNotifCount} flagCount={flagCount}/>}
+      {!hideAppShell && !isMobile && <Sidebar active={nav} setActive={setNav} collapsed={collapsed} setCollapsed={setCollapsed} user={user} onLogout={handleLogout} enabledModules={enabledModules} isMobile={isMobile} companies={companies} onSwitchCompany={handleSwitchCompany} ticketCount={ticketCount} sahayakNotifCount={sahayakNotifCount} flagCount={flagCount} saasDesk={saasDesk} onSaasDesk={openSaasDesk} leadStage={leadStage} onLeadStage={openLeadStage}/>}
       <div style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
         {!hideAppShell && <TopBar title={page.title} sub={page.sub} onNav={setNav} onRefresh={()=>setRefreshKey(k=>k+1)} collapsed={collapsed} setCollapsed={setCollapsed} alertCount={0} user={user} onLogout={handleLogout} onSearch={()=>setShowSearch(true)} onCheatsheet={()=>setShowCheatsheet(true)} onNotificationNav={handleNotifNav} isMobile={isMobile}/>}
         <div style={{flex:1,overflowY:"auto",paddingBottom:isMobile&&!hideAppShell?68:0}}>
