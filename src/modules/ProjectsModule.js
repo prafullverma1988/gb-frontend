@@ -1393,7 +1393,7 @@ function ProjectSettingsModal({project, onClose, onUpdated, onDeleted}){
             <div style={{display:"flex",flexDirection:"column",gap:14}}>
               <div style={{fontSize:13,fontWeight:700,color:T.t1,marginBottom:4}}>{t("project_detail.team_roles")}</div>
               <div>
-                {lbl("Project Manager (PM)")}
+                {lbl(t("sitef.pm_label"))}
                 <div style={{display:"flex",flexDirection:"column",gap:6}}>
                   {TEAM.map(t=>(
                     <button key={t.id} onClick={()=>upd("pm_name",t.name)}
