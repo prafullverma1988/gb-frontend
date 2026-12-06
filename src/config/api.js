@@ -240,7 +240,7 @@ const authPost = async (path, body) => {
   const offline = offlineNow();
   const aborted = !!(last && last.name === "AbortError");
   return { success: false, _network: true, _offline: offline, _aborted: aborted,
-    message: t(offline ? "login.net_band" : aborted ? "login.net_slow" : "login.net_fail") };
+    message: offline ? t("login.net_band") : aborted ? t("login.net_slow") : t("login.net_fail") };
 };
 const authSave = (data) => { if (data && data.success && data.token) saveAuth(data.token, data.user, data.companies); return data; };
 
