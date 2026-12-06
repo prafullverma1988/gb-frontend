@@ -242,7 +242,9 @@ function MemberDrawer({ mode, member, members, roles, catalogue, hq, meId, canMa
     const r = await apiFetch(isAdd ? "/saas-admin/team/members" : "/saas-admin/team/members/" + member.id, { method: isAdd ? "POST" : "PATCH", body });
     setBusy(false);
     if (!r.success) return onError(r.message || "Save nahi hua");
-    if (isAdd) { setCreds({ ...r.data.credentials, name: r.data.name }); onDone(r.message || "Member jud gaya"); }
+    // Mobile ka Sanchalan Admin wala login pehle se tha → wahi juda; naya password nahi bana.
+    if (isAdd && r.data && r.data.existing) { onDone(r.message || "Member jud gaya"); onClose(); }
+    else if (isAdd) { setCreds({ ...r.data.credentials, name: r.data.name, others: r.data.others || 0 }); onDone(r.message || "Member jud gaya"); }
     else { onDone(r.message || "Save ho gaya"); onClose(); }
   };
 
@@ -264,7 +266,7 @@ function MemberDrawer({ mode, member, members, roles, catalogue, hq, meId, canMa
         <div style={{ padding: "16px 20px", borderBottom: `1px solid ${T.b1}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>
             <div style={{ fontSize: 15, fontWeight: 800, color: T.t1 }}>{isAdd ? "Naya member" : member.name}</div>
-            <div style={S.muted}>{isAdd ? "Naya login banega — Sanchalan HQ me, kisi customer company me nahi." : (member.role_name || "") + (member.phone ? " · " + member.phone : "")}</div>
+            <div style={S.muted}>{isAdd ? "Mobile ka Sanchalan Admin me login pehle se ho to wahi judega; warna naya login banega. Customer company ke login nahi badalte." : (member.role_name || "") + (member.phone ? " · " + member.phone : "")}</div>
           </div>
           <button onClick={onClose} style={{ border: "none", background: "none", cursor: "pointer", display: "flex" }}><IcX size={18} color={T.t3} /></button>
         </div>
@@ -275,9 +277,10 @@ function MemberDrawer({ mode, member, members, roles, catalogue, hq, meId, canMa
               <div style={{ fontSize: 13, fontWeight: 700, color: T.t1, marginBottom: 8 }}>{creds.name} ka login</div>
               <div style={{ fontSize: 13, color: T.t2, lineHeight: 1.8 }}>Mobile: <b>{creds.mobile}</b><br />Password: <b>{creds.password}</b></div>
               <div style={{ ...S.muted, marginTop: 8 }}>Ye member ko khud batao. Pehle login par naya password banana zaroori hai. Ye password dobara nahi dikhega.</div>
+              {creds.others > 0 && <div style={{ ...S.muted, marginTop: 6 }}>Is mobile ke {creds.others} aur company me alag login hain — wo waise hi rahenge. Login ke baad company list me "Sanchalan Admin" select karein.</div>}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
-              <Btn onClick={() => { try { navigator.clipboard.writeText(`Sanchalan HQ login\nMobile: ${creds.mobile}\nPassword: ${creds.password}\nPehle login par naya password banana hoga.`); } catch (_) { /* clipboard band */ } }}><IcChk size={13} />Copy karo</Btn>
+              <Btn onClick={() => { try { navigator.clipboard.writeText(`Sanchalan Admin login\nMobile: ${creds.mobile}\nPassword: ${creds.password}\nPehle login par naya password banana hoga.`); } catch (_) { /* clipboard band */ } }}><IcChk size={13} />Copy karo</Btn>
               <Btn variant="ghost" color={T.t2} onClick={onClose}>Band karo</Btn>
             </div>
           </div>
