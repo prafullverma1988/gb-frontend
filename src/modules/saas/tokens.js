@@ -9,10 +9,10 @@ import { API_BASE } from "../../config/api";
 // this module stayed broken on ISPs that refuse that zone (see config/api.js).
 const API = API_BASE;
 const tok = () => localStorage.getItem("gb_token");
-// HQ team ka 403 (SAAS_*) — shell ek saaf toast dikhata hai ("tumhare role me
-// ye kaam nahi"), taaki khaali screen par koi atke nahi. Sirf load (GET) par:
-// badalne wale button apna error khud dikhate hain, warna do toast aate.
-// Jawab waisa hi lautta hai.
+// HQ team ka 403 (SAAS_*) load (GET) par CHUP — pehle har desk par "tumhare role
+// me ye kaam nahi" toast aata tha, jo member ko chidhata tha (6 Dec, Ajit). Ab har
+// screen wahi maangti/dikhati hai jo role me hai (hq.js hqCan / hqAll); kuch chhoot
+// jaaye to console me nishaan. Badalne wale button apna error khud dikhate hain.
 const apiFetch = (path, opts = {}) =>
   fetch(API + path, {
     ...opts,
@@ -20,7 +20,7 @@ const apiFetch = (path, opts = {}) =>
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   }).then(r => r.json()).then(j => {
     if (j && j.success === false && /^SAAS_/.test(j.code || "") && (!opts.method || opts.method === "GET")) {
-      try { window.dispatchEvent(new CustomEvent("saas:denied", { detail: { message: j.message, code: j.code } })); } catch (_) { /* purana browser */ }
+      try { console.warn("[saas] role me nahi:", path, j.code); } catch (_) { /* koi console nahi */ }
     }
     return j;
   });

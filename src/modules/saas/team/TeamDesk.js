@@ -300,7 +300,7 @@ function MemberDrawer({ mode, member, members, roles, catalogue, hq, meId, canMa
                 <span style={lbl}>Kis company par kaam karega</span>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   <div style={S.opt(f.scope === "all")} onClick={() => set("scope", "all")}><span>●</span><span><b>Sab companies</b><div style={S.muted}>Role ki har cheez har customer par.</div></span></div>
-                  <div style={S.opt(f.scope === "picked")} onClick={() => set("scope", "picked")}><span>●</span><span><b>Sirf chuni hui companies</b><div style={S.muted}>Platform ke jod (Dashboard, Audit) nahi dikhenge.</div></span></div>
+                  <div style={S.opt(f.scope === "picked")} onClick={() => set("scope", "picked")}><span>●</span><span><b>Sirf chuni hui companies</b><div style={S.muted}>Platform ka jod (Dashboard, billing ka total) nahi dikhega; Audit me sirf yahi companies.</div></span></div>
                 </div>
                 {f.scope === "picked" && <CompanyPicker picked={picked} setPicked={setPicked} />}
               </div>

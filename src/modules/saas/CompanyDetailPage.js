@@ -6,12 +6,14 @@ import { API, tok, apiFetch, T, fmtDate, fmtDateTime, fmtNum, fmtMoney, DOMAIN_L
          IcBuilding, IcUsers, IcPuzzle, IcX, IcDownload, IcShield,
          IcActivity, IcDollar, IcEdit, IcClip, IcChevL, IcFolder, IcLock, IcPlus, IcCog } from "./tokens";
 import { Toast, Toggle, StatCard, Badge, Btn, InputField, SelectField, EmptyState, TableHeader,
-         Page, Card, KpiGrid, Tabs, Chips, Toolbar, Skeleton, Callout, Modal, tb, inputBase } from "./ui";
+         Page, Card, KpiGrid, Tabs, Chips, Toolbar, Skeleton, Callout, Modal, Menu, tb, inputBase } from "./ui";
 import { BundleView, TicketBadge, fmtTicketTime } from "../shared/TicketBundle";
 import { AiModelsPanel, AiUsagePanel } from "./AiModels";
 import { ClientBilling } from "./AiBilling";
 import { CompanyGpsPanel } from "./CompanyGps";
 import ClientDocuments from "./ClientDocuments";
+import DeleteCompanyModal from "./DeleteCompany";
+import { useHq, hqCan } from "./hq";
 
 // Detail page ke chhote shared styles (sirf is file ke).
 const kvLabel = { fontSize:11.5, color:T.t4, marginBottom:3 };
@@ -386,6 +388,11 @@ function CompanyDetailPage({ companyId, onBack }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("overview");
+  // Role ke hisaab se: jo tab / button khulega wahi dikhe (server asli rok hai).
+  const hq = useHq();
+  const can = (k) => hqCan(hq, k);
+  const owner = !!(hq && hq.owner);
+  const [delOpen, setDelOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [noteText, setNoteText] = useState("");
   const [noteType, setNoteType] = useState("note");
@@ -405,10 +412,10 @@ function CompanyDetailPage({ companyId, onBack }) {
   const [delPwMsg, setDelPwMsg] = useState("");
   const [delPwSet, setDelPwSet] = useState(null);
   useEffect(() => {
-    if (!companyId) return;
+    if (!companyId || !owner) return;
     apiFetch("/saas-admin/companies/" + companyId + "/delete-password")
       .then(r => { if (r?.success) setDelPwSet(!!r.data.has_password); }).catch(() => {});
-  }, [companyId]);
+  }, [companyId, owner]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -507,21 +514,26 @@ function CompanyDetailPage({ companyId, onBack }) {
   const TABS_DET = [
     { id:"overview",    label:"Overview",            Icon:IcBuilding },
     { id:"subscription",label:"Subscription",        Icon:IcDollar   },
-    { id:"agreement",   label:"Agreement",           Icon:IcFolder   },
+    { id:"agreement",   label:"Agreement",           Icon:IcFolder,  perm:"customers.view" },
     { id:"users",       label:"Users",               Icon:IcUsers,   count: users.length },
     { id:"modules",     label:"Module Access",       Icon:IcPuzzle   },
-    { id:"bugs",        label:"Bugs",                Icon:IcShield   },
+    { id:"bugs",        label:"Bugs",                Icon:IcShield,  perm:"support.view" },
     { id:"audit",       label:"Activity",            Icon:IcActivity },
     { id:"features",    label:"Requests",            Icon:IcClip,    count: feature_requests.length },
     { id:"crm",         label:"Notes/CRM",           Icon:IcShield,  count: crm_notes.length },
-    { id:"aimodels",    label:"AI Models",           Icon:IcCog      },
-    { id:"aibilling",   label:"AI Billing",          Icon:IcDollar   },
-    { id:"gps",         label:"GPS",                 Icon:IcActivity },
-  ];
+    { id:"aimodels",    label:"AI Models",           Icon:IcCog,     perm:"platform.view" },
+    { id:"aibilling",   label:"AI Billing",          Icon:IcDollar,  perm:"billing.view" },
+    { id:"gps",         label:"GPS",                 Icon:IcActivity, perm:"onboarding.view" },
+  ].filter(x => !x.perm || can(x.perm));
+  const canDelete = owner || can("companies.toggle");
 
   return (
     <Page>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
+      {/* Band karne ke baad page taaza; delete ke baad company hi nahi rahi → list par wapas. */}
+      {delOpen && <DeleteCompanyModal company={company} onClose={() => setDelOpen(false)} setToast={setToast}
+        onDone={() => apiFetch("/saas-admin/companies/" + companyId + "/full-details")
+          .then(r => { if (r && r.success) setData(r.data); else onBack(); }).catch(() => onBack())}/>}
 
       {/* Back — is page ka EKLAUTA back (shell ki "‹ Company" patti hat gayi) */}
       <Btn variant="ghost" size="sm" onClick={onBack} style={{ marginLeft:-10, marginBottom:10, color:T.t3 }}>
@@ -544,14 +556,19 @@ function CompanyDetailPage({ companyId, onBack }) {
           {/* Company-scoped actions — all of these used to live in the Companies tab
               or as their own top-level tab with a company picker. */}
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-            <Btn variant="outline" size="sm" onClick={() => setShowEdit(true)}><IcEdit size={13}/> Edit</Btn>
-            <Btn variant="outline" size="sm" onClick={() => { setShowResetAdmin(true); setResetMobile(""); }}>Reset Admin Login</Btn>
-            <Btn variant="outline" size="sm" onClick={doExport} disabled={exporting}>
+            {can("companies.work") && <Btn variant="outline" size="sm" onClick={() => setShowEdit(true)}><IcEdit size={13}/> Edit</Btn>}
+            {can("companies.password") && <Btn variant="outline" size="sm" onClick={() => { setShowResetAdmin(true); setResetMobile(""); }}>Reset Admin Login</Btn>}
+            {can("companies.export") && <Btn variant="outline" size="sm" onClick={doExport} disabled={exporting}>
               <IcDownload size={13}/> {exporting ? "Exporting..." : "Export Data"}
-            </Btn>
-            <Btn variant="outline" size="sm" onClick={() => { setShowDelPw(true); setDelPw(""); setDelPwMsg(""); }}>
+            </Btn>}
+            {owner && <Btn variant="outline" size="sm" onClick={() => { setShowDelPw(true); setDelPw(""); setDelPwMsg(""); }}>
               🔑 Delete Password {delPwSet === null ? "" : delPwSet ? "· set hai" : "· set nahi"}
-            </Btn>
+            </Btn>}
+            {/* Company band / delete — roz ka kaam nahi, isliye list me nahi; yahan ⋯ me. */}
+            {canDelete && <Menu label="Company ke aur kaam" items={[
+              { label: "Band karo / Delete…", danger: true, onClick: () => setDelOpen(true),
+                title: "Band karna (data safe) ya hamesha ke liye delete — dono ka byora agle panne par" },
+            ]}/>}
           </div>
           <div style={{ paddingLeft:16, borderLeft:`1px solid ${T.b1}`, textAlign:"right" }}>
             <div style={{ fontSize:11.5, color:T.t4 }}>Health Score</div>

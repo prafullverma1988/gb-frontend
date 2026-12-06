@@ -12,7 +12,7 @@ import { useState, useEffect, useCallback } from "react";
 import { apiFetch, T, fmtDate, DOMAIN_LABELS,
          IcBuilding, IcRefresh, IcChk } from "./tokens";
 import { Toast, Badge, Btn, EmptyState, TableHeader, Page, Callout, Chips, SearchBox, Toolbar, Skeleton, tb } from "./ui";
-import DeleteCompanyModal from "./DeleteCompany";
+import { useHq, hqCan } from "./hq";
 
 const daysSince = (d) => {
   if (!d) return null;
@@ -37,7 +37,7 @@ export default function TabCompanies({ onOpenCompany }) {
   const [search, setSearch]   = useState("");
   const [toggling, setToggling] = useState(null);
   const [toast, setToast]     = useState(null);
-  const [delCompany, setDelCompany] = useState(null);
+  const canToggle = hqCan(useHq(), "companies.toggle");
 
   const load = useCallback(() => {
     setLoading(true);
@@ -72,7 +72,6 @@ export default function TabCompanies({ onOpenCompany }) {
     <Page title="Companies" sub="Service console — kis tenant me kya chal raha hai"
       actions={<Btn variant="outline" onClick={load} style={{ padding:"0 9px" }}><IcRefresh size={14}/></Btn>}>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
-      {delCompany && <DeleteCompanyModal company={delCompany} onClose={() => setDelCompany(null)} onDone={load} setToast={setToast}/>}
 
       {totalBugs > 0 && (
         <Callout tone="danger"
@@ -123,17 +122,13 @@ export default function TabCompanies({ onOpenCompany }) {
                 {/* Turning a company back ON is harmless, so it stays a one-click
                     toggle. Turning it off is a customer-visible outage, so it goes
                     through the same modal as delete, where the choice is explained. */}
-                {!c.is_active && (
+                {!c.is_active && canToggle && (
                   <button onClick={e => toggle(e, c)} disabled={toggling === c.id} title="Wapas chalu karo"
                     style={{ width:28, height:28, padding:0, borderRadius:7, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center",
                       border:`1px solid ${T.b2}`, background:T.surface, boxSizing:"border-box", flexShrink:0 }}>
                     <IcChk size={13} color={T.grn}/>
                   </button>
                 )}
-                <Btn variant="outline" size="sm" color={T.red} onClick={e => { e.stopPropagation(); setDelCompany(c); }}
-                  title="Company hatao — band karo ya hamesha ke liye delete">
-                  Delete
-                </Btn>
                 <Btn variant="outline" size="sm" onClick={e => { e.stopPropagation(); onOpenCompany && onOpenCompany(c); }} title="Open company">
                   Open
                 </Btn>

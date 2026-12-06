@@ -34,7 +34,7 @@ export const DESKS = [
   ]},
   { grp: "PLATFORM", items: [
     { id:"aimodels",  label:"AI Models",        Icon:IcCog,      perm:"platform.view" },
-    { id:"audit",     label:"Audit Logs",       Icon:IcActivity, perm:"audit.view", global:true },
+    { id:"audit",     label:"Audit Logs",       Icon:IcActivity, perm:"audit.view" },
   ]},
   { grp: "TEAM", items: [
     { id:"team",      label:"Team",             Icon:IcUsers,    perm:"team.view" },

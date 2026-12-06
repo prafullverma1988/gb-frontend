@@ -7,7 +7,7 @@ import { apiFetch, T, fmtDate, fmtNum, fmtMoney, fmtAmt, DOMAIN_LABELS,
          IcDollar, IcTrend, IcRefresh, IcChevL, IcDownload, IcBuilding } from "./tokens";
 import { Toast, StatCard, KpiGrid, Badge, Btn, InputField, SelectField, EmptyState, TableHeader, PageHeader, Page,
          Modal, Callout, Skeleton, Card, Chips, SearchBox, Toolbar, tb, lbl, inputBase } from "./ui";
-import DeleteCompanyModal from "./DeleteCompany";
+import { useHq, hqCan, hqAll } from "./hq";
 import ClientDocuments, { uploadDocFile } from "./ClientDocuments";
 import { openPdf, COMM_TYPES, commText } from "./Partners";
 import { todayISO } from "../../utils/today";
@@ -574,9 +574,11 @@ function DealModal({ sub, onClose, onSaved, setToast }) {
     commission_value: parseFloat(sub.commission_value) || 0,
   });
   const [saving, setSaving] = useState(false);
+  const canPartners = hqCan(useHq(), "partners.view");
   useEffect(() => {
+    if (!canPartners) return;
     apiFetch("/saas-admin/partners").then(res => { if (res.success) setPartners(res.data.filter(p => p.is_active)); });
-  }, []);
+  }, [canPartners]);
   const owner = partners.find(p => p.is_owner);
   const others = partners.filter(p => !p.is_owner);
   const opts = [{ value: "", label: `${owner ? owner.name : "Blackbox"} (direct)` }, ...others.map(p => ({ value: String(p.id), label: p.name }))];
@@ -871,7 +873,7 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
   const [allCompanies, setAllCompanies] = useState([]);
   const [assignCompanyId, setAssignCompanyId] = useState("");
   const [showAddCompany, setShowAddCompany] = useState(false);
-  const [delCompany, setDelCompany] = useState(null);
+  const canExport = hqCan(useHq(), "companies.export");
   const [showLifecycle, setShowLifecycle] = useState(false);
   const [showAddon, setShowAddon] = useState(false);
   const [showDeal, setShowDeal] = useState(false);
@@ -1011,9 +1013,7 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
               </div>
               <div style={{ display:"flex", alignItems:"center", gap:6, flexShrink:0 }}>
                 <Badge text={c.is_active ? "Active" : "Inactive"} color={c.is_active ? T.grn : T.red}/>
-                <Btn variant="outline" size="sm" title="Export all data (recovery file)" onClick={doExport}>⬇ Export</Btn>
-                <Btn variant="outline" size="sm" color={T.red} title="Company hatao — band karo ya hamesha ke liye delete"
-                  onClick={e => { e.stopPropagation(); setDelCompany(c); }}>Delete</Btn>
+                {canExport && <Btn variant="outline" size="sm" title="Export all data (recovery file)" onClick={doExport}>⬇ Export</Btn>}
               </div>
             </div>
             );
@@ -1190,7 +1190,6 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
       {showDeal && currentSub && <DealModal sub={currentSub} onClose={() => setShowDeal(false)} onSaved={load} setToast={setToast}/>}
       {editClient && <ClientFormModal initial={client} onClose={() => setEditClient(false)} onSaved={load} setToast={setToast}/>}
       {showAddCompany && <AddCompanyModal client={client} onClose={() => setShowAddCompany(false)} onSaved={load} setToast={setToast}/>}
-      {delCompany && <DeleteCompanyModal company={delCompany} onClose={() => setDelCompany(null)} onDone={load} setToast={setToast}/>}
       {showLifecycle && <LifecycleModal client={client} onClose={() => setShowLifecycle(false)} onSaved={load} setToast={setToast}/>}
       {showSub && <SubscriptionFormModal clientId={client.id} initial={showSub === "new" ? null : showSub} onClose={() => setShowSub(null)} onSaved={load} setToast={setToast}/>}
       {activateSub && (
@@ -1231,6 +1230,9 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
 // Was two tabs that showed the same tenants from two angles and never agreed.
 // Now one list: paying client on top, its companies nested underneath.
 function TabCustomers({ onOpenCompany }) {
+  const hq = useHq();
+  // Billing ka jod poore platform ka hai — sirf billing.view + "sab companies" wale ko.
+  const canBill = hqAll(hq, "billing.view");
   const [clients, setClients] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [overview, setOverview] = useState(null);
@@ -1247,7 +1249,7 @@ function TabCustomers({ onOpenCompany }) {
     setLoading(true);
     Promise.all([
       apiFetch("/saas-admin/clients"),
-      apiFetch("/saas-admin/billing/overview"),
+      canBill ? apiFetch("/saas-admin/billing/overview") : Promise.resolve({ success: false }),
       // Companies are shown nested under their client, so this tab owns both
       // levels now — the separate Companies tab is gone.
       apiFetch("/saas-admin/companies"),
@@ -1257,7 +1259,7 @@ function TabCustomers({ onOpenCompany }) {
       if (r3.success) setCompanies(r3.data || []);
       setLoading(false);
     }).catch(() => setLoading(false));
-  }, []);
+  }, [canBill]);
   useEffect(() => { load(); }, [load]);
 
   if (selId) return <ClientDetail clientId={selId} onBack={() => { setSelId(null); load(); }} onOpenCompany={onOpenCompany}/>;
@@ -1305,14 +1307,14 @@ function TabCustomers({ onOpenCompany }) {
       </>}>
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
 
-      {/* Billing KPIs */}
-      <KpiGrid min={190}>
+      {/* Billing KPIs — billing ka haq na ho to poori patti nahi (₹0 jhooth hota) */}
+      {canBill && <KpiGrid min={190}>
         <StatCard label="Active Subscriptions" value={fmtNum(kpi.active_subs)} sub={`${fmtNum(kpi.pending_subs)} pending activation`} Icon={IcDollar}/>
         <StatCard label="Annual Contract Value" value={"₹" + fmtMoney(kpi.active_acv)} sub={"live contracts, excl. GST" + (kpi.suspended_acv > 0 ? ` · excl. ₹${fmtMoney(kpi.suspended_acv)} suspended` : "")} Icon={IcTrend}/>
         <StatCard label="Collected" value={"₹" + fmtMoney(kpi.collected)} sub="all-time, incl. GST" Icon={IcChk}/>
         <StatCard label="Outstanding" value={"₹" + fmtMoney(kpi.outstanding)} sub={(kpi.overdue_count > 0 ? `${kpi.overdue_count} overdue · ₹${fmtMoney(kpi.overdue_amount)}` : "nothing overdue") + (kpi.outstanding_suspended > 0 ? ` · ₹${fmtMoney(kpi.outstanding_suspended)} from suspended clients` : "")} tone={kpi.overdue_count > 0 ? "danger" : undefined} Icon={IcActivity}/>
         <StatCard label="Partner settlement" value={"₹" + fmtMoney(kpi.partner_collect_due || 0)} sub={`partners se lena · dena ₹${fmtMoney(kpi.partner_pay_due || 0)}` + (kpi.partner_review > 0 ? ` · ${kpi.partner_review} dhyan` : "")} tone={kpi.partner_review > 0 ? "danger" : undefined} Icon={IcUsers}/>
-      </KpiGrid>
+      </KpiGrid>}
 
       {/* Billing-gap strip — customer live but nothing to bill against.
           Deliberately ABOVE the overdue strip: an unbilled customer is worse

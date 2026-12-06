@@ -36,6 +36,8 @@ export function useHqAccess() {
 }
 
 export const hqCan = (hq, key) => !!hq && (!!hq.owner || (hq.perms || []).includes(key));
+// Platform ka jod (billing overview, team activity…) — permission + "sab companies".
+export const hqAll = (hq, key) => hqCan(hq, key) && (!!hq.owner || hq.scope === "all");
 
 // Andar ke panne (company page, customers…) naazuk button chhupane ke liye.
 export const HqContext = createContext(null);

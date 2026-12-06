@@ -1540,7 +1540,6 @@ export default function SaaSModule({ hqStaff = false, onLogout, desk = null, onD
   const tab = controlled ? desk : tabLocal;
   const [companies, setCompanies]   = useState([]);
   const [detailCompanyId, setDetailCompanyId] = useState(null);
-  const [denied, setDenied]         = useState(null);   // {msg, n} — n badle to toast naya
   const [tickets, setTickets]       = useState(0);
   const me = (() => { try { return JSON.parse(localStorage.getItem("gb_user") || "null") || {}; } catch (_) { return {}; } })();
 
@@ -1565,12 +1564,6 @@ export default function SaaSModule({ hqStaff = false, onLogout, desk = null, onD
   // Sidebar se doosra desk chuna → khula company page band.
   useEffect(() => { setDetailCompanyId(null); }, [desk]);
 
-  // Server ka "ye tumhare role me nahi" — ek saaf toast (tokens.js apiFetch bhejta hai).
-  useEffect(() => {
-    const on = (e) => setDenied((d) => ({ msg: e.detail && e.detail.message ? e.detail.message : "Ye kaam aapke role me nahi hai.", n: (d ? d.n : 0) + 1 }));
-    window.addEventListener("saas:denied", on);
-    return () => window.removeEventListener("saas:denied", on);
-  }, []);
 
   const handleOpenDetail = (c) => setDetailCompanyId(c.id);
   const go = (id) => { if (controlled) onDesk(id); else setTab(id); setDetailCompanyId(null); };
@@ -1590,7 +1583,6 @@ export default function SaaSModule({ hqStaff = false, onLogout, desk = null, onD
   return (
     <HqContext.Provider value={hq}>
     <div style={SH.root(hqStaff)}>
-      {denied && <Toast key={denied.n} msg={denied.msg} type="error" onClose={() => setDenied(null)}/>}
       {!embedded && <nav style={SH.rail}>
         <div style={SH.brand}><span style={{ width:9, height:9, borderRadius:2, background:T.railAcc, display:"block" }}/>Sanchalan HQ</div>
         {DESKS.map(d => {
