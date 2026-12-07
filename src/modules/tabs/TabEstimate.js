@@ -3,6 +3,7 @@ import PickSelect from "../../components/PickSelect";
 import api, { API_BASE } from "../../config/api";
 import apiCache from "../../utils/apiCache";
 import SearchSelect from "../../components/SearchSelect";
+import { ManualInvoiceCustomer, ManualInvoiceLines, ManualInvoiceTotals, blankManualLine } from "./ManualInvoiceLines";
 import EstimateBuilderModal, { PROJ_CLIENT, customerOptions, pickCustomer } from "../EstimateBuilderModal";
 import { T, localYMD } from "../shared/tokens";
 import { PTAddTask } from "./TabTasks";
@@ -104,13 +105,23 @@ function TabEstimate({ project }) {
   // Form state — New Invoice (milestone OR manual)
   const gstDef = useDefaultGst();   // Settings → Paisa aur Wallet; khaali / 0 wale naye form me hi
   const withGst = (f) => (gstDef != null && !Number(f.tax_pct) ? { ...f, tax_pct: gstDef } : f);
-  const openManualInv = () => { setInvForm(p => withGst({ ...p, source: "manual" })); setShowNewInv(true); };
+  const openManualInv = () => {
+    setInvForm(p => {
+      let f = { ...p, source: "manual" };
+      if (!f._editId && !f.customer_name && !f.customer_id) {
+        if (selEst?.customer_id || selEst?.customer_name) f = { ...f, customer_id: selEst.customer_id || "", customer_name: selEst.customer_name || "" };
+        else if (project?.client_name) { const hit = pickCustomer(customers, project.client_name); f = { ...f, customer_id: hit.id === PROJ_CLIENT ? "" : hit.id, customer_name: hit.name }; }
+      }
+      return withGst(f);
+    });
+    setShowNewInv(true);
+  };
   const [invForm, setInvForm] = useState({
     source: "milestone", invoice_date: localYMD(), remark: "",
     items: [],  // milestone-based: [{milestone_id, this_qty}] (PS-17: qty per click, not cumulative)
-    manualItems: [{ description:"", qty:"", rate:"" }],
+    manualItems: [blankManualLine()],
     tax_pct: 0, retention_pct: 0, tds_pct: 0,
-    customer_name: "",
+    customer_name: "", customer_id: "",
     // ── Over-billing mode (P2+ feature) ─────────────────────────
     // User-driven per-invoice toggle. When ON:
     //   • Fully-billed milestones become re-enabled (allow extra qty)
@@ -179,6 +190,7 @@ function TabEstimate({ project }) {
         items: [],
         manualItems: (inv.items || []).map(it => ({
           description: it.clean_description || it.description || "",
+          unit: it.unit || "",
           qty: String(it.qty || ""),
           rate: String(it.rate || ""),
         })),
@@ -186,6 +198,7 @@ function TabEstimate({ project }) {
         retention_pct: parseFloat(inv.retention_pct || 0),
         tds_pct: parseFloat(inv.tds_pct || 0),
         customer_name: inv.customer_name || "",
+        customer_id: inv.customer_id || "",
         _editId: inv.id,
         _editStatus: inv.status,   // Draft ke alawa edit par note zaroori (SUB-05)
         edit_note: "",
@@ -861,12 +874,13 @@ function TabEstimate({ project }) {
     let body;
     if (invForm.source === "manual") {
       const items = invForm.manualItems.filter(i => i.description && i.qty && i.rate)
-        .map(i => ({ description:i.description, qty:parseFloat(i.qty), rate:parseFloat(i.rate) }));
+        .map(i => ({ description:i.description, unit:i.unit || "", qty:parseFloat(i.qty), rate:parseFloat(i.rate) }));
       if (items.length === 0) { setSaving(false); return alert(t("estimate.add_at_least_one_line")); }
       body = {
         project_id: projectId, source: "manual",
         invoice_date: invForm.invoice_date, remark: invForm.remark,
         customer_name: invForm.customer_name || selEst?.customer_name || "",
+        customer_id: invForm.customer_id || (invForm.customer_name ? null : selEst?.customer_id) || null,
         retention_pct: parseFloat(invForm.retention_pct||0),
         tds_pct: parseFloat(invForm.tds_pct||0),
         tax_pct: parseFloat(invForm.tax_pct||0),
@@ -1002,7 +1016,7 @@ function TabEstimate({ project }) {
         }
         setShowNewInv(false);
         setInvForm({ source:"milestone", invoice_date: localYMD(), remark:"", items:[],
-          manualItems:[{description:"",qty:"",rate:""}], tax_pct:0, retention_pct:0, tds_pct:0, customer_name:"",
+          manualItems:[blankManualLine()], tax_pct:0, retention_pct:0, tds_pct:0, customer_name:"", customer_id:"",
           overBillMode: false, overBillReason: "" });
         await reloadSel();
         if (!selEst) await loadEstimates();
@@ -1046,7 +1060,7 @@ function TabEstimate({ project }) {
       if (invForm._editId) showLockedInvoices(r.data?.locked);
       setShowNewInv(false);
       setInvForm({ source:"milestone", invoice_date: localYMD(), remark:"", items:[],
-        manualItems:[{description:"",qty:"",rate:""}], tax_pct:0, retention_pct:0, tds_pct:0, customer_name:"",
+        manualItems:[blankManualLine()], tax_pct:0, retention_pct:0, tds_pct:0, customer_name:"", customer_id:"",
         overBillMode: false, overBillReason: "" });
       await reloadSel();
       if (!selEst) await loadEstimates();
@@ -2968,7 +2982,7 @@ function TabEstimate({ project }) {
           <div style={{padding:"16px 18px",overflowY:"auto",flex:1}}>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:14}}>
               <div><label style={lblS}>{t("estimate.invoice_date")}</label><input type="date" value={invForm.invoice_date} onChange={e=>setInvForm(p=>({...p,invoice_date:e.target.value}))} style={inpS}/></div>
-              {invForm.source==="manual" && <div><label style={lblS}>{t("estimate.customer_name")}</label><input value={invForm.customer_name} onChange={e=>setInvForm(p=>({...p,customer_name:e.target.value}))} placeholder={selEst?.customer_name||t("common.customer")} style={inpS}/></div>}
+              {invForm.source==="manual" && <ManualInvoiceCustomer customers={customers} clientName={project?.client_name} form={invForm} lblS={lblS} onChange={c=>setInvForm(p=>({...p,...c}))}/>}
               {invForm.source==="milestone" && selEst && <div><div style={{fontSize:11,color:T.t3,paddingTop:18}}><b>{t("estimate.estimate")}</b> {selEst.estimate_no} ({selEst.billing_method})</div></div>}
             </div>
             {invForm._editId && invForm._editStatus !== "Draft" && (
@@ -3043,24 +3057,13 @@ function TabEstimate({ project }) {
             </div>
 
             {invForm.source==="manual" && (<>
-              <div style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 100px 32px",gap:6,marginBottom:6}}>
-                {["Description","Unit","Qty","Rate",""].map(h => <span key={h} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase"}}>{h}</span>)}
-              </div>
-              {invForm.manualItems.map((it, ii) => (
-                <div key={ii} style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 100px 32px",gap:6,marginBottom:4}}>
-                  <input value={it.description} onChange={e=>{const arr=[...invForm.manualItems];arr[ii]={...arr[ii],description:e.target.value};setInvForm(p=>({...p,manualItems:arr}));}} placeholder={t("estimate.e_g_termite_treatment")} style={inpS}/>
-                  <input value={it.unit||""} onChange={e=>{const arr=[...invForm.manualItems];arr[ii]={...arr[ii],unit:e.target.value};setInvForm(p=>({...p,manualItems:arr}));}} placeholder="" style={inpS}/>
-                  <input type="number" value={it.qty} onChange={e=>{const arr=[...invForm.manualItems];arr[ii]={...arr[ii],qty:e.target.value};setInvForm(p=>({...p,manualItems:arr}));}} placeholder="0" style={inpS}/>
-                  <input type="number" value={it.rate} onChange={e=>{const arr=[...invForm.manualItems];arr[ii]={...arr[ii],rate:e.target.value};setInvForm(p=>({...p,manualItems:arr}));}} placeholder="0" style={inpS}/>
-                  <button onClick={()=>{const arr=invForm.manualItems.filter((_,i)=>i!==ii);setInvForm(p=>({...p,manualItems:arr.length?arr:[{description:"",qty:"",rate:""}]}));}} style={{background:T.redL,color:T.red,border:"none",borderRadius:5,fontSize:14,cursor:"pointer"}}>×</button>
-                </div>
-              ))}
-              <button onClick={()=>setInvForm(p=>({...p,manualItems:[...p.manualItems,{description:"",qty:"",rate:""}]}))} style={{marginTop:6,background:T.bluL,color:T.blu,border:"1px dashed "+T.bluM,borderRadius:5,padding:"5px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}}>{t("estimate.add_line")}</button>
+              <ManualInvoiceLines items={invForm.manualItems} inpS={inpS} onChange={arr=>setInvForm(p=>({...p,manualItems:arr}))}/>
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginTop:14}}>
                 <div><label style={lblS}>{t("common.retention")}</label><input type="number" value={invForm.retention_pct} onChange={e=>setInvForm(p=>({...p,retention_pct:e.target.value}))} style={inpS}/></div>
                 <div><label style={lblS}>{t("common.tds")}</label><input type="number" value={invForm.tds_pct} onChange={e=>setInvForm(p=>({...p,tds_pct:e.target.value}))} style={inpS}/></div>
                 <div><label style={lblS}>{t("estimate.tax")}</label><input type="number" value={invForm.tax_pct} onChange={e=>setInvForm(p=>({...p,tax_pct:e.target.value}))} style={inpS}/></div>
               </div>
+              <ManualInvoiceTotals items={invForm.manualItems} form={invForm}/>
             </>)}
 
             {/* PS-17: Ledger-aware milestone selector with RA-bill discipline.

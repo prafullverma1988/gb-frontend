@@ -19265,6 +19265,9 @@ const dict = {
   "schedule.cl_tg_part": "{where} {qty}",
   "schedule.cl_tg_area": "एरिया: {parts} = {qty} {unit} · रेट {rate}/{unit}",
   "schedule.cl_tg_work": "{where}: {qty} {unit} × {rate} = {amt}",
+  "estimate.minv_amount": "राशि",
+  "estimate.minv_tax_pct": "टैक्स {pct}%",
+  "estimate.minv_cust_hint": "पार्टी लाइब्रेरी के क्लाइंट। नया क्लाइंट हो तो पहले Party में जोड़ें।",
 };
 
 export default dict;
