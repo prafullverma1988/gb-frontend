@@ -12,6 +12,7 @@ import { StatementView, ProjectStatementView, MeasureBillModal, BillMeasuresInli
 import WoLinePicker from "./WoLinePicker";
 import WoCopyPicker from "./WoCopyPicker";
 import { WoSchedModal, WoSchedChip, partsBody } from "./WoSchedule";
+import { ChhoteThekeRow } from "./ChhoteTheke";
 
 function TabSubcon({ projectId, project }) {
   // Roles & Access (5 Oct 2026) — buttons usi Subcon tick se jo server
@@ -419,6 +420,8 @@ function TabSubcon({ projectId, project }) {
           <span style={{fontSize:11,fontWeight:700,color:T.t1}}>{t("subcon.work_orders_wos", { wos: wos.length })}</span>
           {sCreate&&<button onClick={()=>setShowNewWO(true)} style={{background:T.blu,color:"white",border:"none",borderRadius:5,padding:"4px 8px",fontSize:10,fontWeight:700,cursor:"pointer"}}>{t("subcon.new")}</button>}
         </div>
+        {/* Chhote theke (RKU-003) — WO ka halka roop; bade WO ki is list me nahi aate */}
+        <ChhoteThekeRow projectId={projectId} project={project}/>
         {loading&&<div style={{textAlign:"center",padding:"60px 0",color:T.t4}}><div style={{width:28,height:28,border:"3px solid #E2E8F0",borderTopColor:"#3B82F6",borderRadius:"50%",animation:"spin 0.8s linear infinite",margin:"0 auto 12px"}}></div>{t("common.loading")}</div>}
         {!loading&&wos.length===0&&<div style={{padding:"24px 12px",textAlign:"center",color:T.t4,fontSize:12}}>{t("subcon.no_work_orders_yet")}</div>}
         {wos.map(wo=>{
