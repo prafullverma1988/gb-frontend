@@ -19252,6 +19252,16 @@ const dict = {
   "app_update.body": "रीलोड करो ताकि नए बदलाव दिखें। कोई फ़ॉर्म अधूरा हो तो पहले सेव कर लो।",
   "app_update.reload": "रीलोड करो",
   "app_update.later": "बाद में",
+  "pkg_est.sec_add": "इस सेक्शन में लाइन",
+  "pkg_est.sec_name_ph": "लाइन का नाम (जैसे Tower — 3rd floor)",
+  "pkg_est.sec_rate": "रेट ₹",
+  "pkg_est.sec_rate_pkg": "न लिखो तो पैकेज रेट ₹{rate}",
+  "pkg_est.sec_ok": "लाइन डालो",
+  "pkg_est.sec_cancel": "रहने दो",
+  "pkg_est.sec_hint_pkg": "रेट न लिखो तो scope का पैकेज रेट लगेगा (scope बदले तो रेट भी बदलेगा)। एरिया नीचे टेबल में भरो।",
+  "pkg_est.sec_hint": "रेट लिखना ज़रूरी। एरिया नीचे टेबल में भरो।",
+  "pkg_est.sec_new_chip": "नया",
+  "pkg_est.sec_remove": "हटाओ",
 };
 
 export default dict;

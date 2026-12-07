@@ -19255,6 +19255,16 @@ const dict = {
   "app_update.body": "Reload karo taaki naye badlav dikhein. Koi form adhoora ho to pehle save kar lo.",
   "app_update.reload": "Reload karo",
   "app_update.later": "Baad me",
+  "pkg_est.sec_add": "Is section me line",
+  "pkg_est.sec_name_ph": "Line ka naam (jaise Tower — 3rd floor)",
+  "pkg_est.sec_rate": "Rate ₹",
+  "pkg_est.sec_rate_pkg": "Na likho to package rate ₹{rate}",
+  "pkg_est.sec_ok": "Line daalo",
+  "pkg_est.sec_cancel": "Rehne do",
+  "pkg_est.sec_hint_pkg": "Rate na likho to scope ka package rate lagega (scope badle to rate bhi badlega). Area neeche table me bharo.",
+  "pkg_est.sec_hint": "Rate likhna zaroori. Area neeche table me bharo.",
+  "pkg_est.sec_new_chip": "naya",
+  "pkg_est.sec_remove": "Hatao",
 };
 
 export default dict;

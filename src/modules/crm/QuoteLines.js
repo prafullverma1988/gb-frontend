@@ -62,7 +62,9 @@ function DescCell({ row, line, editable, onSet }) {
   );
 }
 
-export function QuoteLinesTable({ rows, lines, editable, onLines, badKeys, total, preview, baseDesc, unitEdit }) {
+// groupFooter(groupKey) → section ke aakhir me ek poori row (jaise "+ Is section me line", 7 Dec 2026);
+// rowExtra(row) → naam ke neeche kuch (jaise nayi line ka chip + hatao)
+export function QuoteLinesTable({ rows, lines, editable, onLines, badKeys, total, preview, baseDesc, unitEdit, groupFooter, rowExtra }) {
   const bad = badKeys || new Set();
   const setLine = (k, patch) => {
     const cur = (lines && lines[k]) || { qty: null, rate: null, description: null };
@@ -82,8 +84,13 @@ export function QuoteLinesTable({ rows, lines, editable, onLines, badKeys, total
   };
   let lastG = null, sn = 0;
   const body = [];
+  const footer = (gk) => {
+    const ft = groupFooter ? groupFooter(gk) : null;
+    if (ft) body.push(<tr key={"gf_" + gk}><td colSpan={4} style={{ ...cell, background: T.surface }}>{ft}</td></tr>);
+  };
   for (const r of rows || []) {
     if (r.group_key !== lastG) {
+      if (lastG !== null) footer(lastG);
       lastG = r.group_key;
       if (r.group_title) body.push(<tr key={"g_" + r.group_key}><td colSpan={4} style={{ ...cell, background: T.bluL, color: T.blu, fontWeight: 800, fontSize: 12.5 }}>{r.group_title}</td></tr>);
     }
@@ -98,7 +105,7 @@ export function QuoteLinesTable({ rows, lines, editable, onLines, badKeys, total
     const bg = isBad ? T.redL : T.surface;
     body.push(
       <tr key={r.key} data-row={r.key} style={{ background: bg }}>
-        <td style={{ ...cell, ...stick(bg) }}><DescCell row={{ ...r, sn, base_desc: (baseDesc || {})[r.key], unit: canUnit ? null : r.unit }} line={line} editable={editable} onSet={(p) => setLine(r.key, p)} /></td>
+        <td style={{ ...cell, ...stick(bg) }}><DescCell row={{ ...r, sn, base_desc: (baseDesc || {})[r.key], unit: canUnit ? null : r.unit }} line={line} editable={editable} onSet={(p) => setLine(r.key, p)} />{rowExtra ? rowExtra(r) : null}</td>
         <td style={num}>
           {editable ? (
             <div>
@@ -138,6 +145,7 @@ export function QuoteLinesTable({ rows, lines, editable, onLines, badKeys, total
       </tr>
     );
   }
+  if (lastG !== null) footer(lastG);
   return (
     <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%", border: "1px solid " + T.b1, borderRadius: 10 }} data-testid="qt-lines">
       <style>{".qt-num::placeholder{color:#475569;opacity:.85}"}</style>

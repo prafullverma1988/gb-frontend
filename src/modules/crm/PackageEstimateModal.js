@@ -10,6 +10,10 @@
 // Payment schedule: "copy karo" tick (package ki yaad / quote se), "↺ Copy wala wapas",
 // "Sab hisse hatao" (khud naya banao). Phir client + % → "Check karo" (server ka pakka
 // hisaab, kuch likha nahi jaata) → "EST-n banao": lines + hisse EK SAATH.
+// Section me nayi line (7 Dec 2026, Prafull: "3rd floor pe tower aur add karna hai same section me new line
+// add ka option"): har section ke neeche "+ Is section me line" — naam + rate (package wale section me rate
+// khaali = package rate). Line usi section me (estimate me bhi), area / rate / unit / hisse aam line jaise.
+// Server: section_items. Neeche wala "Naye item" (apna alag fold) bhi waisa hi.
 // Server: routes/sales-quotes.js (/project-packages, /project-estimate, GET / list + used).
 // ════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
@@ -85,17 +89,30 @@ export default function PackageEstimateModal({ project, projectId, customers, on
   const [schedTouched, setSchedTouched] = useState(false);
   const [check, setCheck] = useState(null);   // dry_run ka jawab
   const [newItems, setNewItems] = useState([]);   // sirf is estimate ke naye item
+  const [secRows, setSecRows] = useState([]);     // usi section me nayi line [{ key: "x1", group, description, unit, rate }]
+  const [secAdd, setSecAdd] = useState(null);     // { group, description, rate } — khula form
 
   const active = src === "package" ? P : Q;
   const added = useMemo(() => validItems(newItems).map(cleanItem), [newItems]);
+  // Section ki nayi line sirf jinka section is package / quote me hai
+  const secOk = useMemo(() => {
+    const gs = new Set(((active && active.content && active.content.rate_schedule && active.content.rate_schedule.groups) || []).map((g) => g.key));
+    return secRows.filter((x) => gs.has(x.group));
+  }, [active, secRows]);
   // Naye item preview aur payment schedule me aam line jaise; server par new_items se judte hain
   const content = useMemo(() => {
     if (!active) return null;
-    if (!added.length) return active.content;
+    if (!added.length && !secOk.length) return active.content;
     const rs = active.content.rate_schedule;
-    return { ...active.content, rate_schedule: { ...rs, groups: [...rs.groups, { key: NEW_GROUP, title: t("pkg_est.new_title"),
-      rows: added.map((it) => ({ key: it.key, description: it.description, unit: it.unit, rate: it.rate, kind: "rate" })) }] } };
-  }, [active, added]);
+    const groups = rs.groups.map((g) => {
+      const add = secOk.filter((x) => x.group === g.key).map((x) => (x.rate === "" ? { key: x.key, description: x.description, unit: x.unit, kind: "package" }
+        : { key: x.key, description: x.description, unit: x.unit, rate: Number(x.rate), kind: "rate" }));
+      return add.length ? { ...g, rows: [...(g.rows || []), ...add] } : g;
+    });
+    if (added.length) groups.push({ key: NEW_GROUP, title: t("pkg_est.new_title"),
+      rows: added.map((it) => ({ key: it.key, description: it.description, unit: it.unit, rate: it.rate, kind: "rate" })) });
+    return { ...active.content, rate_schedule: { ...rs, groups } };
+  }, [active, added, secOk]);
   const allLines = useMemo(() => {
     const o = { ...lines };
     for (const it of added) o[NEW_GROUP + "." + it.key] = { qty: it.qty, rate: null, description: null };
@@ -179,7 +196,7 @@ export default function PackageEstimateModal({ project, projectId, customers, on
   }, [quotes, project, qSearch]);
 
   // Kuch bhi badla → purana "Check" bekaar
-  useEffect(() => { setCheck(null); }, [lines, schedule, scope, pkgId, qid, link, cust, pct, desc, src, newItems]);
+  useEffect(() => { setCheck(null); }, [lines, schedule, scope, pkgId, qid, link, cust, pct, desc, src, newItems, secRows]);
 
   const C = useMemo(() => (content ? previewCompute(content, scope, allLines, schedule) : null), [content, scope, allLines, schedule]);
   const baseRows = useMemo(() => (C ? C.rows.filter((r) => r.group_key !== NEW_GROUP) : []), [C]);
@@ -198,6 +215,7 @@ export default function PackageEstimateModal({ project, projectId, customers, on
     project_id: projectId, customer_id: cust.id || "", customer_name: cust.name || "", description: desc,
     retention_pct: pctNum(pct.retention_pct), tds_pct: pctNum(pct.tds_pct), tax_pct: pctNum(pct.tax_pct),
     scope, lines: nl.lines, schedule: ns.schedule, new_items: added,
+    section_items: secOk.map((x) => ({ key: x.key, group: x.group, description: x.description, unit: x.unit, rate: x.rate === "" ? null : Number(x.rate) })),
     ...(src === "package" ? { package_id: P.package.id, version_id: P.package.version_id }
                           : { quote_id: Q.id, quote_seq: Q.edit_seq, link_quote: canLink && link }),
   });
@@ -319,13 +337,67 @@ export default function PackageEstimateModal({ project, projectId, customers, on
     </div>
   );
 
+  // ── Section me nayi line ──
+  const grpOf = (gk) => ((active && active.content.rate_schedule.groups) || []).find((g) => g.key === gk) || null;
+  const pkgGroup = (gk) => { const g = grpOf(gk); return !!(g && (g.rows || []).some((r) => r.kind === "package")); };
+  const scRate = (() => { const sc = (content && content.scopes) || []; const s = sc.find((x) => x.key === scope) || sc[0]; return s ? s.rate : null; })();
+  const secRate = secAdd ? String(secAdd.rate || "").replace(/[₹,\s]/g, "") : "";
+  const secBad = !!secAdd && (!String(secAdd.description || "").trim() || (secRate === "" ? !pkgGroup(secAdd.group) : !(Number(secRate) > 0)));
+  const addSec = () => {
+    if (!secAdd || secBad) return;
+    const g = grpOf(secAdd.group);
+    const n = secRows.reduce((m, x) => Math.max(m, Number(String(x.key).slice(1)) || 0), 0) + 1;
+    const unit = (g && g.rows && g.rows[0] && g.rows[0].unit) || "";
+    setSecRows((rs) => [...rs, { key: "x" + n, group: secAdd.group, description: String(secAdd.description).trim().slice(0, 300), unit, rate: secRate }]);
+    setSecAdd(null);
+  };
+  const removeSec = (x) => {
+    const k = x.group + "." + x.key;
+    setSecRows((rs) => rs.filter((y) => !(y.group === x.group && y.key === x.key)));
+    setLines((l) => { const o = { ...l }; delete o[k]; return o; });
+    setSchedule((s) => { const o = { ...s }; delete o[k]; return o; });
+  };
+  const groupFooter = (gk) => {
+    if (gk === NEW_GROUP) return null;
+    if (!secAdd || secAdd.group !== gk) {
+      return <button type="button" data-sec-add={gk} onClick={() => setSecAdd({ group: gk, description: "", rate: "" })} style={{ ...btn("soft"), minHeight: 30, padding: "3px 10px", fontSize: 12 }}>+ {t("pkg_est.sec_add")}</button>;
+    }
+    const pk = pkgGroup(gk);
+    return (
+      <div data-sec-form={gk} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+        <input value={secAdd.description} autoFocus maxLength={300} onChange={(e) => setSecAdd((a) => ({ ...a, description: e.target.value }))}
+          onKeyDown={(e) => { if (e.key === "Enter") addSec(); }} placeholder={t("pkg_est.sec_name_ph")} aria-label={t("pkg_est.sec_name_ph")} data-sec-name={gk}
+          style={{ ...inp, minHeight: 34, fontSize: 13, flex: "1 1 220px", width: "auto", minWidth: 0 }} />
+        <input value={secAdd.rate} inputMode="decimal" onChange={(e) => setSecAdd((a) => ({ ...a, rate: e.target.value }))}
+          onKeyDown={(e) => { if (e.key === "Enter") addSec(); }} data-sec-rate={gk} aria-label={t("pkg_est.sec_rate")}
+          placeholder={pk ? t("pkg_est.sec_rate_pkg", { rate: scRate != null ? inr(scRate) : "—" }) : t("pkg_est.sec_rate")}
+          style={{ ...inp, minHeight: 34, fontSize: 13, flex: "0 1 190px", width: 190, textAlign: "right" }} />
+        <button type="button" onClick={addSec} disabled={secBad} data-sec-ok={gk} style={{ ...btn("primary", secBad), minHeight: 32 }}>{t("pkg_est.sec_ok")}</button>
+        <button type="button" onClick={() => setSecAdd(null)} style={{ ...btn(), minHeight: 32 }}>{t("pkg_est.sec_cancel")}</button>
+        <div style={{ flexBasis: "100%", fontSize: 11, color: T.t3 }}>{pk ? t("pkg_est.sec_hint_pkg") : t("pkg_est.sec_hint")}</div>
+      </div>
+    );
+  };
+  const rowExtra = (r) => {
+    const x = secOk.find((y) => y.group + "." + y.key === r.key);
+    if (!x) return null;
+    return (
+      <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 3 }}>
+        <span style={chip(T.grnL, T.grn, T.grnM)}>{t("pkg_est.sec_new_chip")}</span>
+        <button type="button" onClick={() => removeSec(x)} data-sec-remove={r.key} aria-label={t("pkg_est.sec_remove")} title={t("pkg_est.sec_remove")}
+          style={{ ...btn("danger"), minHeight: 24, padding: "1px 8px", fontSize: 11 }}>✕ {t("pkg_est.sec_remove")}</button>
+      </div>
+    );
+  };
+
   // ── 2 + 3. Area aur payment schedule (dono source me editable) ──
   const fillBody = content && C ? (
     <>
       <div style={{ ...card, marginBottom: 12 }}>
         {h2(t("pkg_est.step_area"))}
         {sub(t("pkg_est.area_hint"))}
-        <QuoteLinesTable rows={baseRows} lines={lines} editable onLines={setLines} badKeys={badKeys} total={baseTotal} preview baseDesc={baseDesc} unitEdit />
+        <QuoteLinesTable rows={baseRows} lines={lines} editable onLines={setLines} badKeys={badKeys} total={baseTotal} preview baseDesc={baseDesc} unitEdit
+          groupFooter={groupFooter} rowExtra={rowExtra} />
         <EstimateNewItems items={newItems} onChange={setNewItems} />
       </div>
       <div style={{ ...card, marginBottom: 8, background: T.surfaceB }} data-testid="pe-sched-tools">

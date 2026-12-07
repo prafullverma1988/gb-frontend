@@ -242,3 +242,48 @@ test("nameHit: naam ka shabd mile (chhote / aam shabd nahi)", () => {
   expect(nameHit("Ramesh", "Naveen & Prakash")).toBe(false);
   expect(nameHit("ji sir", "Ji Sir project")).toBe(false);
 });
+
+// 7 Dec 2026 (Prafull: "3rd floor pe tower aur add karna hai same section me new line add ka option")
+test("Usi section me nayi line: Main me package rate (khaali), Additional me rate zaroori; table / schedule / section_items; hatao; quote par bhi", async () => {
+  await modal();
+  await click($('[data-pkg="5"]'));
+  await click($('[data-sec-add="main"]'));
+  await typeIn($('[data-sec-name="main"]'), "Tower (3rd floor)");
+  await flush();
+  expect($('[data-sec-rate="main"]').placeholder).toBe("Na likho to package rate ₹1,800");
+  expect($('[data-sec-ok="main"]').disabled).toBe(false);
+  await click($('[data-sec-ok="main"]'));
+  // Usi section me, GF / FF ke baad, Additional se pehle
+  expect([...document.querySelectorAll("[data-row]")].map((r) => r.getAttribute("data-row"))).toEqual(["main.gf", "main.ff", "main.x1", "additional.septic_tank"]);
+  expect($('[data-row="main.x1"]').textContent).toContain("naya");
+  await typeIn($('[data-qty="main.x1"]'), "150");
+  await flush();
+  expect($('[data-amount="main.x1"]').textContent).toBe("≈ 2,70,000");
+  // Additional: package rate nahi — rate zaroori
+  await click($('[data-sec-add="additional"]'));
+  await typeIn($('[data-sec-name="additional"]'), "Porch shade");
+  await flush();
+  expect($('[data-sec-ok="additional"]').disabled).toBe(true);
+  await typeIn($('[data-sec-rate="additional"]'), "300");
+  await flush();
+  await click($('[data-sec-ok="additional"]'));
+  await typeIn($('[data-qty="additional.x2"]'), "50");
+  await flush();
+  expect($('[data-amount="additional.x2"]').textContent).toBe("≈ 15,000");
+  expect($('[data-sched="main.x1"]')).not.toBeNull();
+  noKeys();
+  await click($('[data-testid="pe-check"]'));
+  const dry = api.post.mock.calls.find((c) => c[0] === "/sales-quotes/project-estimate")[1];
+  expect(dry.section_items).toEqual([
+    { key: "x1", group: "main", description: "Tower (3rd floor)", unit: "per sq.ft.", rate: null },
+    { key: "x2", group: "additional", description: "Porch shade", unit: "per sq.ft.", rate: 300 }]);
+  expect(dry.lines["main.x1"]).toEqual(expect.objectContaining({ qty: 150 }));
+  // Hatao: line, uska area, schedule — sab
+  await click($('[data-sec-remove="main.x1"]'));
+  expect($('[data-row="main.x1"]')).toBeNull();
+  expect($('[data-sched="main.x1"]')).toBeNull();
+  // Quote par jao: Porch shade (Additional usi naam ka section) bani rehti hai
+  await click($('[data-src="quote"]'));
+  await click($('[data-quote="12"]'));
+  expect($('[data-row="additional.x2"]')).not.toBeNull();
+});

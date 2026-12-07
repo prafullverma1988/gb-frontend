@@ -19253,6 +19253,16 @@ const dict = {
   "app_update.body": "Reload to see the latest changes. Save any unfinished form first.",
   "app_update.reload": "Reload",
   "app_update.later": "Later",
+  "pkg_est.sec_add": "Line in this section",
+  "pkg_est.sec_name_ph": "Line name (e.g. Tower — 3rd floor)",
+  "pkg_est.sec_rate": "Rate ₹",
+  "pkg_est.sec_rate_pkg": "Leave blank for package rate ₹{rate}",
+  "pkg_est.sec_ok": "Add line",
+  "pkg_est.sec_cancel": "Cancel",
+  "pkg_est.sec_hint_pkg": "Leave the rate blank to use the scope's package rate (it follows the scope). Fill the area in the table below.",
+  "pkg_est.sec_hint": "Rate is required. Fill the area in the table below.",
+  "pkg_est.sec_new_chip": "new",
+  "pkg_est.sec_remove": "Remove",
 };
 
 export default dict;
