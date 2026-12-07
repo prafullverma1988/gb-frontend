@@ -118,6 +118,11 @@ test("Library banao: shuru ke 6 kaam, jod 100 na ho to Save band; theek karke PO
   await act(async () => { setVal($('[data-lib-pct="1¦0"]'), "10.2"); });
   await act(async () => { setVal($('[data-testid="lib-name"]'), "Ghar G+2"); });
   await act(async () => { $('[data-testid="lib-save"]').click(); });
+  // 7 Dec 2026: pehle Preview — abhi kuch save nahi
+  expect($('[data-testid="lib-preview"]')).not.toBeNull();
+  expect($('[data-testid="lib-pv-summary"]').textContent).toContain("Nayi library");
+  expect(api.post).not.toHaveBeenCalled();
+  await act(async () => { $('[data-testid="lib-pv-save"]').click(); });
   await flush();
   const [url, body] = api.post.mock.calls[0];
   expect(url).toBe("/stage-libraries");
@@ -225,6 +230,10 @@ test("Estimate se Stage Library: library nahi → seedhi nayi library me estimat
   expect(document.querySelectorAll("[data-est-ok]").length).toBe(3);
   noKeys();
   await act(async () => { $('[data-testid="lib-save"]').click(); });
+  // Preview: estimate ke kaam par har stage ka ₹ (GF 1000 × 1800 = ₹18,00,000)
+  expect($('[data-pv-item="0"]').textContent).toContain("₹18,00,000");
+  noKeys();
+  await act(async () => { $('[data-testid="lib-pv-save"]').click(); });
   await flush();
   const [url, body] = api.post.mock.calls[0];
   expect(url).toBe("/stage-libraries");
@@ -248,4 +257,44 @@ test("Estimate se Stage Library: purani library me jo kaam nahi — '+' aur 'Baa
   expect($('[data-testid="lib-est-works"]').textContent).toContain("saare 4 kaam is library me hain");
   expect($('[data-testid="lib-est-add-all"]')).toBeNull();
   noKeys();
+});
+
+// 7 Dec 2026 (Prafull: "save se pahle ek preview ka option do ek bar schedule check ho fr save")
+test("Save se pehle Preview: kya badla (pehle %), naya / hataya stage, Wapas badlo me sab waisa; phir PUT", async () => {
+  api.get.mockImplementation(async (url) => (url === "/stage-libraries" ? { success: true, data: [LIB] } : { success: false }));
+  api.put.mockClear();
+  api.put.mockImplementation(async (url, body) => ({ success: true, data: { ...LIB, edit_seq: 3, ...body, items: body.items.map((it) => ({ ...it, key: it.label.toLowerCase() })) } }));
+  await mount(<StageLibraryManager onClose={() => {}} />);
+  // GF: Plinth 15 → 20, Slab casting 36 → 31
+  await act(async () => { setVal($('[data-lib-pct="0¦0"]'), "20"); });
+  await act(async () => { setVal($('[data-lib-pct="0¦1"]'), "31"); });
+  // Head Room: Plaster hata, Slab casting 100
+  await act(async () => { $('[data-lib-del="2¦1"]').click(); });
+  await act(async () => { setVal($('[data-lib-pct="2¦0"]'), "100"); });
+  await act(async () => { $('[data-testid="lib-save"]').click(); });
+  expect(api.put).not.toHaveBeenCalled();
+  expect($('[data-testid="lib-pv-summary"]').textContent).toContain("0 naya · 2 badla · 2 waise hi");
+  const gf = $('[data-pv-item="0"]');
+  expect(gf.textContent).toContain("Badla");
+  expect($('[data-pv-part="0¦0"]').textContent).toContain("pehle 15% · Structure");
+  expect($('[data-pv-part="0¦0"]').textContent).toContain("20%");
+  expect($('[data-pv-part="0¦2"]').textContent).toContain("🔗");          // Tile: sab floor ek saath
+  expect($('[data-pv-part="0¦2"]').textContent).toContain("100%");       // kul %
+  expect($('[data-pv-removed="2"]').textContent).toContain("Plaster");
+  expect($('[data-pv-item="1"]').textContent).not.toContain("Badla");    // FF waisa hi
+  noKeys();
+  // Wapas badlo: form waisa hi (20 / 31), Delete wapas
+  await act(async () => { $('[data-testid="lib-pv-back"]').click(); });
+  expect($('[data-testid="lib-preview"]')).toBeNull();
+  expect($('[data-lib-pct="0¦0"]').value).toBe("20");
+  await act(async () => { $('[data-testid="lib-save"]').click(); });
+  await act(async () => { $('[data-testid="lib-pv-save"]').click(); });
+  await flush();
+  expect(api.put).toHaveBeenCalledTimes(1);
+  const [url, body] = api.put.mock.calls[0];
+  expect(url).toBe("/stage-libraries/3");
+  expect(body.items[0].parts.map((p) => p.pct)).toEqual([20, 31, 49]);
+  expect(body.items[2].parts).toEqual([{ name: "Slab casting", pct: 100, group: null }]);
+  // Save ke baad wapas form par
+  expect($('[data-testid="lib-preview"]')).toBeNull();
 });
