@@ -367,7 +367,7 @@ const PAYABLE_PILL = {
   cash: () => ({ l: t("common.cash"), c: T.grn, bg: T.grnL }),
 };
 
-function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
+function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [], equipment = [], projects = [] }) {
   const [data, setData] = useState(null);
   const [fail, setFail] = useState("");
   const [shot, setShot] = useState(null);
@@ -385,8 +385,8 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
   }, [entry, rev]);
 
   // ── Pump entry badlo (Entry Edit, 26 Nov 2026) ──────────────────
-  // Pump wali entry (fuel_purchase), aur drum se SUBCON ko diya (fuel_issue, 3 Dec
-  // 2026) — drum se apni machine me diya nahi. Server
+  // Pump wali entry (fuel_purchase), drum se SUBCON ko diya (fuel_issue, 3 Dec 2026),
+  // aur drum se APNI machine me diya (fuel_store_issue, RKU-012, 7 Dec 2026). Server
   // batata hai: seedha (admin / Fuel Edit tick / daalne wala samay ke andar),
   // manzoori se (samay nikal gaya), ya nahi. Jawab na mile to Fuel Edit tick.
   const [ee, setEe] = useState(null);
@@ -394,7 +394,8 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
   const [efBusy, setEfBusy] = useState(false);
   const [efErr, setEfErr] = useState("");
   const eeEntity = !entry ? null : entry.kind === "purchase" ? "fuel_purchase"
-    : data && data.route === "store_subcon" ? "fuel_issue" : null;
+    : data && data.route === "store_subcon" ? "fuel_issue"
+    : data && data.route === "store_machine" ? "fuel_store_issue" : null;
   useEffect(() => {
     setEf(null); setEfErr("");
     if (!entry || !eeEntity) { setEe(null); return undefined; }
@@ -417,7 +418,8 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
   const delPending = !!(dr && dr.status === "pending");
   const isPump = !!(d && d.kind === "purchase");
   const isSub = !!(d && d.route.endsWith("subcon"));
-  const canEditKind = isPump || isSub;
+  const isOwn = !!(d && d.route === "store_machine");   // drum → apni machine
+  const canEditKind = isPump || isSub || isOwn;
   const eeUi = ee ? editUi(ee, t("entry_edit.btn_edit"))
     : { show: can("Fuel", "edit"), disabled: false, label: t("entry_edit.btn_edit"), hint: "", warn: "", note: "" };
   // Server ka UTC samay → is browser ka "YYYY-MM-DDTHH:mm" (datetime-local). toISOString nahi — wo UTC deta hai.
@@ -429,7 +431,11 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
     return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`;
   };
   const subOrig = () => ({ subcon_party_id: d.subcon_party_id ? String(d.subcon_party_id) : "", equipment_text: d.equipment_text || "" });
-  const efOrig = () => (!isPump ? { ...subOrig(), note: d.note || "" } : {
+  const efOrig = () => (isOwn ? {
+    litres: d.litres != null ? String(Number(d.litres)) : "", issued_at: localDT(d.at),
+    equipment_id: d.equipment_id ? String(d.equipment_id) : "", project_id: d.project_id ? String(d.project_id) : "",
+    meter_reading: d.meter_reading != null ? String(Number(d.meter_reading)) : "", note: d.note || "",
+  } : !isPump ? { ...subOrig(), note: d.note || "" } : {
     ...(isSub ? subOrig() : {}),
     litres: d.litres != null ? String(Number(d.litres)) : "", rate: d.rate != null ? String(Number(d.rate)) : "",
     fuel_type: d.fuel_type || "diesel", slip_no: d.slip_no || "",
@@ -442,18 +448,22 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
     const L = Number(ef.litres), R = Number(ef.rate);
     if (isPump && (!(L > 0) || !(R > 0))) { setEfErr(t("entry_edit.litres_rate_required")); return; }
     if (isSub && !ef.subcon_party_id) { setEfErr(t("entry_edit.subcon_required")); return; }
+    if (isOwn && !(L > 0)) { setEfErr(t("fuel.litres_bharein")); return; }
+    if (isOwn && !ef.equipment_id) { setEfErr(t("fuel.machine_chunein")); return; }
     const o = efOrig(), body = {};
     for (const k of Object.keys(o)) {
       const v = String(ef[k] ?? "").trim();
       if (v === String(o[k]).trim()) continue;
-      if (k === "litres" || k === "rate" || k === "subcon_party_id") body[k] = Number(v);
+      if (k === "litres" || k === "rate" || k === "subcon_party_id" || k === "equipment_id") body[k] = Number(v);
+      else if (k === "project_id") body[k] = v === "" ? null : Number(v);   // khaali = company level
+      else if (k === "issued_at") { if (!v) continue; body[k] = toSqlDateTime(v); }
       else if (k === "meter_reading") body[k] = v === "" ? "" : Number(v);
       else if (k === "filled_at") { if (!v) continue; body[k] = toSqlDateTime(v); }
       else body[k] = v;
     }
     if (!Object.keys(body).length) { setEfErr(t("entry_edit.no_change")); return; }
     setEfBusy(true); setEfErr("");
-    const r = await saveWithEditRule((b) => withRateConfirm((x) => api.put(isPump ? `/fuel/purchases/${d.id}` : `/fuel/subcon-issues/${d.id}`, x), b), body);
+    const r = await saveWithEditRule((b) => withRateConfirm((x) => api.put(isPump ? `/fuel/purchases/${d.id}` : isOwn ? `/fuel/issues/${d.id}` : `/fuel/subcon-issues/${d.id}`, x), b), body);
     setEfBusy(false);
     if (r.cancelled) return;
     if (!r.success) { setEfErr(r.message || t("entry_edit.save_failed")); return; }
@@ -550,7 +560,7 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
           {fail && <div style={{ margin: 18, padding: "10px 12px", background: T.redL, color: T.red, borderRadius: 7, fontSize: 12, fontWeight: 600 }}>{fail}</div>}
           {d && ef && (
             <div data-testid="fuel-edit-form" style={{ padding: "14px 18px" }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: T.t1, marginBottom: 4 }}>{t(isPump ? "entry_edit.fuel_title" : "entry_edit.fuel_sub_title")}</div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: T.t1, marginBottom: 4 }}>{t(isPump ? "entry_edit.fuel_title" : isOwn ? "entry_edit.fuel_own_title" : "entry_edit.fuel_sub_title")}</div>
               {eeUi.hint && <div style={{ fontSize: 11.5, color: T.t3, marginBottom: 8 }}>{eeUi.hint}</div>}
               {eeUi.warn && (
                 <div style={{ padding: "7px 10px", background: T.ambL, color: T.amb, borderRadius: 6, fontSize: 11.5, fontWeight: 700, marginBottom: 10 }}>
@@ -607,6 +617,38 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
                       onChange={(e) => { const v = e.target.value.replace(/[^0-9.]/g, ""); setEf((p) => ({ ...p, meter_reading: v })); }} />
                   </Field>
                 )}
+                </>)}
+                {isOwn && (<>
+                <Field label={t("entry_edit.f_litres")} hint={t("entry_edit.fuel_own_litres_hint", { drum: d.store_name || "" })}>
+                  <input aria-label={t("entry_edit.f_litres")} value={ef.litres} inputMode="decimal" style={inp}
+                    onChange={(e) => { const v = e.target.value.replace(/[^0-9.]/g, ""); setEf((p) => ({ ...p, litres: v })); }} />
+                </Field>
+                <Field label={t("entry_edit.f_issued_at")}>
+                  <input aria-label={t("entry_edit.f_issued_at")} type="datetime-local" value={ef.issued_at} style={inp}
+                    onChange={(e) => { const v = e.target.value; setEf((p) => ({ ...p, issued_at: v })); }} />
+                </Field>
+                <Field label={t("entry_edit.f_machine")}>
+                  <PickSelect aria-label={t("entry_edit.f_machine")} value={ef.equipment_id} style={inp}
+                    onChange={(e) => { const v = e.target.value; setEf((p) => ({ ...p, equipment_id: v })); }}>
+                    {/* Abhi wali machine list me na ho (band / kiraye ki) to bhi dikhe */}
+                    {d.equipment_id && !equipment.some((m) => String(m.id) === String(d.equipment_id))
+                      && <option value={String(d.equipment_id)}>{d.equipment_code || d.equipment_name || "#" + d.equipment_id}</option>}
+                    {equipment.map((m) => <option key={m.id} value={String(m.id)}>{[m.code, m.name].filter(Boolean).join(" · ")}</option>)}
+                  </PickSelect>
+                </Field>
+                <Field label={t("entry_edit.f_meter")}>
+                  <input aria-label={t("entry_edit.f_meter")} value={ef.meter_reading} inputMode="decimal" style={inp}
+                    onChange={(e) => { const v = e.target.value.replace(/[^0-9.]/g, ""); setEf((p) => ({ ...p, meter_reading: v })); }} />
+                </Field>
+                <Field label={t("entry_edit.f_project")} span={2}>
+                  <PickSelect aria-label={t("entry_edit.f_project")} value={ef.project_id} style={inp}
+                    onChange={(e) => { const v = e.target.value; setEf((p) => ({ ...p, project_id: v })); }}>
+                    <option value="">{t("fuel.company_level_koi_project_nahi")}</option>
+                    {d.project_id && !projects.some((p) => String(p.id) === String(d.project_id))
+                      && <option value={String(d.project_id)}>{d.project_name || "#" + d.project_id}</option>}
+                    {projects.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
+                  </PickSelect>
+                </Field>
                 </>)}
                 <Field label={t("entry_edit.f_note")} span={2}>
                   <textarea value={ef.note} rows={2} style={{ ...inp, resize: "vertical" }} onChange={(e) => { const v = e.target.value; setEf((p) => ({ ...p, note: v })); }} />
@@ -810,8 +852,13 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [] }) {
   );
 }
 
-function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors, projects }) {
+export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors, projects }) {
   const [path, setPath] = useState("pump_machine");
+  // Photo Settings → "Diesel bharna" (RKU-002, 7 Dec 2026): zaroori ho to bina photo
+  // save nahi; "sirf camera" + company ka switch → computer se file nahi (server bhi rokta hai).
+  const [photoPol, setPhotoPol] = useState(null);
+  useEffect(() => { if (open) loadPhotoPolicy().then(setPhotoPol); }, [open]);
+  const fuelPol = policyFor(photoPol, "fuel_entry");
   const [f, setF] = useState({});
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -925,6 +972,7 @@ function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors, projec
     if (!isIssue && !f.vendor_party_id) { setError(t("fuel.pump_vendor_chunein")); return; }
     if (path !== "pump_store" && !f.equipment_id) { setError(t("fuel.machine_chunein")); return; }
     if (path !== "pump_machine" && !f.store_id) { setError(t("fuel.barrel_chunein")); return; }
+    if (fuelPol.mode === "required" && !f.photo_url) { setError(t("fuel.photo_zaroori_hai")); return; }
     if (isIssue && store && litres > Number(store.litres) + 0.001) {
       setError(`${store.name} me sirf ${fmtL(store.litres)} hai`); return;
     }
@@ -1208,7 +1256,7 @@ function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors, projec
             <label style={{ ...inp, width: "auto", cursor: uploading ? "wait" : "pointer", display: "inline-flex", alignItems: "center", gap: 7, color: T.t2, fontWeight: 600 }}>
               <IcCamera size={14} color={T.t3} />
               {uploading ? t("fuel.upload_ho_raha_hai") : f.photo_url ? t("fuel.photo_badlein") : t("fuel.photo_chunein")}
-              <input type="file" accept="image/*" onChange={pickPhoto} disabled={uploading} style={{ display: "none" }} />
+              <input {...fileInputProps(fuelPol)} onChange={pickPhoto} disabled={uploading} style={{ display: "none" }} />
             </label>
             {f.photo_url && (
               <>
@@ -4613,7 +4661,7 @@ function FuelModule() {
       <RefuelForm open={refuelOpen} onClose={() => setRefuelOpen(false)} onSaved={reloadAll}
         stores={stores} equipment={equipment} vendors={vendors} projects={projects} />
       <LedgerModal store={ledgerStore} onClose={() => setLedgerStore(null)} onChanged={reloadAll} />
-      <FuelEntryDrawer entry={openEntry} onClose={closeEntry} onChanged={reloadAll} subcons={subcons} />
+      <FuelEntryDrawer entry={openEntry} onClose={closeEntry} onChanged={reloadAll} subcons={subcons} equipment={equipment} projects={projects} />
     </div>
     </OpenEntryCtx.Provider>
   );

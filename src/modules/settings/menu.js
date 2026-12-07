@@ -66,7 +66,8 @@ export const resolvePage = (id) => ALIAS[id] || id;
 // server par nayi pasand jodo to apne aap wahan dikhti hai; kahin aur honi chahiye to yahan likho.
 const PREF_HOME = { entry_edit_hours: "entrydate", mr_dest_choice: "material", custody_scope: "material",
   site_stock_block: "material", po_mr_limit: "material", low_stock_alert: "material", budget_alert_pct: "money",
-  mr_estimate_limit: "material", default_gst_pct: "money", tds_alert: "money", cash_day_limit: "money" };
+  mr_estimate_limit: "material", default_gst_pct: "money", tds_alert: "money", cash_day_limit: "money",
+  photo_computer_block: "photo" };
 // Inka apna card hai (WarehouseSettings) — PrefCards dobara na dikhaye.
 export const OWN_CARD = new Set(["mr_dest_choice", "custody_scope"]);
 export const prefHome = (key) => (String(key).startsWith("att_") ? "attendance" : PREF_HOME[key] || "task");

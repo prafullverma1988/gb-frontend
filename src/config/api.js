@@ -1,6 +1,7 @@
 import { recordFailedCall } from "../utils/diag";
 import { t, getLang } from "../i18n";
 import { askBackdateReason, reasonHeader } from "../utils/backdateReason";
+import { clientKind } from "../utils/clientKind";
 
 // ── GB Buildcon API Configuration ──────────────────────────────
 // Local dev → localhost:5000, else production.
@@ -105,6 +106,8 @@ const request = async (endpoint, options={}) => {
       // aata — aadhi screen ek bhasha me, aadhi doosri me. Mobile app ye
       // pehle se bhejta tha; web me chhoot gaya tha.
       "X-Lang": getLang(),
+      // Computer ya phone ka browser — photo ke "sirf camera" niyam ke liye (utils/clientKind.js).
+      "X-Client": clientKind(),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },

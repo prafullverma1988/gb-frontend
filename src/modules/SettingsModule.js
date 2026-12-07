@@ -5591,6 +5591,7 @@ function PrefCards({ home }) {
     // Save nahi hua to switch bhi wapas — warna rok chalu dikhe par hoti nahi.
     if (!r?.success) { put({ value: was?.value, is_default: was?.is_default }); flash(r?.message || "Save nahi hua", "error"); return; }
     loadStatus(); resetTaxPrefs();
+    if (key === "photo_computer_block") clearPhotoPolicyCache();   // file ke button turant naya niyam padhein
     flash("Setting save ho gayi");
   };
 
@@ -5961,7 +5962,7 @@ function PageBody({ id, isAdmin, focus, goPage, onOpenModule }) {
       return <RolesAccess page={id} focus={focus} />;
     case "approval":      return <ApprovalSettings />;
     case "entrydate":     return <><PrefCards home="entrydate" /><BackDateControl /></>;
-    case "photo":         return <PhotoSettings />;
+    case "photo":         return <><PhotoSettings /><PrefCards home="photo" /></>;
     case "task":          return <><PrefCards home="task" />
       <LinkCard T={T} title={t("settings.lk_taskphoto")} desc={t("settings.lk_taskphoto_d")} onOpen={() => goPage("photo")} /></>;
     case "attendance":    return <><AttendanceSettings />{links("payroll", "daily")}</>;
