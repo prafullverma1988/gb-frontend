@@ -172,6 +172,39 @@ function SiteDetail({ line }) {
   );
 }
 
+// ── Location / Incharge (PM) ka filter (RKU-005) ────────────────
+// Value = naam; "__none" = jis project me likha nahi. Server: utils/companyDay.js.
+const SF_KEY = "coday_site_filter";
+const SF_NONE = "__none";
+const loadSf = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(SF_KEY) || "null");
+    return v && typeof v === "object" ? { city: v.city || "", pm: v.pm || "" } : { city: "", pm: "" };
+  } catch (_) { return { city: "", pm: "" }; }
+};
+function SiteFilterBar({ facets, value, onChange, filtered }) {
+  const f = value || { city: "", pm: "" };
+  const lbl = (v) => (v === SF_NONE ? t("sitef.none") : v);
+  const sel = (on) => ({ padding: "6px 10px", border: `1px solid ${on ? T.ind : T.b2}`, borderRadius: 7, fontSize: 12.5,
+    color: on ? T.ind : T.t1, background: on ? T.indL : "white", fontWeight: on ? 700 : 500 });
+  const box = (k, all, aria, list) => (
+    <select aria-label={aria} value={f[k]} onChange={(e) => onChange({ ...f, [k]: e.target.value })} style={sel(!!f[k])}>
+      <option value="">{all}</option>
+      {(list || []).map((c) => <option key={c.value} value={c.value}>{lbl(c.value)} ({c.n})</option>)}
+      {f[k] && !(list || []).some((c) => c.value === f[k]) && <option value={f[k]}>{lbl(f[k])}</option>}
+    </select>
+  );
+  if ((facets?.cities || []).length < 2 && (facets?.pms || []).length < 2 && !f.city && !f.pm) return null;
+  return (
+    <div style={{ ...card, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      {box("city", t("sitef.location_all"), t("sitef.location"), facets?.cities)}
+      {box("pm", t("sitef.incharge_all"), t("sitef.incharge"), facets?.pms)}
+      {(f.city || f.pm) && <button onClick={() => onChange({ city: "", pm: "" })} style={btn(false)}>{t("sitef.clear")}</button>}
+      {filtered && <span style={{ fontSize: 11.5, color: T.t3, flex: "1 1 260px" }}>{t("sitef.co_note")}</span>}
+    </div>
+  );
+}
+
 export default function CompanyDay() {
   const [date, setDate] = useState(todayISO());
   const [pdfView, setPdfView] = useState(null);   // din ki PDF app ke andar (19 Oct 2026)
@@ -180,14 +213,19 @@ export default function CompanyDay() {
   const [err, setErr] = useState("");
   const [shut, setShut] = useState({});      // site id -> band kiya hua
   const [note, setNote] = useState("");
+  // RKU-005 (6 Dec 2026, Prafull: "PM hi incharge"): Location / Incharge (PM) — sirf un site
+  // ka din; PDF / WhatsApp bhi wahi. Browser me yaad.
+  const [sf, setSfRaw] = useState(() => loadSf());
+  const setSf = (f) => { setSfRaw(f); try { localStorage.setItem(SF_KEY, JSON.stringify(f)); } catch (_) { /* private mode */ } };
+  const qs = `date=${date}${sf.city ? "&city=" + encodeURIComponent(sf.city) : ""}${sf.pm ? "&pm=" + encodeURIComponent(sf.pm) : ""}`;
 
   const load = useCallback(() => {
     setBusy(true); setErr("");
-    api.get(`/dpr/company/day?date=${date}`).then((r) => {
+    api.get(`/dpr/company/day?${qs}`).then((r) => {
       if (r?.success) setData(r.data);
       else { setData(null); setErr(r?.message || t("coday.nahi_aaya")); }
     }).finally(() => setBusy(false));
-  }, [date]);
+  }, [qs]);
   useEffect(() => { load(); }, [load]);
 
   const shift = (days) => {
@@ -201,13 +239,13 @@ export default function CompanyDay() {
   const onPdf = async () => {
     setNote("");
     try {
-      const blob = await fetchPdf(`/dpr/company/day/pdf?date=${date}`);
+      const blob = await fetchPdf(`/dpr/company/day/pdf?${qs}`);
       setPdfView({ blob, title: t("coday.din_pdf_title", { date }), filename: `Din_${date}.pdf` });
     } catch (e) { setNote(e.message); }
   };
   const onText = async () => {
     setNote("");
-    const r = await api.get(`/dpr/company/day/text?date=${date}`);
+    const r = await api.get(`/dpr/company/day/text?${qs}`);
     if (!r?.success) { setNote(r?.message || t("coday.nahi_aaya")); return; }
     try {
       await navigator.clipboard.writeText(r.data.text);
@@ -240,6 +278,7 @@ export default function CompanyDay() {
         <button onClick={onPdf} style={btn(true)}>{t("coday.pdf")}</button>
       </div>
 
+      {data && <SiteFilterBar facets={data.facets} value={sf} onChange={setSf} filtered={!!data.filter} />}
       {note && <div style={{ ...card, background: T.bluL, borderColor: T.bluM, color: T.t2, fontSize: 12, whiteSpace: "pre-wrap" }}>{note}</div>}
       {err && <div style={{ ...card, background: T.redL, borderColor: T.redM, color: T.red, fontSize: 12.5 }}>{err}</div>}
       {/* Purana din tab tak dikhta rehta hai jab tak naya na aaye — par chup-chaap nahi. */}

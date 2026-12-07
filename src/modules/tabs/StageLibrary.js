@@ -160,6 +160,101 @@ function ItemEditor({ it, idx, onChange, onRemove }) {
   );
 }
 
+// ── Save se pehle preview (7 Dec 2026, Prafull: "save se pahle ek preview ka option do ek bar schedule
+// check ho fr save") — sirf dekhna: har kaam ke stage (group, %, kul %), pichhli save se kya naya /
+// badla / hataya, aur estimate se khula ho to us kaam ka ₹ har stage par. Save yahin se.
+const thS = { padding: "5px 7px", fontSize: 10, fontWeight: 800, color: T.t3, textTransform: "uppercase", letterSpacing: ".3px", textAlign: "left", background: T.surfaceB, whiteSpace: "nowrap" };
+const tdS = { padding: "5px 7px", fontSize: 12, borderTop: "1px solid " + T.b1, verticalAlign: "top" };
+const sameP = (a, b) => Math.abs(num(a.pct) - num(b.pct)) < 0.005 && grpOf(a) === grpOf(b) && !!a.together === !!b.together;
+export function libDiff(saved, items) {
+  const old = new Map(((saved && saved.items) || []).map(it => [norm(it.label), it]));
+  const rows = items.map(it => {
+    const o = saved ? old.get(norm(it.label)) : null;
+    const op = new Map(((o && o.parts) || []).map(p => [norm(p.name), p]));
+    const parts = it.parts.map(p => { const w = op.get(norm(p.name)); return { ...p, isNew: !!o && !w, was: w && !sameP(w, p) ? w : null }; });
+    const removed = o ? o.parts.filter(p => !it.parts.some(x => norm(x.name) === norm(p.name))).map(p => p.name) : [];
+    const moved = !!o && o.parts.map(p => norm(p.name)).join("¦") !== it.parts.map(p => norm(p.name)).join("¦");
+    const status = !saved ? "" : !o ? "new" : (parts.some(p => p.isNew || p.was) || removed.length || moved || (o.also || "") !== (it.also || "")) ? "changed" : "same";
+    return { it, parts, removed, status };
+  });
+  const gone = saved ? saved.items.filter(o => !items.some(it => norm(it.label) === norm(o.label))).map(o => o.label) : [];
+  return { rows, gone };
+}
+export function LibPreview({ sel, saved, works }) {
+  const { rows, gone } = libDiff(saved, sel.items);
+  const nStage = sel.items.reduce((a, it) => a + it.parts.length, 0);
+  const cnt = (k) => rows.filter(r => r.status === k).length;
+  const unmatched = works ? works.filter(w => !matchLibItem(sel.items, w)) : [];
+  const badge = (txt, c, bg) => <span style={{ fontSize: 10, fontWeight: 800, padding: "1px 7px", borderRadius: 99, color: c, background: bg, whiteSpace: "nowrap" }}>{txt}</span>;
+  return (
+    <div data-testid="lib-preview" style={{ display: "grid", gap: 10 }}>
+      <div style={{ padding: "9px 11px", borderRadius: 8, background: T.indL, border: "1px solid " + T.indL }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: T.t1 }}>👁 {t("stage_lib.pv_title")}</div>
+        <div style={{ fontSize: 11.5, color: T.t2, marginTop: 3, lineHeight: 1.45 }}>{t("stage_lib.pv_hint")}</div>
+        <div data-testid="lib-pv-summary" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginTop: 6, fontSize: 12, color: T.t1 }}>
+          <b>{sel.name}</b>
+          <span style={{ color: T.t3 }}>· {t("stage_lib.pv_counts", { n: sel.items.length, s: nStage })}</span>
+          {saved ? <span style={{ color: T.t3 }}>· {t("stage_lib.pv_changes", { a: cnt("new"), c: cnt("changed"), u: cnt("same") })}</span> : badge(t("stage_lib.pv_new_lib"), T.ind, T.surface)}
+        </div>
+      </div>
+      {gone.length > 0 && <div data-testid="lib-pv-gone" style={{ padding: "7px 10px", borderRadius: 6, background: T.redL, color: T.red, fontSize: 11.5 }}>{t("stage_lib.pv_removed", { names: gone.join(", ") })}</div>}
+      {unmatched.length > 0 && <div data-testid="lib-pv-unmatched" style={{ padding: "7px 10px", borderRadius: 6, background: T.ambL, color: T.amb, fontSize: 11.5 }}>{t("stage_lib.pv_unmatched", { names: unmatched.map(workName).join(", ") })}</div>}
+      {rows.map(({ it, parts, removed, status }, i) => {
+        const ws = works ? works.filter(w => matchLibItem(sel.items, w) === it) : [];
+        let cum = 0;
+        const groups = [...new Set(it.parts.map(grpOf).filter(Boolean))];
+        return (
+          <div key={i} data-pv-item={i} style={{ border: "1px solid " + (status === "new" ? T.grn : status === "changed" ? T.amb : T.b1), borderRadius: 8, background: T.surface, overflow: "hidden" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline", padding: "8px 10px" }}>
+              <b style={{ fontSize: 13, color: T.t1 }}>{it.label}</b>
+              {it.also ? <span style={{ fontSize: 11, color: T.t3 }}>{t("stage_lib.pv_also", { names: it.also })}</span> : null}
+              <span style={{ flex: 1 }} />
+              {status === "new" && badge(t("stage_lib.pv_badge_new"), T.grn, T.grnL)}
+              {status === "changed" && badge(t("stage_lib.pv_badge_changed"), T.amb, T.ambL)}
+            </div>
+            {parts.length === 1 && <div style={{ fontSize: 11, color: T.t3, padding: "0 10px 6px" }}>{t("stage_lib.pv_one_stage")}</div>}
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead><tr>
+                  <th style={{ ...thS, width: 26 }}>#</th><th style={thS}>{t("stage_lib.pv_col_stage")}</th><th style={thS}>{t("stage_lib.pv_col_group")}</th>
+                  <th style={{ ...thS, textAlign: "right" }}>%</th><th style={{ ...thS, textAlign: "right" }}>{t("stage_lib.pv_col_cum")}</th>
+                  {ws.map(w => <th key={w.key} style={{ ...thS, textAlign: "right" }} title={workName(w)}>₹ {workName(w)}</th>)}
+                </tr></thead>
+                <tbody>
+                  {parts.map((p, j) => {
+                    cum = r2(cum + num(p.pct));
+                    return (
+                      <tr key={j} data-pv-part={i + "¦" + j} style={{ background: p.isNew ? T.grnL : p.was ? T.ambL : "transparent" }}>
+                        <td style={{ ...tdS, color: T.t4 }}>{j + 1}</td>
+                        <td style={tdS}>
+                          {p.name}{p.together ? <span title={t("schedule.tg_label")} style={{ marginLeft: 4 }}>🔗</span> : null}
+                          {p.isNew ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: T.grn }}>{t("stage_lib.pv_stage_new")}</span> : null}
+                          {p.was ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: T.amb }}>{t("stage_lib.pv_was", { pct: r2(num(p.was.pct)), group: grpOf(p.was) || "—" })}</span> : null}
+                        </td>
+                        <td style={{ ...tdS, color: T.t3 }}>{grpOf(p) || "—"}</td>
+                        <td style={{ ...tdS, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{r2(num(p.pct))}%</td>
+                        <td style={{ ...tdS, textAlign: "right", color: T.t3, fontVariantNumeric: "tabular-nums" }}>{cum}%</td>
+                        {ws.map(w => <td key={w.key} style={{ ...tdS, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{fmtC(w.qty * w.rate * num(p.pct) / 100)}</td>)}
+                      </tr>
+                    );
+                  })}
+                  <tr style={{ background: T.surfaceB }}>
+                    <td style={tdS} /><td style={{ ...tdS, fontWeight: 800 }} colSpan={2}>{t("stage_lib.pv_total")}{groups.length ? <span style={{ fontWeight: 400, color: T.t3 }}> · {groups.map(g => g + " " + sumPct(it.parts.filter(p => grpOf(p) === g)) + "%").join(" · ")}</span> : null}</td>
+                    <td style={{ ...tdS, textAlign: "right", fontWeight: 800, color: Math.abs(sumPct(it.parts) - 100) < 0.01 ? T.grn : T.red }}>{sumPct(it.parts)}%</td>
+                    <td style={tdS} />
+                    {ws.map(w => <td key={w.key} style={{ ...tdS, textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{fmtC(w.qty * w.rate)}</td>)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {removed.length > 0 && <div data-pv-removed={i} style={{ fontSize: 11, color: T.red, padding: "5px 10px" }}>{t("stage_lib.pv_parts_removed", { names: removed.join(", ") })}</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // works = estimate se khula (27 Nov 2026, Prafull: "yahi se stage library banate hai to estimate me jitne
 // item hai sab show kare"): upar estimate ke saare kaam — library me hai ✓ / nahi to "+"; nayi library
 // = yahi kaam (koi library na ho to seedha khulti hai).
@@ -168,6 +263,7 @@ export function StageLibraryManager({ onClose, onChanged, canEdit = true, works 
   const [sel, setSel] = useState(null);       // { id?, name, items, edit_seq? } — form
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [step, setStep] = useState("edit");    // edit | preview (7 Dec 2026: save se pehle ek baar dekho)
   const est = works && works.length ? works : null;
   const fromEst = (ws) => estimateLibItems(ws, est);
   useEffect(() => {
@@ -179,7 +275,7 @@ export function StageLibraryManager({ onClose, onChanged, canEdit = true, works 
   }, []);
   const clone = (l) => ({ id: l.id, name: l.name, edit_seq: l.edit_seq,
     items: l.items.map(it => ({ label: it.label, also: it.also || "", parts: it.parts.map(p => ({ name: p.name, pct: String(p.pct), group: p.group || "", together: !!p.together })) })) });
-  const startNew = () => { setErr(""); setSel({ name: t("stage_lib.new_name", { n: (libs || []).length + 1 }), items: est ? fromEst(est) : defaultItems() }); };
+  const startNew = () => { setErr(""); setStep("edit"); setSel({ name: t("stage_lib.new_name", { n: (libs || []).length + 1 }), items: est ? fromEst(est) : defaultItems() }); };
   // Estimate ka kaam is library me hai? (naam / doosre naam se — wahi jo "Library se lagao" karta hai)
   const missing = est && sel ? est.filter(w => !matchLibItem(sel.items, w)) : [];
   const missN = new Set(fromEst(missing).map(it => norm(it.label))).size;
@@ -197,7 +293,7 @@ export function StageLibraryManager({ onClose, onChanged, canEdit = true, works 
     setBusy(false);
     if (!r?.success) { setErr(r?.message || t("stage_lib.save_failed")); return; }
     const l = await loadLibs(true);
-    setLibs(l); setSel(clone(r.data));
+    setLibs(l); setSel(clone(r.data)); setStep("edit");
     onChanged && onChanged(l);
     window.toast?.success?.(t("stage_lib.saved", { name: r.data.name }));
   };
@@ -221,13 +317,15 @@ export function StageLibraryManager({ onClose, onChanged, canEdit = true, works 
         <div style={{ fontSize: 11, color: T.t3, marginTop: 3, lineHeight: 1.45 }}>{t("stage_lib.hint")}</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
           {(libs || []).map(l => (
-            <button key={l.id} type="button" data-lib-tab={l.id} onClick={() => { setErr(""); setSel(clone(l)); }} style={btnS(sel && sel.id === l.id ? "primary" : "plain")}>{l.name}</button>
+            <button key={l.id} type="button" data-lib-tab={l.id} onClick={() => { setErr(""); setStep("edit"); setSel(clone(l)); }} style={btnS(sel && sel.id === l.id ? "primary" : "plain")}>{l.name}</button>
           ))}
           {canEdit && <button type="button" data-testid="lib-new" onClick={startNew} style={btnS("soft")}>+ {t("stage_lib.new_btn")}</button>}
         </div>
       </div>
       <div style={{ padding: "12px 18px", overflowY: "auto", flex: 1, display: "grid", gap: 10, alignContent: "start", background: T.surfaceB }}>
-        {libs == null ? <div style={{ fontSize: 12, color: T.t3 }}>{t("stage_lib.loading")}</div> : !sel ? (
+        {libs != null && sel && step === "preview" ? (
+          <LibPreview sel={sel} saved={sel.id ? (libs || []).find(l => l.id === sel.id) : null} works={est} />
+        ) : libs == null ? <div style={{ fontSize: 12, color: T.t3 }}>{t("stage_lib.loading")}</div> : !sel ? (
           <div style={{ fontSize: 12.5, color: T.t3, lineHeight: 1.5 }}>{t("stage_lib.empty")}</div>
         ) : (<>
           <datalist id="stage-lib-grp"><option value={t("schedule.grp_structure")} /><option value={t("stage_billing.grp_finishing")} /></datalist>
@@ -268,10 +366,14 @@ export function StageLibraryManager({ onClose, onChanged, canEdit = true, works 
         {err && <div role="alert" style={{ padding: "7px 10px", borderRadius: 6, background: T.redL, color: T.red, fontSize: 11.5 }}>{err}</div>}
       </div>
       <div style={{ padding: "12px 18px", borderTop: "1px solid " + T.b1, display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {canEdit && sel && sel.id && <button type="button" disabled={busy} onClick={remove} style={btnS("danger", busy)}>{t("stage_lib.delete")}</button>}
+        {canEdit && sel && sel.id && step === "edit" && <button type="button" disabled={busy} onClick={remove} style={btnS("danger", busy)}>{t("stage_lib.delete")}</button>}
         <div style={{ flex: 1 }} />
         <button type="button" disabled={busy} onClick={onClose} style={btnS()}>{t("common.close")}</button>
-        {canEdit && sel && <button type="button" data-testid="lib-save" disabled={busy || !ok} onClick={save} style={btnS("primary", busy || !ok)}>{busy ? t("common.saving_2") : t("stage_lib.save")}</button>}
+        {canEdit && sel && step === "edit" && <button type="button" data-testid="lib-save" disabled={busy || !ok} onClick={() => { setErr(""); setStep("preview"); }} style={btnS("primary", busy || !ok)}>👁 {t("stage_lib.preview_btn")}</button>}
+        {canEdit && sel && step === "preview" && <>
+          <button type="button" data-testid="lib-pv-back" disabled={busy} onClick={() => setStep("edit")} style={btnS("soft", busy)}>← {t("stage_lib.pv_back")}</button>
+          <button type="button" data-testid="lib-pv-save" disabled={busy || !ok} onClick={save} style={btnS("primary", busy || !ok)}>{busy ? t("common.saving_2") : "✓ " + t("stage_lib.pv_save")}</button>
+        </>}
       </div>
     </div>
   </>);
