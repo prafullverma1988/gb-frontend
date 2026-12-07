@@ -2669,7 +2669,7 @@ function StockTab({stock,grns,issues,onSelect,onAddMaterial,onAddStock,onIssue,o
 }
 
 // ── GRN TAB ────────────────────────────────────────────────────────
-function GrnTab({grns,onNew,onVerify}){
+function GrnTab({grns,onNew,onVerify,onChanged}){
   const [sel,setSel]=useState(null);
   const STATUS_S={"Verified":{c:T.grn,bg:T.grnL,brd:T.grnM},"Partial":{c:T.amb,bg:T.ambL,brd:T.ambM},"Pending":{c:T.slt,bg:T.sltL,brd:T.b2},"Cancelled":{c:T.red,bg:T.redL,brd:T.red}};
   return(
@@ -2707,7 +2707,7 @@ function GrnTab({grns,onNew,onVerify}){
           })}
         </div>
       )}
-      {sel&&<GRNDetailDrawer grn={sel} onClose={()=>setSel(null)} onVerify={onVerify}/>}
+      {sel&&<GRNDetailDrawer grn={sel} onClose={()=>setSel(null)} onVerify={onVerify} onChanged={onChanged}/>}
     </div>
   );
 }
@@ -2791,8 +2791,132 @@ function StoreInfoEdit({entity,id,url,fields,values,cancelled,onSaved}){
   );
 }
 
+// ── CHALLAN / MATRA / ITEM BADLO (RKU-001, 7 Dec 2026) ───────────────
+// Vendor se aayi store GRN me galat challan no., matra ya item — pehle poori GRN
+// hata kar dobara chadhani padti thi. Ab yahin: PUT /warehouse/grn/:id/lines
+// (store ka stock, order (MR / PO) aur Finance ki GRN server ek saath badalta hai).
+// Button server ke niyam se (wh_grn_lines); kya badal sakta hai aur kyun nahi —
+// GET /warehouse/grn/:id/edit-info. Rate yahan nahi badalta.
+const sameUnit=(a,b)=>String(a||"").trim().toLowerCase()===String(b||"").trim().toLowerCase();
+export function StoreGrnLinesEdit({id,cancelled,onSaved}){
+  const [ee,setEe]=useState(null);
+  const [rev,setRev]=useState(0);
+  const [info,setInfo]=useState(null);
+  const [form,setForm]=useState(null);   // { challan, lines: { [lineId]: { qty, mat } } }
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
+  useEffect(()=>{
+    setForm(null); setInfo(null); setErr("");
+    if(!id||cancelled){ setEe(null); return undefined; }
+    let dead=false;
+    fetchEditMode("wh_grn_lines",id).then(m=>{ if(!dead) setEe(m); });
+    return ()=>{ dead=true; };
+  },[id,rev,cancelled]);
+  if(cancelled) return null;
+  const label=t("entry_edit.grn_lines_btn");
+  const ui=ee?editUi(ee,label):{show:can("Warehouse","edit"),disabled:false,label,hint:"",warn:"",note:""};
+  if(!form&&!ui.show&&!ui.hint&&!ui.note) return null;
+  const open=async()=>{
+    if(busy) return;
+    setErr(""); setBusy(true);
+    let r=null;
+    try{ r=await api.get(`/warehouse/grn/${id}/edit-info`); }catch(_){ r=null; }
+    setBusy(false);
+    if(!r||!r.success||!r.data){ setErr((r&&r.message)||t("entry_edit.save_failed")); return; }
+    if(!r.data.editable){ setErr(r.data.block||t("entry_edit.save_failed")); return; }
+    setInfo(r.data);
+    setForm({challan:r.data.challan_no||"",lines:Object.fromEntries((r.data.lines||[]).map(l=>[l.id,{qty:String(l.received_qty),mat:l.material_id==null?"":String(l.material_id)}]))});
+  };
+  const setLine=(lid,patch)=>setForm(p=>({...p,lines:{...p.lines,[lid]:{...p.lines[lid],...patch}}}));
+  const save=async()=>{
+    if(busy) return;
+    setErr("");
+    const body={};
+    const ch=String(form.challan||"").trim();
+    if(!ch){ setErr(t("entry_edit.grn_lines_challan_required")); return; }
+    if(ch!==String(info.challan_no||"").trim()) body.challan_no=ch;
+    const items=[];
+    for(const l of info.lines){
+      const f=form.lines[l.id]||{};
+      const q=Number(f.qty);
+      if(!(q>0)){ setErr(t("entry_edit.grn_lines_qty_bad",{name:l.material_name})); return; }
+      if(q+0.0005<Number(l.consumed_qty||0)){ setErr(l.material_name+": "+t("entry_edit.grn_lines_consumed",{n:l.consumed_qty,unit:l.unit})); return; }
+      const it={id:l.id};
+      if(Math.abs(q-Number(l.received_qty))>0.0005) it.received_qty=q;
+      if(l.can_item&&f.mat&&Number(f.mat)!==Number(l.material_id)) it.material_id=Number(f.mat);
+      if(Object.keys(it).length>1) items.push(it);
+    }
+    if(items.length) body.items=items;
+    if(!Object.keys(body).length){ setErr(t("entry_edit.no_change")); return; }
+    setBusy(true);
+    const r=await saveWithEditRule(b=>api.put(`/warehouse/grn/${id}/lines`,b),body);
+    setBusy(false);
+    if(r.cancelled) return;
+    if(!r.success){ setErr(r.message||t("entry_edit.save_failed")); return; }
+    const toast=window.toast;
+    if(r.pending){ if(toast?.success) toast.success(r.message||t("entry_edit.sent")); else alert(r.message||t("entry_edit.sent")); }
+    else { if(toast?.success) toast.success(r.message||t("entry_edit.saved")); onSaved&&onSaved(r.data||null); }
+    setForm(null); setInfo(null); setRev(x=>x+1);
+  };
+  const lbl={fontSize:10,fontWeight:600,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",display:"block",marginBottom:4};
+  if(!form) return (
+    <div data-testid="grn-lines-bar" style={{marginBottom:12}}>
+      <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+        <div style={{flex:"1 1 200px",fontSize:11.5,lineHeight:1.45,color:ui.disabled?T.amb:T.t3,fontWeight:ui.disabled?700:400}}>{ui.hint||ui.note}</div>
+        {ui.show&&(
+          <button onClick={open} disabled={ui.disabled||busy}
+            style={{padding:"7px 13px",borderRadius:7,background:T.surface,border:`1.5px solid ${ui.disabled?T.b1:T.blu}`,color:ui.disabled?T.t4:T.blu,fontSize:12,fontWeight:700,cursor:ui.disabled?"not-allowed":"pointer",fontFamily:"inherit"}}>
+            {busy?t("common.loading"):(ee&&ee.mode==="request"?t("entry_edit.grn_lines_btn_request"):label)}
+          </button>
+        )}
+      </div>
+      {err&&<div data-testid="grn-lines-block" style={{marginTop:8,padding:"7px 10px",background:T.ambL,border:`1px solid ${T.ambM}`,borderRadius:6,fontSize:11.5,color:T.amb,fontWeight:600,lineHeight:1.45}}>{err}</div>}
+    </div>
+  );
+  return (
+    <div data-testid="grn-lines-form" style={{padding:"12px 14px",background:T.surface,border:`1px solid ${T.b1}`,borderLeft:`3px solid ${T.blu}`,borderRadius:8,marginBottom:14}}>
+      <div style={{fontSize:12.5,fontWeight:700,color:T.t1,marginBottom:3}}>{t("entry_edit.grn_lines_title")}</div>
+      <div style={{fontSize:11.5,color:T.t3,marginBottom:10,lineHeight:1.45}}>{ui.hint?ui.hint+" · ":""}{t("entry_edit.grn_lines_hint")}</div>
+      <div style={{marginBottom:10}}>
+        <label style={lbl}>{t("entry_edit.grn_lines_challan")}</label>
+        <Input value={form.challan} onChange={e=>{const v=e.target.value;setForm(p=>({...p,challan:v}));}} data-testid="grn-lines-challan"/>
+      </div>
+      {info.lines.map(l=>{
+        const f=form.lines[l.id]||{};
+        const opts=l.can_item?(info.materials||[]).filter(m=>Number(m.id)===Number(l.material_id)||sameUnit(m.unit,l.unit)):[];
+        return (
+          <div key={l.id} data-testid={"grn-line-"+l.id} style={{padding:"9px 0",borderTop:`1px solid ${T.b1}`}}>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 110px",gap:10,alignItems:"end"}}>
+              <div style={{minWidth:0}}>
+                <label style={lbl}>{t("entry_edit.grn_lines_item")}</label>
+                {l.can_item&&opts.length>1
+                  ?<select value={f.mat} onChange={e=>setLine(l.id,{mat:e.target.value})}
+                      style={{width:"100%",padding:"8px 9px",borderRadius:7,border:`1.5px solid ${T.b1}`,fontSize:12.5,color:T.t1,background:T.surface,outline:"none",boxSizing:"border-box",fontFamily:"inherit"}}>
+                      {opts.map(m=><option key={m.id} value={String(m.id)}>{m.name}</option>)}
+                    </select>
+                  :<div style={{padding:"8px 0",fontSize:12.5,fontWeight:600,color:T.t1,overflowWrap:"anywhere"}}>{l.material_name}</div>}
+              </div>
+              <div>
+                <label style={lbl}>{t("entry_edit.grn_lines_qty",{unit:l.unit||""})}</label>
+                <Input type="number" value={f.qty} onChange={e=>setLine(l.id,{qty:e.target.value})} style={{textAlign:"right"}}/>
+              </div>
+            </div>
+            {Number(l.consumed_qty)>0&&<div style={{fontSize:11,color:T.amb,marginTop:4}}>{t("entry_edit.grn_lines_consumed",{n:l.consumed_qty,unit:l.unit})}</div>}
+            {!l.can_item&&l.item_block&&<div style={{fontSize:11,color:T.t4,marginTop:4,lineHeight:1.4}}>{l.item_block}</div>}
+          </div>
+        );
+      })}
+      {err&&<div style={{marginTop:8,padding:"7px 10px",background:T.redL,border:`1px solid ${T.redM}`,borderRadius:6,fontSize:11.5,color:T.red,fontWeight:600}}>{err}</div>}
+      <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:12}}>
+        <GhostBtn onClick={()=>{ if(!busy){ setForm(null); setInfo(null); setErr(""); } }}>{t("common.cancel")}</GhostBtn>
+        <Btn size="sm" onClick={save} disabled={busy}>{busy?t("common.saving"):(ee&&ee.mode==="request"?t("entry_edit.send_approval"):t("common.save"))}</Btn>
+      </div>
+    </div>
+  );
+}
+
 // ── GRN DETAIL DRAWER ─────────────────────────────────────────────
-function GRNDetailDrawer({grn:grnIn,onClose,onVerify}){
+function GRNDetailDrawer({grn:grnIn,onClose,onVerify,onChanged}){
   // Upar ki jaankari badalne ke baad (StoreInfoEdit) wahi drawer naya dikhaye.
   const [over,setOver]=useState({});
   useEffect(()=>{ setOver({}); },[grnIn.dbId]);
@@ -2843,7 +2967,25 @@ function GRNDetailDrawer({grn:grnIn,onClose,onVerify}){
               {k:"remark",label:t("common.remark"),type:"area"},
             ]}
             values={{date:grn._biz,vendor:grn.vendor==="—"?"":grn.vendor,po_no:grn.poNo==="—"?"":grn.poNo,remark:grn.remark||""}}
-            onSaved={(d)=>{ if(d) setOver({_biz:d.date,date:fmtDate(d.date),vendor:d.vendor||"—",poNo:d.po_no||"—",remark:d.remark||""}); }}/>
+            onSaved={(d)=>{ if(d) setOver(o=>({...o,_biz:d.date,date:fmtDate(d.date),vendor:d.vendor||"—",poNo:d.po_no||"—",remark:d.remark||""})); onChanged&&onChanged(); }}/>
+          {/* Challan / matra / item — sirf vendor se aayi GRN (server baaki par rok ki wajah deta hai) */}
+          {!isReturn&&(!grn.source||grn.source==="Procurement")&&(
+            <StoreGrnLinesEdit id={grn.dbId} cancelled={!!grn.cancelled_at}
+              onSaved={(d)=>{
+                if(d&&Array.isArray(d.lines)){
+                  const by=new Map(d.lines.map(l=>[Number(l.id),l]));
+                  const items=(grn.items||[]).map(it=>{
+                    const l=by.get(Number(it.id)); if(!l) return it;
+                    const oldQ=Number(it.recQty)||0, newQ=Number(l.received_qty)||0;
+                    return {...it,name:l.material_name||it.name,matId:l.material_id,unit:l.unit||it.unit,recQty:newQ,
+                      ordQty:Math.abs(Number(it.ordQty)-oldQ)<0.001?newQ:it.ordQty,
+                      amount:oldQ>0?Math.round(Number(it.amount||0)*(newQ/oldQ)*100)/100:it.amount};
+                  });
+                  setOver(o=>({...o,items,total:items.reduce((s,it)=>s+Number(it.amount||0),0)}));
+                }
+                onChanged&&onChanged();
+              }}/>
+          )}
           {/* Meta grid */}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>
             <div style={{padding:"9px 11px",background:T.surfaceB,borderRadius:7,border:`1px solid ${T.b1}`}}>
@@ -3818,7 +3960,7 @@ function MaterialInTab({grns,mrs,projects,users,library,procMode="direct",onNewG
       )}
       {sub==="received"
         ? <><StoreReturnsPanel key={whId||"x"} whId={whId} canAct={canReturnAct} onDone={onReturnDone}/>
-            <GrnTab grns={grns} onNew={onNewGRN} onVerify={onVerifyGRN}/></>
+            <GrnTab grns={grns} onNew={onNewGRN} onVerify={onVerifyGRN} onChanged={onReturnDone}/></>
         : <MRTab mrs={whMrs} mode="warehouse" procMode={procMode}
             onNew={onSubMR.openNew?()=>onSubMR.openNew():undefined}
             onOrder={onSubMR.openOrder} onGrn={onSubMR.openGrn}
