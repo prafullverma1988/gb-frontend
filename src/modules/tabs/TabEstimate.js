@@ -3,6 +3,7 @@ import PickSelect from "../../components/PickSelect";
 import api, { API_BASE } from "../../config/api";
 import apiCache from "../../utils/apiCache";
 import SearchSelect from "../../components/SearchSelect";
+import InvoiceDetailBody from "../../components/InvoiceDetailBody";
 import { ManualInvoiceCustomer, ManualInvoiceLines, ManualInvoiceTotals, blankManualLine } from "./ManualInvoiceLines";
 import EstimateBuilderModal, { PROJ_CLIENT, customerOptions, pickCustomer } from "../EstimateBuilderModal";
 import { T, localYMD } from "../shared/tokens";
@@ -3755,10 +3756,6 @@ function TabEstimate({ project }) {
           Footer: Delete (destructive, with confirm) + Record Payment. */}
       {invDetailFor && (() => {
         const inv = invDetail || {};
-        const items = inv.items || [];
-        const payments = inv.payments || [];
-        const paid = payments.reduce((s,p) => s + (parseFloat(p.amount_received) || 0), 0);
-        const due = Math.max(0, (parseFloat(inv.net_receivable) || 0) - paid);
         const stColor = inv.status === "Paid" ? T.grn
                       : inv.status === "Approved" ? T.blu
                       : inv.status === "Submitted" ? T.amb
@@ -3796,157 +3793,13 @@ function TabEstimate({ project }) {
             </div>
             {/* Body */}
             <div style={{flex:1,overflowY:"auto"}}>
-              {/* ── OVER-BILL banner (P2+ feature) ─────────────────
-                  Prominently shown so anyone reviewing the invoice
-                  (especially in client conversations) understands
-                  WHY this invoice exists outside the BOQ + sees the
-                  reason captured at creation time. */}
-              {invDetail && invDetail.is_over_bill == 1 && (
-                <div style={{margin:"14px 18px 0",padding:"12px 14px",borderRadius:8,background:"#FEF2F2",border:"1px solid #FCA5A5"}}>
-                  <div style={{fontSize:12,fontWeight:800,color:"#991B1B",letterSpacing:".3px",textTransform:"uppercase",marginBottom:5,display:"flex",alignItems:"center",gap:6}}>
-                    {t("estimate.over_bill_invoice")}
-                    {invDetail.linked_invoice_id && (
-                      <span style={{fontWeight:600,fontSize:10,padding:"2px 7px",background:"white",border:"1px solid #FCA5A5",borderRadius:10,letterSpacing:0,textTransform:"none"}}>{t("estimate.linked_to_normal_portion_inv_linked", { linked_invoice_id: invDetail.linked_invoice_id })}</span>
-                    )}
-                  </div>
-                  <div style={{fontSize:11.5,color:"#7F1D1D",lineHeight:1.5}}>
-                    <b>{t("common.reason_2")}</b> {invDetail.over_bill_reason || t("estimate.no_reason_recorded")}
-                  </div>
-                  <div style={{fontSize:10,color:"#991B1B",marginTop:6,fontStyle:"italic"}}>
-                   {t("estimate.this_invoice_bills_quantity_beyond_the")}
-                  </div>
-                </div>
-              )}
               {invDetailLoading && (
                 <div style={{textAlign:"center",padding:"40px 20px",color:T.t4,fontSize:13}}>
                  {t("projects.loading_invoice")}
                 </div>
               )}
-              {!invDetailLoading && invDetail && (
-                <div style={{padding:"16px 18px"}}>
-                  {/* Audit / origin panel */}
-                  <div style={{background:T.surfaceB,borderRadius:8,padding:"12px 14px",marginBottom:12}}>
-                    <div style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",marginBottom:8}}>
-                     {t("estimate.origin")}
-                    </div>
-                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                      <div>
-                        <div style={{fontSize:10,color:T.t4,marginBottom:2}}>{t("common.project")}</div>
-                        <div style={{fontSize:12,color:T.t1,fontWeight:600}}>{inv.project_name || "—"}</div>
-                        {inv.city_name && <div style={{fontSize:10,color:T.t4}}>{inv.city_name}</div>}
-                      </div>
-                      <div>
-                        <div style={{fontSize:10,color:T.t4,marginBottom:2}}>{t("common.customer")}</div>
-                        <div style={{fontSize:12,color:T.t1,fontWeight:600}}>{inv.customer_name || "—"}</div>
-                      </div>
-                      <div>
-                        <div style={{fontSize:10,color:T.t4,marginBottom:2}}>{t("crm.created_by")}</div>
-                        <div style={{fontSize:12,color:T.t1,fontWeight:600}}>
-                          {inv.created_by_name ? inv.created_by_name : (isAuto ? t("estimate.system_auto_bill") : "—")}
-                        </div>
-                      </div>
-                      <div>
-                        <div style={{fontSize:10,color:T.t4,marginBottom:2}}>{t("common.estimate")}</div>
-                        <div style={{fontSize:12,color:T.t1,fontWeight:600}}>{inv.estimate_no || t("estimate.ad_hoc_manual")}</div>
-                        {inv.billing_method && <div style={{fontSize:10,color:T.t4}}>{inv.billing_method}</div>}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Trigger task panel — auto-bills only */}
-                  {isAuto && inv.triggered_by_task_id && (
-                    <div style={{background:"#F5F3FF",border:"1px solid #DDD6FE",borderRadius:8,padding:"10px 12px",marginBottom:12}}>
-                      <div style={{fontSize:10,fontWeight:700,color:"#6D28D9",textTransform:"uppercase",letterSpacing:".4px",marginBottom:4}}>
-                       {t("projects.triggered_by_task")}
-                      </div>
-                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                        <span style={{fontSize:12.5,fontWeight:700,color:T.t1}}>{inv.trigger_task_title || inv.trigger_task_name || ("Task #"+inv.triggered_by_task_id)}</span>
-                        <span style={{fontSize:13,fontWeight:800,color:T.grn,fontVariantNumeric:"tabular-nums"}}>{inv.trigger_task_progress}%</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Items */}
-                  <div style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>{t("estimate.line_items_items", { items: items.length })}</div>
-                  <div style={{border:"1px solid "+T.b1,borderRadius:8,overflow:"hidden",marginBottom:14}}>
-                    <div style={{display:"grid",gridTemplateColumns:"1.5fr 90px 60px 75px 90px",padding:"7px 12px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
-                      {["Item","Milestone","Qty","Rate","Amount"].map((h,i) => (
-                        <span key={h} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",textAlign: i>=2?"right":"left", paddingRight: (i===2||i===3)?6:0}}>{h}</span>
-                      ))}
-                    </div>
-                    {items.length === 0 && (
-                      <div style={{padding:"20px",textAlign:"center",color:T.t4,fontSize:11.5}}>{t("estimate.no_line_items")}</div>
-                    )}
-                    {items.map((it, idx) => (
-                      <div key={idx} style={{display:"grid",gridTemplateColumns:"1.5fr 90px 60px 75px 90px",padding:"9px 12px",borderBottom: idx<items.length-1 ? "1px solid "+T.b1 : "none",alignItems:"center"}}>
-                        <span style={{fontSize:12,fontWeight:600,color:T.t1}}>{it.clean_description || it.description}</span>
-                        <span style={{fontSize:10.5,color:T.blu,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{it.milestone_name || "—"}</span>
-                        <span style={{fontSize:11.5,color:T.t2,textAlign:"right",paddingRight:6,fontVariantNumeric:"tabular-nums",fontWeight:600}}>{parseFloat(it.qty||0)}</span>
-                        <span style={{fontSize:11.5,color:T.t2,textAlign:"right",paddingRight:6,fontVariantNumeric:"tabular-nums"}}>{fmtC(it.rate)}</span>
-                        <span style={{fontSize:12.5,fontWeight:700,color:T.t1,textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{fmtC(it.this_invoice_amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Tax breakdown */}
-                  <div style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>
-                   {t("estimate.computation")}
-                  </div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:14}}>
-                    {[
-                      {l:t("common.gross"),v:inv.gross_amount,c:T.t1,bold:false},
-                      {l:`Retention ${inv.retention_pct||0}%`,v:inv.retention_amt,c:T.amb,sign:"−"},
-                      {l:`TDS ${inv.tds_pct||0}%`,v:inv.tds_amt,c:T.red,sign:"−"},
-                      {l:`Tax ${inv.tax_pct||0}%`,v:inv.tax_amt,c:T.blu,sign:"+"},
-                    ].map(r => (
-                      <div key={r.l} style={{background:T.surfaceB,borderRadius:7,padding:"8px 12px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                        <span style={{fontSize:11,color:T.t3}}>{r.l}</span>
-                        <span style={{fontSize:13,fontWeight:700,color:r.c,fontVariantNumeric:"tabular-nums"}}>
-                          {r.sign||""}{fmtC(r.v)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Net + paid + due */}
-                  <div style={{background:"linear-gradient(135deg, #ECFDF5, #D1FAE5)",border:"1.5px solid "+T.grnM,borderRadius:8,padding:"12px 14px",marginBottom:14}}>
-                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-                      <span style={{fontSize:11,fontWeight:700,color:"#065F46",textTransform:"uppercase",letterSpacing:".4px"}}>{t("estimate.net_receivable")}</span>
-                      <span style={{fontSize:18,fontWeight:800,color:"#065F46",fontVariantNumeric:"tabular-nums"}}>{fmtC(inv.net_receivable)}</span>
-                    </div>
-                    <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:"#065F46"}}>
-                      <span>{t("finance.received")} <b>{fmtC(paid)}</b></span>
-                      <span>{t("estimate.due")} <b style={{color: due > 0 ? T.red : T.grn}}>{fmtC(due)}</b></span>
-                    </div>
-                  </div>
-
-                  {/* Payments list */}
-                  {payments.length > 0 && (
-                    <>
-                      <div style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>{t("estimate.payments_payments", { payments: payments.length })}</div>
-                      <div style={{border:"1px solid "+T.b1,borderRadius:8,overflow:"hidden",marginBottom:14}}>
-                        {payments.map((p, idx) => (
-                          <div key={p.id} style={{display:"grid",gridTemplateColumns:"100px 1fr 100px",gap:8,padding:"9px 12px",alignItems:"center",borderBottom: idx<payments.length-1 ? "1px solid "+T.b1 : "none"}}>
-                            <span style={{fontSize:11.5,color:T.t3}}>{p.payment_date}</span>
-                            <span style={{fontSize:12,color:T.t1}}>
-                              {p.payment_mode}
-                              {p.reference_no && <span style={{color:T.t4}}> · {p.reference_no}</span>}
-                            </span>
-                            <span style={{fontSize:13,fontWeight:700,color:T.grn,textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{fmtC(p.amount_received)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-
-                  {/* Remark */}
-                  {inv.remark && (
-                    <div style={{padding:"10px 12px",background:T.surfaceB,borderRadius:7,fontSize:11.5,color:T.t3,fontStyle:"italic",lineHeight:1.5,marginBottom:14}}>
-                      "{inv.remark}"
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Byora ab ek jagah — components/InvoiceDetailBody (Finance ka invoice drawer bhi wahi, 7 Dec 2026) */}
+              {!invDetailLoading && invDetail && <InvoiceDetailBody inv={invDetail} />}
             </div>
             {/* Footer actions */}
             {!invDetailLoading && invDetail && (

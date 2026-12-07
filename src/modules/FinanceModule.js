@@ -4951,6 +4951,7 @@ function FinanceModule(){
           sourceKind:t.source_kind||null,
           refId:t.ref_id||null,
           invoiceNo:t.invoice_no||null,
+          invoiceId:t.invoice_id||null,
           invoiceSource:t.invoice_source||null,
           grossAmount:t.gross_amount!=null?parseFloat(t.gross_amount):null,
           retentionAmt:t.retention_amt!=null?parseFloat(t.retention_amt):null,

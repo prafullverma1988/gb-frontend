@@ -28,6 +28,7 @@ import { billDetailText } from "../utils/billDetailText";
 import { fetchEditMode, editUi, saveWithEditRule } from "../utils/entryEdit";
 import GstBillStrip, { gstFromSummary, gstDerive } from "./GstBillStrip";
 import { taxPrefs } from "../utils/taxPrefs";
+import CustomerInvoiceDrawer from "./CustomerInvoiceDrawer";
 
 // GRN issue ka type — wire value English hi rehti hai. "Weighbridge" (9 Oct
 // 2026) server khud banata hai: kaante / site ke nishaan (plate nahi dikhi, AI
@@ -215,7 +216,7 @@ const isoDate = (d) => {
 // Billed Material tab where each row maps to one txn.items[i]), pass an
 // identifier { item_name, amount } and the drawer will highlight + auto-
 // scroll to that row so the user knows which one they clicked.
-export default function TransactionDetailDrawer({ txn, onClose, onChanged, highlightItem = null, onDownloadInvoice = null, onShareInvoice = null }) {
+function TxnDetailDrawer({ txn, onClose, onChanged, highlightItem = null, onDownloadInvoice = null, onShareInvoice = null }) {
   const open = !!txn;
   // List se aane wale row me `date` sirf dikhane wali string hoti hai
   // ("12 May"). Asli ISO date dateRaw/date_iso me hai — tareekh hamesha
@@ -300,6 +301,21 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tdsTxnId, tdsTxnType, tdsKey]);
+
+  // Poora byora server se (7 Dec 2026, Prafull: "vendor aur subcon ke bills detail bhi click pe nahi dikh
+  // rahe — full proof banao"). List / ledger ki row me lines, bill ki photo, GRN, subcon RA bill nahi aate —
+  // drawer khud GET /finance/transactions/:id/detail se laata hai, chahe kisi bhi screen se khula ho.
+  const [detail, setDetail] = useState(null);
+  const detailId = txn && /^\d+$/.test(String(txn.id)) ? Number(txn.id) : null;
+  useEffect(() => {
+    setDetail(null);
+    if (!detailId) return;
+    let alive = true;
+    api.get("/finance/transactions/" + detailId + "/detail")
+      .then(r => { if (alive && r?.success) setDetail(r.data); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [detailId]);
 
   // Company kharcha kis city ka — wahin dikhe, aur galat ho to wahin badle.
   // Finance ki list ke rows chune hue field ke saath map hote hain (city_id
@@ -463,6 +479,8 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
   // "due date" concept — the txn date IS the cash date.
   const hasDueDate = ["material_purchase", "subcon_expense", "sales_invoice"].includes(backendType);
   const items = Array.isArray(txn.items) ? txn.items : (Array.isArray(txn.line_items) ? txn.line_items : []);
+  // Dikhane ke liye: row me lines na hon (ledger / purani list) to server ki (detail) — edit wahi purani row se
+  const viewItems = items.length ? items : ((detail && detail.items) || []);
   const amtSign = meta.in === true ? "+" : meta.in === false ? "−" : "";
   const amtColor = meta.in === true ? T.grn : meta.in === false ? T.red : T.t2;
 
@@ -770,7 +788,10 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                 </div>
               )}
               {hasDueDate && rawDue && <Tile label={t("transaction_detail.payment_due")} value={fmtDate(rawDue)} c={T.amb}/>}
-              {txn.reference_no && <Tile label={t("transaction_detail.reference")} value={txn.reference_no}/>}
+              {txn.reference_no && !/^https?:\/\//.test(String(txn.reference_no)) && <Tile label={t("transaction_detail.reference")} value={txn.reference_no}/>}
+              {detail && detail.bill_no && <Tile label={t("transaction_detail.x_bill_no")} value={detail.bill_no}/>}
+              {detail && detail.challan_no && detail.challan_no !== detail.bill_no && <Tile label={t("transaction_detail.x_challan_no")} value={detail.challan_no}/>}
+              {detail && detail.created_by_name && <Tile label={t("transaction_detail.x_created_by")} value={detail.created_by_name}/>}
               {(txn.account_display || txn.account_name) && <Tile label={t("transaction_detail.account")} value={txn.account_display || txn.account_name}/>}
               {txn.paid_via_staff_name && <Tile label={t("transaction_detail.paid_by")} value={t("transaction_detail.name_wallet", { name: txn.paid_via_staff_name })} c={T.pur}/>}
               {txn.to_account_name && <Tile label={t("transaction_detail.to_account")} value={txn.to_account_name}/>}
@@ -981,8 +1002,8 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
           )}
 
           {/* Line items */}
-          {!editing && isBill && items.length > 0 && (
-            <div style={{ marginBottom: 14 }}>
+          {!editing && isBill && viewItems.length > 0 && (
+            <div data-testid="txn-lines" style={{ marginBottom: 14 }}>
               <div style={{ fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 6 }}>{t("common.line_items")}</div>
               <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 70px 60px 80px 90px", padding: "7px 10px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, gap: 5 }}>
@@ -990,7 +1011,7 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                     <span key={i} style={{ fontSize: 9, fontWeight: 700, color: T.t4, textTransform: "uppercase", textAlign: i >= 1 ? "right" : "left" }}>{h}</span>
                   ))}
                 </div>
-                {items.map((it, i) => {
+                {viewItems.map((it, i) => {
                   const itemName = it.item_name || it.item || it.name || it.description || "";
                   const itAmt = parseFloat(it.amount) || 0;
                   const hAmt = highlightItem ? (parseFloat(highlightItem.amount) || 0) : -1;
@@ -1003,7 +1024,7 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                       style={{
                         display: "grid", gridTemplateColumns: "1fr 70px 60px 80px 90px",
                         padding: "7px 10px",
-                        borderBottom: i < items.length - 1 ? `1px solid ${T.b1}` : "none",
+                        borderBottom: i < viewItems.length - 1 ? `1px solid ${T.b1}` : "none",
                         gap: 5, alignItems: "center",
                         background: isHighlighted ? T.ambL : "transparent",
                         borderLeft: isHighlighted ? `3px solid ${T.amb}` : "3px solid transparent",
@@ -1015,18 +1036,20 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                       </span>
                       <span style={{ fontSize: 11.5, color: T.t2, textAlign: "right" }}>{it.qty || it.quantity || "—"}</span>
                       <span style={{ fontSize: 11, color: T.t3, textAlign: "right" }}>{it.unit || "—"}</span>
-                      <span style={{ fontSize: 11.5, color: T.t2, textAlign: "right" }}>₹{fmtN(it.rate)}</span>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: T.t1, textAlign: "right" }}>₹{fmtN(it.amount)}</span>
+                      <span style={{ fontSize: 11.5, color: T.t2, textAlign: "right" }}>₹{fmtX(it.rate)}</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: T.t1, textAlign: "right" }}>₹{fmtX(it.amount)}</span>
                     </div>
                   );
                 })}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 70px 60px 80px 90px", padding: "8px 10px", background: T.bluL, borderTop: `2px solid ${T.bluM}`, gap: 5 }}>
                   <span style={{ gridColumn: "1 / 5", fontSize: 12, fontWeight: 700, color: T.t1 }}>TOTAL</span>
-                  <span style={{ fontSize: 13, fontWeight: 800, color: T.blu, textAlign: "right" }}>₹{fmtN(txn.amount)}</span>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: T.blu, textAlign: "right" }}>₹{fmtX(txn.amount)}</span>
                 </div>
               </div>
             </div>
           )}
+
+          {!editing && detail && <BillSource d={detail} />}
 
           {/* Is entry ke saath bana vendor ka GST bill (Phase E) */}
           {!editing && txn.gst_invoice && <GstSummary s={txn.gst_invoice} />}
@@ -1295,4 +1318,106 @@ function DeleteImpact({ imp }) {
           </>}
     </div>
   );
+}
+
+// ── Bill ka source (7 Dec 2026): photo, GRN, subcon RA bill — GET /finance/transactions/:id/detail ──
+// Bill ke byore me poori rakam (fmtN chhota karta hai: 36.0K)
+const fmtX = (n) => (Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const xHead = { fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 6 };
+function PhotoStrip({ urls, testid }) {
+  if (!(urls || []).length) return null;
+  return (
+    <div data-testid={testid} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {urls.map((u, i) => (/\.pdf($|\?)/i.test(u)
+        ? <a key={i} href={u} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: T.blu, fontWeight: 600, padding: "6px 9px", border: `1px solid ${T.b1}`, borderRadius: 6, textDecoration: "none" }}>📄 {t("transaction_detail.x_file", { n: i + 1 })}</a>
+        : <a key={i} href={u} target="_blank" rel="noreferrer" title={t("transaction_detail.photo_proof")}>
+            <img src={cld(u, "thumb")} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 6, border: `1px solid ${T.b1}` }} />
+          </a>))}
+    </div>
+  );
+}
+function XLines({ rows, testid }) {
+  const cols = "1fr 90px 80px 90px";
+  return (
+    <div data-testid={testid} style={{ border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden", background: T.surface }}>
+      <div style={{ display: "grid", gridTemplateColumns: cols, gap: 5, padding: "6px 10px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
+        {[t("transaction_detail.x_col_work"), t("transaction_detail.x_col_qty"), t("transaction_detail.x_col_rate"), t("transaction_detail.x_col_amount")].map((h, i) => (
+          <span key={i} style={{ fontSize: 9, fontWeight: 700, color: T.t4, textTransform: "uppercase", textAlign: i ? "right" : "left" }}>{h}</span>
+        ))}
+      </div>
+      {rows.map((l, i) => (
+        <div key={i} style={{ display: "grid", gridTemplateColumns: cols, gap: 5, padding: "6px 10px", borderBottom: i < rows.length - 1 ? `1px solid ${T.b1}` : "none", fontSize: 11.5, alignItems: "center" }}>
+          <span style={{ color: T.t1, fontWeight: 500 }}>{l.description || "—"}</span>
+          <span style={{ color: T.t2, textAlign: "right" }}>{l.qty != null ? `${Number(l.qty).toLocaleString("en-IN", { maximumFractionDigits: 3 })} ${l.unit || ""}` : "—"}</span>
+          <span style={{ color: T.t2, textAlign: "right" }}>{l.rate != null ? "₹" + fmtX(l.rate) : "—"}</span>
+          <span style={{ color: T.t1, fontWeight: 700, textAlign: "right" }}>{l.amount != null ? "₹" + fmtX(l.amount) : "—"}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+function BillSource({ d }) {
+  const g = d.grn, b = d.subcon_bill;
+  if (!(d.photos || []).length && !g && !b) return null;
+  return (<>
+    {(d.photos || []).length > 0 && (
+      <div style={{ marginBottom: 14 }}>
+        <div style={xHead}>{t("transaction_detail.x_photos", { n: d.photos.length })}</div>
+        <PhotoStrip urls={d.photos} testid="txn-photos" />
+      </div>
+    )}
+    {g && (
+      <div data-testid="txn-grn" style={{ marginBottom: 14, padding: "10px 12px", border: `1px solid ${T.b1}`, borderRadius: 8, background: T.surfaceB }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", marginBottom: 6 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("transaction_detail.x_grn", { no: g.grn_number || "#" + g.id })}</span>
+          <span style={{ fontSize: 11, color: T.t3 }}>{g.received_date || ""}</span>
+        </div>
+        {g.cancelled && <div style={{ fontSize: 11, fontWeight: 700, color: T.red, marginBottom: 6 }}>{t("transaction_detail.x_grn_cancelled")}</div>}
+        <div style={{ fontSize: 11, color: T.t3, marginBottom: 8 }}>
+          {[g.challan_no && t("transaction_detail.x_challan", { no: g.challan_no }), g.vehicle_no && t("transaction_detail.x_vehicle", { no: g.vehicle_no })].filter(Boolean).join(" · ")}
+        </div>
+        {(g.lines || []).length > 0 && <XLines rows={g.lines} testid="txn-grn-lines" />}
+        {(g.photos || []).length > 0 && <div style={{ marginTop: 8 }}><PhotoStrip urls={g.photos} testid="txn-grn-photos" /></div>}
+      </div>
+    )}
+    {b && (
+      <div data-testid="txn-subcon-bill" style={{ marginBottom: 14, padding: "10px 12px", border: `1px solid ${T.b1}`, borderRadius: 8, background: T.surfaceB }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", marginBottom: 8 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("transaction_detail.x_subcon_bill", { no: b.bill_no || "#" + b.id })}</span>
+          <span style={{ fontSize: 11, color: T.t3 }}>{[b.bill_date, b.status].filter(Boolean).join(" · ")}</span>
+        </div>
+        {(b.lines || []).length > 0 && <XLines rows={b.lines} testid="txn-subcon-lines" />}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "3px 10px", marginTop: 8, fontSize: 11.5 }}>
+          {[["g", t("transaction_detail.x_gross"), b.gross, ""], ["r", t("transaction_detail.x_retention"), b.retention, "−"], ["d", t("transaction_detail.x_tds"), b.tds, "−"],
+            ["m", t("transaction_detail.x_material"), b.material, "−"], ["o", t("transaction_detail.x_other") + (b.other_note ? " (" + b.other_note + ")" : ""), b.other, "−"]]
+            .filter(([k, , v]) => k === "g" || Number(v) > 0)
+            .map(([k, label, v, sg]) => (<FragmentRow key={k} label={label} value={sg + "₹" + fmtX(v)} />))}
+          <span style={{ fontWeight: 800, color: T.t1, borderTop: `1px solid ${T.b1}`, paddingTop: 4 }}>{t("transaction_detail.x_net")}</span>
+          <span style={{ fontWeight: 800, color: T.t1, textAlign: "right", borderTop: `1px solid ${T.b1}`, paddingTop: 4 }}>₹{fmtX(b.net)}</span>
+        </div>
+        {b.remark && <div style={{ fontSize: 11, color: T.t3, fontStyle: "italic", marginTop: 6 }}>"{b.remark}"</div>}
+      </div>
+    )}
+  </>);
+}
+function FragmentRow({ label, value }) {
+  return (<><span style={{ color: T.t3 }}>{label}</span><span style={{ color: T.t2, textAlign: "right" }}>{value}</span></>);
+}
+
+// Client invoice (customer_invoices) ki row — asli invoice ka poora byora (7 Dec 2026). Baaki sab purana drawer.
+export default function TransactionDetailDrawer(props) {
+  const { txn } = props;
+  // Finance ki row camelCase (sourceKind / refId); project ke Party tab ki row seedhi API wali (source_kind / ref_id).
+  const kind = txn ? (txn.sourceKind || txn.source_kind) : null;
+  // Invoice ki row → wahi invoice. Estimate se seedha liya payment ("pay_…", Finance ki entry nahi —
+  // purane drawer me uska Edit / Delete server par girta) → uski invoice; payment usi me likha dikhta hai.
+  const isInv = kind === "customer_invoice";
+  const invId = isInv ? (txn.refId || txn.ref_id) : kind === "customer_payment" ? (txn.invoiceId || txn.invoice_id) : null;
+  if (invId) {
+    const asInv = { ...txn, sourceKind: "customer_invoice", refId: invId, ref_id: invId };
+    return <CustomerInvoiceDrawer invoiceId={invId} onClose={props.onClose}
+      onDownload={props.onDownloadInvoice ? () => props.onDownloadInvoice(asInv) : null}
+      onShare={isInv && props.onShareInvoice ? () => props.onShareInvoice(txn) : null} />;
+  }
+  return <TxnDetailDrawer {...props} />;
 }

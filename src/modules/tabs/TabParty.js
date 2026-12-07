@@ -192,6 +192,10 @@ function TabParty({ projectId, projectName }) {
   const [selP, setSelP] = useState(null);
   const [allParties, setAllParties] = useState([]);
   const [projTxns, setProjTxns] = useState([]);
+  // Is project ki client invoice + Estimate se seedha liya payment (party_id ke saath) —
+  // GET /finance/projects/:id/invoice-rows. Finance ki entries me ye hoti hi nahi, isliye
+  // pehle client ka project-khaata sirf receipt dikhata tha ("Advance Received").
+  const [projDocs, setProjDocs] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [projectsList, setProjectsList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -230,7 +234,9 @@ function TabParty({ projectId, projectName }) {
       api.get("/finance/transactions?project_id=" + projectId + "&limit=2000"),
       api.get("/finance/accounts"),
       api.get("/projects"),
-    ]).then(([pRes, tRes, aRes, prRes]) => {
+      api.get("/finance/projects/" + projectId + "/invoice-rows"),
+    ]).then(([pRes, tRes, aRes, prRes, dRes]) => {
+      setProjDocs(dRes?.success && Array.isArray(dRes.data) ? dRes.data : []);
       if (pRes?.success && Array.isArray(pRes.data)) setAllParties(pRes.data);
       if (tRes?.success && Array.isArray(tRes.data)) setProjTxns(tRes.data);
       if (aRes?.success && Array.isArray(aRes.data)) setAccounts(aRes.data);
@@ -269,7 +275,8 @@ function TabParty({ projectId, projectName }) {
       // bought material for the project never appears here at all.
       const myTxns = projTxns.filter(t =>
         Number(t.party_id) === Number(p.id) ||
-        (p.is_staff === 1 && Number(t.paid_via_staff_id) === Number(p.id) && Number(t.party_id) !== Number(p.id)));
+        (p.is_staff === 1 && Number(t.paid_via_staff_id) === Number(p.id) && Number(t.party_id) !== Number(p.id)))
+        .concat(projDocs.filter(d => Number(d.party_id) === Number(p.id)));
       if (myTxns.length === 0) return null; // skip parties with no activity on this project
       // Type ka fallback Finance ke party card (mapParty) jaisa — label wahan se mile
       const pType = p.type || p.party_type || p.category || "Other Vendor";
@@ -280,7 +287,12 @@ function TabParty({ projectId, projectName }) {
         const da = a.date ? new Date(a.date).getTime() : 0;
         const db = b.date ? new Date(b.date).getTime() : 0;
         if (da !== db) return da - db;
-        return (a.id||0) - (b.id||0);
+        // Ek hi din: Finance ki entry id se; invoice / seedha payment ("inv_5", "pay_3") unke
+        // baad — backend ledgerRowOrder jaisa. ("inv_5" − 3 = NaN, isliye seedha ghatana nahi.)
+        const na = /^\d+$/.test(String(a.id)), nb = /^\d+$/.test(String(b.id));
+        if (na && nb) return Number(a.id) - Number(b.id);
+        if (na !== nb) return na ? -1 : 1;
+        return String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
       });
       // Signed running balance (backend convention): >0 = party hume degi (Dr),
       // <0 = hum party ko denge (Cr). Project-scoped ledger 0 se shuru hota hai.
@@ -309,7 +321,8 @@ function TabParty({ projectId, projectName }) {
           // Only show the USER-typed note. `description` is auto-generated
           // ("Payment Made — party — project") which would duplicate the
           // Type / Project / (party-already-selected) columns. Empty → "—".
-          note: (t.note || "").trim(),
+          // Invoice / seedha payment: invoice number hi pehchaan hai (Finance ledger jaisa)
+          note: t.source_kind ? [t.invoice_no, (t.note || "").trim()].filter(Boolean).join(" · ") : (t.note || "").trim(),
           // Wallet ke "Material" tab ka kharida → "Material Purchase" (Finance ledger jaisa)
           type: (type === "settle_in" || type === "settle_out") ? "Settlement"
             : (isWalletMaterialBuy(t) ? "material_purchase" : type).replace(/_/g," ").replace(/\b\w/g, c=>c.toUpperCase()),
@@ -344,7 +357,7 @@ function TabParty({ projectId, projectName }) {
         txnRows,   // already chronological — oldest first for ledger
       };
     }).filter(Boolean).sort((a,b)=>b.balance-a.balance);
-  }, [allParties, projTxns, pCats]);
+  }, [allParties, projTxns, projDocs, pCats]);
 
   // Khoj + tarteeb ke baad jo list screen par dikhti hai.
   const visibleParties = useMemo(() => {
