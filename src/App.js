@@ -12,6 +12,7 @@ import { PromptProvider } from "./components/PromptDialog";
 import NotificationBell from "./components/NotificationBell";
 import { startPush, stopPush, dropStalePush, listenPush } from "./utils/push";
 import AppErrorBoundary from "./components/AppErrorBoundary";
+import UpdateBanner from "./components/UpdateBanner";
 import SahayakFab from "./components/SahayakFab";
 import ExpenseNudge from "./modules/tabs/ExpenseNudge";
 import SalaryNudge from "./modules/tabs/SalaryNudge";
@@ -2020,7 +2021,8 @@ export default function AppGate(){
   if(window.location.pathname.startsWith("/d/")){
     return <AppErrorBoundary><Suspense fallback={<ModuleLoader/>}><PublicDrawingPage/></Suspense></AppErrorBoundary>;
   }
-  return <App/>;
+  // Naya deploy aaya to upar patti "Reload karo" (7 Dec 2026, components/UpdateBanner.js)
+  return <><UpdateBanner/><App/></>;
 }
 
 function App(){

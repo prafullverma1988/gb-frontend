@@ -19251,6 +19251,10 @@ const dict = {
   "tdsc.slip_annex": "Thekedar-wise TDS",
   "tdsc.slip_steps": "Kaise bharo",
   "tdsc.slip_foot": "Sirf madad ke liye — asli challan (CRN / CIN) payment ke baad e-Pay Tax portal se milta hai.",
+  "app_update.title": "Naya update aa gaya hai",
+  "app_update.body": "Reload karo taaki naye badlav dikhein. Koi form adhoora ho to pehle save kar lo.",
+  "app_update.reload": "Reload karo",
+  "app_update.later": "Baad me",
 };
 
 export default dict;

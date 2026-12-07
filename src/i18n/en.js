@@ -19249,6 +19249,10 @@ const dict = {
   "tdsc.slip_annex": "Contractor-wise TDS",
   "tdsc.slip_steps": "How to pay",
   "tdsc.slip_foot": "Helper sheet only — the official challan (CRN / CIN) comes from the e-Pay Tax portal after payment.",
+  "app_update.title": "A new update is available",
+  "app_update.body": "Reload to see the latest changes. Save any unfinished form first.",
+  "app_update.reload": "Reload",
+  "app_update.later": "Later",
 };
 
 export default dict;

@@ -19248,6 +19248,10 @@ const dict = {
   "tdsc.slip_annex": "ठेकेदार-वार TDS",
   "tdsc.slip_steps": "कैसे भरें",
   "tdsc.slip_foot": "सिर्फ मदद के लिए — असली चालान (CRN / CIN) पेमेंट के बाद e-Pay Tax पोर्टल से मिलता है।",
+  "app_update.title": "नया अपडेट आ गया है",
+  "app_update.body": "रीलोड करो ताकि नए बदलाव दिखें। कोई फ़ॉर्म अधूरा हो तो पहले सेव कर लो।",
+  "app_update.reload": "रीलोड करो",
+  "app_update.later": "बाद में",
 };
 
 export default dict;
