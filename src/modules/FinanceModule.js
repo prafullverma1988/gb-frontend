@@ -6,6 +6,7 @@ import PayWatchHint from "../components/PayWatchHint";
 import TransactionDetailDrawer from "../components/TransactionDetailDrawer";
 import LibrarySelect from "../components/LibrarySelect";
 import GstBillStrip, { gstInit, gstDerive } from "../components/GstBillStrip";
+import TdsStrip, { tdsInit, tdsDerive } from "../components/TdsStrip";
 import { MAX_ROUND } from "./reports/gstInvoiceMath";
 import api from "../config/api";
 import apiCache from "../utils/apiCache";
@@ -140,7 +141,8 @@ const isVendorType=(type)=>{
 // emd_forfeit yahan JAAN-BOOJH KAR nahi hai — EMD ka jama hona party ledger
 // me likha hi nahi jata, to zabt hone par leg daalne se department ka jhootha
 // balance ban jayega (poori wajah utils/partyBalance.js me).
-const LEDGER_PLUS  = new Set(["sales_invoice","ra_bill","payment","party_payment","settle_out","material_return","contra"]);
+// tds_cut = thekedar ka kata TDS — payment jaisa (8 Dec 2026, backend utils/partyBalance)
+const LEDGER_PLUS  = new Set(["sales_invoice","ra_bill","payment","party_payment","settle_out","material_return","contra","tds_cut"]);
 const LEDGER_MINUS = new Set(["material_purchase","subcon_expense","site_expense","receipt","settle_in"]);
 const ledgerSign = (rawType) => {
   const t = String(rawType||"");
@@ -1396,6 +1398,8 @@ const ledgerLabelOf=(txn)=>txn.tripBillId!=null?t("tripbill.ledger_label")
   :txn.expenseMode==="party_charge"?t("pch.label")
   :txn.expenseMode?t("cexp.label")
   :txn.displayType==="fuel_given"?t("finance.fuel_given_label")
+  // Thekedar ka TDS (8 Dec 2026): bill / payment par kata, challan se jama
+  :txn.txnType==="tds_cut"?t("tdsc.ty_cut"):txn.txnType==="tds_deposit"?t("tdsc.ty_deposit")
   :(LEDGER_TYPE_LABELS[txn.displayType==="wallet_material"?"material_purchase":txn.txnType]||txn.type||txn.txnType||"Transaction");
 const ledgerProjOf=(txn)=>txn.project||txn.project_name||"";
 // f = {q, type, proj, from, to}
@@ -1613,6 +1617,9 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   // GST Phase E (5 Dec 2026): vendor ka GST bill isi entry ke saath — Material
   // Purchase Bill aur Petty Cash. Patti + hisaab components/GstBillStrip.js me.
   const [gstInv,setGstInv]=useState(()=>gstInit());
+  // Thekedar ka TDS (8 Dec 2026) — Sub-Con Bill aur thekedar ko bank payment. Hamesha "Nahi"
+  // se; patti + hisaab components/TdsStrip.js me. Server: utils/tdsCut.js.
+  const [tdsV,setTdsV]=useState(()=>tdsInit());
   // Petty Cash (28 Nov 2026) — mobile wallet ke "Site kharch" jaisa: Quick / Material
   // tab, party Library se YA likha naam, material ki line (stock me jaati hain),
   // "Actual paid" (round-off / discount) aur dukaan ki parchi ki photo se bharna.
@@ -2080,8 +2087,18 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   const gstAccType=gstAccObj?(gstAccObj.acType||gstAccObj.type||gstAccObj.account_type||""):"";
   const gstAuto=(gstTypeEff==="regular"||gstTypeEff==="unset")&&gstAccType==="bank"&&mop!=="Cash";
   const gstOn=gstTouched?gstOnPick:gstAuto;
-  const gstAmt=gstAmtPick==null?String(payAmt||""):gstAmtPick;
-  const gstOver=gstOn&&Number(gstAmt)>(Number(payAmt)||0)+0.005;
+  // ── Thekedar ka TDS (8 Dec 2026) ──
+  // Sub-Con Bill: base = bill (is form me GST nahi). Payment Made / Advance: TDS Haan par
+  // Amount = kitna chukaana (TDS samet, GROSS) — jod (allocation) isi par; server ko
+  // amount = NET (bank se gaya) + tds. Cash khaata / mode cash = patti nahi (TDS_CASH).
+  const isTdsPay=isGstPayOut&&!!payPartyObj&&Number(payPartyObj.is_staff)!==1;
+  const tdsCash=String(mop||"")==="Cash"||!gstAccObj||String(gstAccType).toLowerCase()==="cash";
+  const tdsPartyId=(isSubcon||isTdsPay)?(payPartyObj?.id||null):null;
+  const tdsD=tdsDerive(tdsV,{base:isSubcon?grandTotal:(Number(payAmt)||0),cashBlocked:isTdsPay&&tdsCash});
+  const tdsOn=!!tdsPartyId&&tdsD.active;
+  const payNet=isTdsPay&&tdsOn?round2((Number(payAmt)||0)-tdsD.amount):(Number(payAmt)||0);
+  const gstAmt=gstAmtPick==null?String(isTdsPay&&tdsOn?payNet:(payAmt||"")):gstAmtPick;
+  const gstOver=gstOn&&Number(gstAmt)>payNet+0.005;
   // TDS / ek din me cash ki limit ka sujhaav (4 Dec 2026) — paisa bahar jaaye tabhi; likhe naam par nahi
   const watchOut=isGstPayOut||(isSiteExpense&&pePartyMode!=="text");
   const watch=watchOut?{amount:gstPeMat?gstPaid:gstD?gstD.calc.total:peMat?(Number(peActual)||peTotal):payAmt,accountId:gstAccObj?.id,mop:String(mop||"").toLowerCase()}
@@ -2124,6 +2141,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
     if(gstParty&&gstOn&&(gstOver||!(Number(gstAmt)>=0)||String(gstAmt).trim()==="")){ setSaveErr(t("fin_gst.amt_invalid")); return; }
     if(gstD&&gstD.missing){ setSaveErr(gstD.missing); return; }
     if(gstPaidFar){ setSaveErr(t("fin_gstb.paid_far",{max:MAX_ROUND})); return; }
+    if(tdsOn&&tdsD.missing){ setSaveErr(tdsD.missing); return; }
+    if(isTdsPay&&tdsOn&&!(payNet>0)){ setSaveErr(t("tdsc.amount_big")); return; }
     // Bina-GRN row ki unit site ke stock se alag (wazan nahi) aur factor khaali →
     // yahin rok, row par laal (10 Oct 2026, D.4). Server bhi yahi rokta hai.
     if(isMaterial){
@@ -2208,7 +2227,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
 
       const payload={
         type:backType,
-        amount:amt,
+        // TDS wala payment: bank se gaya (NET); jod GROSS par (allocPreview payAmt = TDS samet)
+        amount:isTdsPay&&tdsOn?payNet:amt,
         date:billDate||todayISO(),
         // Project is carried in its own project_name field (and has its own
         // column everywhere it's shown) — keeping it in the description just
@@ -2261,6 +2281,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
         ...(gstParty&&gstTouched?{gst_bill_amount:gstOn?Math.round((Number(gstAmt)||0)*100)/100:0}:{}),
         // Vendor ka GST bill (Phase E) — bill no / date / GSTIN / % / mode hi; tax server ginta hai
         ...(gstD?{gst_invoice:gstD.payload}:{}),
+        // Thekedar ka TDS — sirf jab Haan (bina iske entry pehle jaisi)
+        ...(tdsOn?{tds:tdsD.payload}:{}),
       };
 
       // Material bill — payment due date (from party credit days, user-overridable)
@@ -2414,7 +2436,10 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
       // Advance se kuch juda ho to user ko dikhe — isliye modal thoda der khula rehta hai.
       const adjAmt=Number(res?.advance_adjusted)||0;
       if(adjAmt>0) setSavedNote(t("finance.advance_se_adjust_hua",{amt:"₹"+fmtN(adjAmt)}));
-      setTimeout(()=>{setSaved(false);onClose();},adjAmt>0?2200:900);
+      // TDS kata → batao kahan dikhega (Reports → TDS); PAN party me gaya to wo bhi
+      const tdsNote=res?.tds_cut_txn_id?t(res.pan_saved?"tdsc.saved_pan":"tdsc.saved",{amt:"₹"+fmtN(tdsD.amount)}):"";
+      if(tdsNote) setSavedNote(n=>n?n+" · "+tdsNote:tdsNote);
+      setTimeout(()=>{setSaved(false);onClose();},adjAmt>0||tdsNote?2200:900);
       // savingRef stays locked until modal closes — prevents any post-success double-click
 
     }catch(e){
@@ -2988,13 +3013,15 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
           {isPayment&&!peMat&&(
             <div style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,padding:"12px 14px",marginBottom:12,display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
               <div>
-                {lbl("Amount (Rs.) *")}
+                {/* TDS Haan: yahan TDS samet rakam (GROSS); bank se utna kam jaata hai */}
+                {lbl(isTdsPay&&tdsOn?t("tdsc.amt_gross_label"):"Amount (Rs.) *")}
                 <input type="number" min="0" step="any" inputMode="decimal" autoFocus value={payAmt}
                   onChange={e=>{const v=e.target.value; if(v===""||Number(v)>=0) setPayAmt(v);}}
                   onKeyDown={e=>{if(e.key==="-"||e.key==="e"||e.key==="E") e.preventDefault();}}
                   onWheel={e=>e.currentTarget.blur()} placeholder={t("finance.enter_amount")}
                   style={inp({fontSize:15,fontWeight:700,color:tc,borderColor:tc+"66",borderWidth:"2px"})}
                   onFocus={e=>e.target.style.borderColor=tc} onBlur={e=>e.target.style.borderColor=tc+"66"}/>
+                {isTdsPay&&tdsOn&&Number(payAmt)>0&&<div style={{fontSize:11.5,fontWeight:700,color:T.ind,marginTop:4}}>{t("tdsc.bank_net",{net:"₹"+payNet.toLocaleString("en-IN"),tds:"₹"+tdsD.amount.toLocaleString("en-IN")})}</div>}
               </div>
               <div>
                 {lbl("Description / Note")}
@@ -3002,6 +3029,11 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                   style={inp()} onFocus={e=>e.target.style.borderColor=T.blu} onBlur={e=>e.target.style.borderColor=T.b1}/>
               </div>
             </div>
+          )}
+          {/* Thekedar ka TDS (8 Dec 2026) — Payment Made / Advance; cash par sirf ek line */}
+          {isTdsPay&&(
+            <TdsStrip value={tdsV} onChange={setTdsV} partyId={tdsPartyId} mode="payment" base={Number(payAmt)||0} cashBlocked={tdsCash}
+              style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,padding:"10px 14px",marginBottom:12}}/>
           )}
           {/* Petty Cash: dukaan ka GST bill (Phase E) — Quick tab me sirf poore bill par ek % */}
           {isSiteExpense&&(
@@ -3382,6 +3414,10 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                 </div>
               )}
 
+              {/* Thekedar ka TDS (8 Dec 2026) — bill GROSS rehta hai, thekedar ko bill − TDS */}
+              <TdsStrip value={tdsV} onChange={setTdsV} partyId={tdsPartyId} mode="bill" base={grandTotal}
+                style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,padding:"10px 14px",marginBottom:12}}/>
+
               {/* Remark */}
               <div style={{marginBottom:12}}>
                 {lbl("Remark / Note (optional)")}
@@ -3594,6 +3630,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
           <div style={{flex:1,fontSize:13,fontWeight:700}}>
             {isMaterial&&grandTotal>0&&<span style={{color:T.grn}}>{t("finance.rs_grandtotal_rows_itemrows2", { grandTotal: (gstD?gstD.calc.total:grandTotal).toLocaleString("en-IN"), rows: rows.filter(r=>r.total>0).length, rows2: rows.filter(r=>r.total>0).length!==1?"s":"" })}</span>}
             {isSubcon&&<span style={{color:T.slt}}>{t("finance.rs_subtotal", { subTotal: subTotal.toLocaleString("en-IN") })}{payOutLinked?<span style={{color:T.t4,fontWeight:400,fontSize:11}}>{t("finance.payment_out_rs_number", { Number: Number(payOutAmt||0).toLocaleString("en-IN") })}</span>:null}
+              {tdsOn&&<span style={{color:T.ind,fontWeight:600,fontSize:11.5}}>{" · "+t("tdsc.footer_bill",{tds:"₹"+fmtN(tdsD.amount),net:"₹"+fmtN(round2(grandTotal-tdsD.amount))})}</span>}
             </span>}
             {(isMaterial||isSubcon)&&!saved&&advPreview?.on_new_bill?.adjust>0&&(
               <div style={{fontSize:11,fontWeight:600,color:T.grn,marginTop:2}}>
@@ -3603,7 +3640,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
             {saved&&savedNote&&<div style={{fontSize:11,fontWeight:600,color:T.grn,marginTop:2}}>{savedNote}</div>}
             {isInvoice&&invTotal>0&&<span style={{color:T.grn}}>{t("finance.invoiceno_rs_invtotal", { invoiceNo, invTotal: invTotal.toLocaleString("en-IN") })}{payInLinked?<span style={{color:T.t4,fontWeight:400,fontSize:11}}>{t("finance.received_rs_number", { Number: Number(payInAmt||0).toLocaleString("en-IN") })}</span>:null}
             </span>}
-            {isPayment&&(payAmt||(gstD&&gstD.sumBase>0))&&<span style={{color:tc}}>{t("finance.rs_numbertype", { Number: Number(gstD&&gstD.sumBase>0?gstD.calc.total:payAmt).toLocaleString("en-IN"), type: type==="Payment Received"?" received":type==="Payment Made"?" paid out":"" })}</span>}
+            {isPayment&&(payAmt||(gstD&&gstD.sumBase>0))&&<span style={{color:tc}}>{t("finance.rs_numbertype", { Number: Number(gstD&&gstD.sumBase>0?gstD.calc.total:isTdsPay&&tdsOn?payNet:payAmt).toLocaleString("en-IN"), type: type==="Payment Received"?" received":type==="Payment Made"?" paid out":"" })}{isTdsPay&&tdsOn&&<span style={{color:T.ind,fontWeight:600,fontSize:11.5}}>{" · "+t("tdsc.footer_pay",{tds:"₹"+fmtN(tdsD.amount)})}</span>}</span>}
             {isBankTransfer&&payAmt&&<span style={{color:T.blu}}>{t("finance.rs_number_account_toaccount", { Number: Number(payAmt).toLocaleString("en-IN"), account, toAccount })}</span>}
           </div>
           {/* Error message — supports multi-line for backend code-based errors */}
@@ -4509,6 +4546,9 @@ function FinanceModule(){
     "unbilled_material":"Unbilled Material","wallet_payment":"Wallet Payment",
     "wallet_topup":"Wallet Top-up","bank_transfer":"Bank Transfer",
     "settle_in":"Settlement","settle_out":"Settlement",
+    // Thekedar ka TDS (8 Dec 2026): tds_cut = bill / payment par kata (khaata nahi hilta),
+    // tds_deposit = challan se bank se jama (Reports → TDS)
+    "tds_cut":"TDS Cut","tds_deposit":"TDS Deposit",
   };
 
   // ── MAP HELPERS ───────────────────────────────────────────────
@@ -4572,7 +4612,7 @@ function FinanceModule(){
     const frontType=TXN_TYPE_MAP[t.type]||(t.dr?"Payment Out":"Payment In");
     // All expense/purchase types are debit (money going out)
     const BACK_DEBIT=["payment","material_purchase","site_expense","party_payment",
-      "subcon_expense","wallet_payment","wallet_topup","bank_transfer"];
+      "subcon_expense","wallet_payment","wallet_topup","bank_transfer","tds_deposit"];
     // settle_out mirrors party_payment (out-like −), settle_in mirrors receipt
     // (in-like +) — only for the list's +/− display; no cash is actually moved.
     // FIN-10: bank transfer ka IN leg ("Bank Transfer IN…", jis khaate me paisa
@@ -4594,7 +4634,8 @@ function FinanceModule(){
       // se kaam nahi banta (do project ka naam ek jaisa ho sakta hai).
       project_id:t.project_id??null,
       type:frontType,
-      account:t.account_name||t.account||"",
+      // tds_cut ka koi khaata nahi — server "TDS (no cash)" bhejta hai
+      account:t.account_name||t.account||(t.type==="tds_cut"?t.account_display||"":""),
       // Wallet-origin spends (party_pay / site_exp via a staff wallet) have no
       // company account — money left a staff wallet. paidViaStaff carries that
       // payer name so the Account column can show WHO/WHERE the cash came from.
@@ -4630,6 +4671,11 @@ function FinanceModule(){
       fuel_entries:t.fuel_entries||null,
       // Is bill / petty cash ke saath bana vendor ka GST bill (Phase E) — drawer dikhata / badalta hai
       gst_invoice:t.gst_invoice||null,
+      // Kata TDS (8 Dec 2026) — bill / payment par saar; tds_cut row par uski asli entry
+      tds:t.tds||null,
+      tds_source_txn_id:t.tds_source_txn_id||null,
+      reference_no:t.reference_no||null,
+      account_display:t.account_display||null,
       // Wallet-origin spend (staff paid from their imprest wallet). The cash
       // already left the company at TOP-UP time, so these rows must NOT hit
       // the company Cash Book / Day Book again (double-count).
@@ -6192,6 +6238,9 @@ Status: ${ledgerRow.status||"unpaid"}`;
                   "Wallet Payment":{label:t("transaction_detail.wallet_out"),     color:T.red,  bg:T.redL,  dir:"out"},
                   "Wallet Top-up": {label:t("transaction_detail.wallet_top_up"),  color:T.slt,  bg:T.sltL,  dir:"internal"},
                   "Material Return":{label:t("transaction_detail.material_return"),color:T.grn, bg:T.grnL,  dir:"in"},
+                  // Thekedar ka TDS — kata (khaata nahi hilta) / challan se jama (bank se)
+                  "TDS Cut":       {label:t("tdsc.ty_cut"),          color:T.ind,  bg:T.indL,  dir:"internal"},
+                  "TDS Deposit":   {label:t("tdsc.ty_deposit"),      color:T.red,  bg:T.redL,  dir:"out"},
                 };
                 // P4 #67: render only the current page (max TXN_PAGE_SIZE rows
                 // instead of 5000). txnPageRows is already sorted descending

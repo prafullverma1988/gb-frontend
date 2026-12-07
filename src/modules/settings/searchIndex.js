@@ -51,6 +51,7 @@ const PREF_WORDS = {
   mr_estimate_limit: "material request restriction mr boq estimate quantity se zyada rok limit एस्टीमेट रोक",
   default_gst_pct:  "gst enabled default gst tax percent bill estimate 18 जीएसटी",
   tds_alert:        "tds deduction tax 194c thekedar subcontractor labour pan challan टीडीएस ठेकेदार",
+  tds_cut:          "tds kaato cut deduct asli challan bsr itns 281 form 140 26q 393 thekedar payment bill टीडीएस काटो चालान",
   cash_day_limit:   "cash payments cash limit 10000 10,000 40a(3) ek din nakad income tax नकद कैश लिमिट",
 };
 
@@ -68,6 +69,7 @@ export const ITEMS = [
   ["company", "Legal Name", { g: "Company Profile" }],
   ["company", "GSTIN", { g: "Company Profile", kw: "gst number" }],
   ["company", "PAN", { g: "Company Profile", kw: "pan number" }],
+  ["company", "TAN", { g: "Company Profile", kw: "tan number tds challan deductor टैन" }],
   ["company", "Address", { g: "Company Profile", kw: "pata city state pincode पता" }],
   ["company", "Phone", { g: "Company Profile", kw: "company mobile number" }],
   ["company", "Email", { g: "Company Profile", kw: "company mail" }],

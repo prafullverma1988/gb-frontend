@@ -55,7 +55,7 @@ const SRV = {
     { key: "po", label: "Purchase Order (PO)", hint: "Ginti lagataar", max: 10, def: "PO", yearly: false, pad: 0, prefix: "PO", last: 41, next: 42, sample: "PO-42" },
   ] },
   "/settings/prefs/status?keys=site_stock_block,low_stock_alert,mr_estimate_limit": { success: true, data: { low_stock_alert: { text: "Abhi kisi item me Min qty nahi bhari", warn: true }, site_stock_block: { text: "Koi site minus me nahi", warn: false } } },
-  "/settings/prefs/status?keys=budget_alert_pct,default_gst_pct,tds_alert": { success: true, data: { budget_alert_pct: { text: "Abhi 2 tender ka budget likha hai.", warn: false }, tds_alert: { text: "52 thekedar me se 0 ka PAN likha hai.", warn: true } } },
+  "/settings/prefs/status?keys=budget_alert_pct,default_gst_pct,tds_alert,tds_cut": { success: true, data: { budget_alert_pct: { text: "Abhi 2 tender ka budget likha hai.", warn: false }, tds_alert: { text: "52 thekedar me se 0 ka PAN likha hai.", warn: true } } },
   "/settings/photo": { success: true, data: { locations: [{ key: "weigh_challan", group: "Maal", label: "Vendor ka challan (kaante par)", hint: "Bhari gadi ke saath" }], settings: {} } },
   "/settings/practices": { success: true, data: [{ key: "tds", group: "Subcontractor", q: "Subcontractor par TDS rate kya lagta hai?", value: "" }] },
   "/notifications/preferences": { success: true, preferences: {}, locked: [], catalog: [{ module: "wallets", label: "Wallet & Finance", events: [{ type: "wallet_rejected", label: "Expense rejected", desc: "Your wallet expense was rejected" }] }] },

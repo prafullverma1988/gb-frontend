@@ -87,7 +87,7 @@ describe("payment form ka sujhaav", () => {
     await show(<PayWatchHint partyId={5} amount="60000" />, 450);
     expect(box.textContent).toBe("");
     api.get.mockImplementation(() => Promise.reject(new Error("net"))); resetTaxPrefs();
-    expect(await taxPrefs()).toEqual({ tds: false, cash: false });
+    expect(await taxPrefs()).toEqual({ tds: false, cash: false, cut: false });
   });
 });
 
@@ -151,5 +151,65 @@ describe("Reports", () => {
     mockCan = (m) => m !== "Finance";
     await act(async () => root.render(<ReportsModule />)); await tick(5);
     expect(btn("TDS")).toBe(undefined);
+  });
+});
+
+// Asli kata TDS (tds_cut, 8 Dec 2026) — Bakaya → Jama karo (slip → challan darj)
+describe("TDS kaatna chalu", () => {
+  const PAY = { fy: 2026, fy_label: "2026-27", today: "2026-12-08", tan: null, section: "393(1)",
+    months: [{ month: "2026-11", due_date: "2026-12-07", deducted: 1000, deposited: 0, balance: 1000, overdue: true, entries_count: 1 }],
+    totals: { deducted: 1000, deposited: 0, balance: 1000, overdue: 1000, entries_count: 1 } };
+  const SLIP = { company: { name: "GB", tan: null }, tan_missing: true, challan_form: "ITNS 281", tax_year: "2026-27", fy: 2026, payment_type: "TDS/TCS payable by taxpayer (200)",
+    minor_head: "200", section: "393(1)", nature: "Thekedar ko payment", month: "2026-11", due_date: "2026-12-07", overdue: true,
+    amount: { tax: 1000, interest: 0, fee: 0, total: 1000 }, entries_count: 1, entry_ids: [41], pan_missing: [],
+    annexure: [{ party_id: 5, name: "Ramesh", pan: "ABCPK1234F", base: 100000, tds: 1000, entries: [{ id: 41, date: "2026-11-10", kind: "payment", ref: "TXN-9", base: 100000, rate: 1, tds: 1000 }] }], steps: ["a", "b"] };
+  beforeEach(() => {
+    prefs = [{ key: "tds_cut", value: "on" }];
+    api.get.mockImplementation((u) => {
+      if (u.startsWith("/tax-watch/tds/payable")) return Promise.resolve({ success: true, data: PAY });
+      if (u.startsWith("/tax-watch/tds/parchi")) return Promise.resolve({ success: true, data: SLIP });
+      if (u === "/finance/accounts") return Promise.resolve({ success: true, data: [{ id: 3, name: "HDFC", type: "bank" }, { id: 4, name: "Petty", type: "cash" }] });
+      return get(u);
+    });
+    api.post.mockReset();
+  });
+  test("Bakaya, Jama karo: slip, phir challan darj; bank kam ho to puchh kar force", async () => {
+    await show(<TdsReport startMonth="2026-11" cut />);
+    expect(calls("/tax-watch/tds/payable")[0]).toBe("/tax-watch/tds/payable?fy=2026&k=0");
+    expect(box.textContent).toContain(t("tdsc.tan_missing"));
+    expect(btn("Jama ho gaya")).toBe(undefined);
+    await act(async () => btn(t("tdsc.jama_btn")).click()); await tick();
+    expect(calls("/tax-watch/tds/parchi")).toEqual(["/tax-watch/tds/parchi?month=2026-11"]);
+    expect(box.textContent).toContain("ITNS 281");
+    expect(box.textContent).toContain("Ramesh");
+    await act(async () => btn(t("tdsc.j_next")).click()); await tick();
+    const acc = box.querySelector("#tdsj-acc");
+    expect([...acc.options].map((o) => o.textContent)).toEqual([t("tdsc.j_account_pick"), "HDFC"]);
+    expect(acc.value).toBe("3");
+    expect(box.querySelector("#tdsj-tax").value).toBe("1000");
+    await act(async () => btn(t("tdsc.j_save")).click());
+    expect(box.textContent).toContain(t("tdsc.e_bsr"));
+    await type(box.querySelector("#tdsj-bsr"), "0510001");
+    await type(box.querySelector("#tdsj-serial"), "00012");
+    window.confirmAsync = jest.fn(() => Promise.resolve(true));
+    api.post.mockResolvedValueOnce({ success: false, code: "INSUFFICIENT_BALANCE", message: "HDFC me sirf ₹500" })
+      .mockResolvedValueOnce({ success: true, data: { id: 1, display: "0510001 08/12/2026 00012", amount_total: 1000 } });
+    await act(async () => btn(t("tdsc.j_save")).click()); await tick(); await tick();
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(api.post.mock.calls[0][0]).toBe("/tax-watch/tds/challans");
+    expect(api.post.mock.calls[0][1]).toMatchObject({ bsr_code: "0510001", challan_serial: "00012", amount_tax: 1000, account_id: 3, entry_ids: [41], mop: "online" });
+    expect(api.post.mock.calls[0][1].force_negative).toBe(undefined);
+    expect(api.post.mock.calls[1][1].force_negative).toBe(true);
+    expect(box.querySelector('[role="dialog"]')).toBe(null);
+    expect(calls("/tax-watch/tds/payable").at(-1)).toBe("/tax-watch/tds/payable?fy=2026&k=1");
+  });
+  test("sirf andaza chalu → pehle jaisa, sub-tab nahi", async () => {
+    await show(<TdsReport startMonth="2026-11" />);
+    expect(btn(t("tdsc.sub_bakaya"))).toBe(undefined);
+    expect(calls("/tax-watch/tds/payable")).toEqual([]);
+  });
+  test("sirf tds_cut chalu → Reports me TDS tab", async () => {
+    await show(<ReportsModule />, 5);
+    expect(btn("TDS")).toBeTruthy();
   });
 });

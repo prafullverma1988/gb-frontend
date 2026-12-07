@@ -943,7 +943,7 @@ function LocationsSettings() {
 
 function CompanySettings() {
   const [company, setCompany] = useState({
-    name: "", legalName: "", gstin: "", pan: "",
+    name: "", legalName: "", gstin: "", pan: "", tan: "",
     address: "", city: "", state: "", pincode: "",
     phone: "", email: "", website: "",
   });
@@ -985,7 +985,8 @@ function CompanySettings() {
     try {
       const r = await api.put("/settings/company", {
         name: company.name.trim(), legal_name: company.legalName, gstin: company.gstin,
-        pan: company.pan, address: company.address, city: company.city,
+        // TAN — TDS challan / slip / Form 140 par chhapta hai (8 Dec 2026). Galat → server TAN_INVALID
+        pan: company.pan, tan: company.tan, address: company.address, city: company.city,
         state: company.state, pincode: company.pincode, phone: company.phone,
         email: company.email, website: company.website,
       });
@@ -1012,7 +1013,7 @@ function CompanySettings() {
       if (res.success && res.data) {
         const d = res.data;
         setCompany({
-          name: d.name || "", legalName: d.legal_name || "", gstin: d.gstin || "", pan: d.pan || "",
+          name: d.name || "", legalName: d.legal_name || "", gstin: d.gstin || "", pan: d.pan || "", tan: d.tan || "",
           address: d.address || "", city: d.city || "", state: d.state || "", pincode: d.pincode || "",
           phone: d.phone || "", email: d.email || "", website: d.website || "", logo_url: d.logo_url || "",
         });
@@ -1054,7 +1055,9 @@ function CompanySettings() {
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
           <FormField label="GSTIN" value={company.gstin} onChange={v => upd("gstin", v)} half />
           <FormField label="PAN" value={company.pan} onChange={v => upd("pan", v)} half />
+          <FormField label="TAN" value={company.tan} onChange={v => upd("tan", v.toUpperCase().trim())} placeholder="RPRG12345A" half />
         </div>
+        <div style={{ fontSize: 11.5, color: T.textMid, marginTop: -8, marginBottom: 14 }}>{t("tdsc.tan_hint")}</div>
         <FormField label="Address" value={company.address} onChange={v => upd("address", v)} />
         <div style={{ height: 14 }} />
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
@@ -5557,7 +5560,7 @@ function CompanyPractices() {
 // home = kis page ki pasand (settings/menu.js prefHome) — 3 Dec 2026 tak sab "Task Screen" me the.
 // "Abhi ka haal" (GET /settings/prefs/status): jis setting ka asar data par tika hai uske neeche
 // ek line — jaise kitne item me Min qty bhari hai. Switch chalu ho par data na ho to yahin dikhe.
-const PREF_STATUS = { material: "site_stock_block,low_stock_alert,mr_estimate_limit", money: "budget_alert_pct,default_gst_pct,tds_alert" };
+const PREF_STATUS = { material: "site_stock_block,low_stock_alert,mr_estimate_limit", money: "budget_alert_pct,default_gst_pct,tds_alert,tds_cut" };
 function PrefStatus({ s }) {
   if (!s) return null;
   return <div style={{ fontSize: 12, lineHeight: 1.5, marginTop: 5, fontWeight: s.warn ? 600 : 400, color: s.warn ? "#B45309" : "#6B7280" }}>{s.text}</div>;

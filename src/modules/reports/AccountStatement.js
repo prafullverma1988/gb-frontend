@@ -17,7 +17,8 @@ import { todayISO, daysAgoISO } from "../../utils/today";
 const fmtRs = (n) => (Number(n) < 0 ? "-₹" : "₹") + Math.abs(Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-IN");
 const fmtDate = (d) => { if (!d) return ""; const x = new Date(d); return isNaN(x) ? String(d).slice(0, 10) : x.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" }); };
 const TYPE_KEY = { receipt: "ty_receipt", payment: "ty_payment", party_payment: "ty_party_payment", site_expense: "ty_site_expense",
-  wallet_topup: "ty_wallet_topup", wallet_payment: "ty_wallet_payment", bank_transfer: "ty_bank_transfer", settle_in: "ty_settle", settle_out: "ty_settle" };
+  wallet_topup: "ty_wallet_topup", wallet_payment: "ty_wallet_payment", bank_transfer: "ty_bank_transfer", settle_in: "ty_settle", settle_out: "ty_settle",
+  tds_deposit: "ty_tds_deposit" }; // TDS challan — bank se sarkar ko (8 Dec 2026)
 const typeLabel = (ty) => (TYPE_KEY[ty] ? t("acctstmt." + TYPE_KEY[ty]) : String(ty || "").replace(/_/g, " "));
 const monthRange = (off) => { const d = new Date(); const a = new Date(d.getFullYear(), d.getMonth() + off, 1); const b = new Date(d.getFullYear(), d.getMonth() + off + 1, 0);
   const iso = (x) => x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); return [iso(a), iso(b)]; };

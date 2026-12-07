@@ -25,9 +25,9 @@ export const txnIsCleared = (r) => {
 // Company ke bank/cash khaate par asli asar (GET /finance/transactions ki row):
 //   +amount  receipt; bank_transfer ka IN leg (description "Bank Transfer IN…")
 //   −amount  bank_transfer ka OUT leg; payment, party_payment, site_expense,
-//            wallet_payment, wallet_topup, emd_forfeit
-//   0        bills / invoices / settle_* / contra, bina khaate wali row, ya jo clear nahi
-export const CASH_OUT_TYPES = new Set(["payment", "party_payment", "site_expense", "wallet_payment", "wallet_topup", "emd_forfeit"]);
+//            wallet_payment, wallet_topup, emd_forfeit, tds_deposit (TDS challan jama)
+//   0        bills / invoices / settle_* / contra / tds_cut, bina khaate wali row, ya jo clear nahi
+export const CASH_OUT_TYPES = new Set(["payment", "party_payment", "site_expense", "wallet_payment", "wallet_topup", "emd_forfeit", "tds_deposit"]);
 export const isTransferIn = (r) => /^bank transfer in/i.test(String((r && r.description) || ""));
 export const cashMoveOf = (r) => {
   if (!r || r.account_id == null || !txnIsCleared(r)) return 0;
@@ -41,7 +41,8 @@ export const cashMoveOf = (r) => {
 //   +1 = party hum par aur udhaar hui (DR), −1 = hum party ke aur dene wale (CR), 0 = ginti nahi
 // Staff party: uske wallet se gaya paisa (kisi ko bhi, khud ko bhi) −1; company ne
 // staff ko diya (receipt / party_payment / payment / settle_out) +1; settle_in −1.
-export const LEDGER_PLUS = new Set(["sales_invoice", "ra_bill", "payment", "party_payment", "settle_out", "material_return", "contra"]);
+// tds_cut = thekedar ka kata TDS — payment jaisa (gb-backend utils/partyBalance, 8 Dec 2026).
+export const LEDGER_PLUS = new Set(["sales_invoice", "ra_bill", "payment", "party_payment", "settle_out", "material_return", "contra", "tds_cut"]);
 export const LEDGER_MINUS = new Set(["material_purchase", "subcon_expense", "site_expense", "receipt", "settle_in"]);
 export const partyRowSign = (r, party) => {
   if (!txnIsCleared(r)) return 0;

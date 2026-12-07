@@ -27,6 +27,7 @@ import { can, canAny } from "../utils/perms";
 import { billDetailText } from "../utils/billDetailText";
 import { fetchEditMode, editUi, saveWithEditRule } from "../utils/entryEdit";
 import GstBillStrip, { gstFromSummary, gstDerive } from "./GstBillStrip";
+import { taxPrefs } from "../utils/taxPrefs";
 
 // GRN issue ka type — wire value English hi rehti hai. "Weighbridge" (9 Oct
 // 2026) server khud banata hai: kaante / site ke nishaan (plate nahi dikhi, AI
@@ -59,7 +60,17 @@ const T = {
   red: "#DC2626", redL: "#FEF2F2", redM: "#FECACA",
   amb: "#D97706", ambL: "#FFFBEB", ambM: "#FDE68A",
   pur: "#7C3AED", purL: "#F5F3FF",
+  ind: "#4B45C4", indL: "#EEF0FB", indM: "#C7C9F0",
 };
+
+// Thekedar ka TDS (8 Dec 2026, gb-backend utils/tdsCut). tds_cut / tds_deposit apne
+// aap bante hain — khud edit / delete nahi (server 409 TDS_LINKED): bill / payment
+// badlo, ya Reports → TDS me challan hatao.
+const TDS_INTERNAL = ["tds_cut", "tds_deposit"];
+const TDS_SRC_TYPES = ["subcon_expense", "payment", "party_payment"];
+// Register ki row (GET /tax-watch/tds/register) → wahi shakl jo list ka `tds` deta hai
+const tdsFromReg = (r) => ({ entry_id: r.id, kind: r.kind, rate: r.rate, base: r.base, amount: r.tds, pan: r.pan || null,
+  cut_txn_id: r.cut_txn_id, deposited: r.status === "deposited", challan_id: r.challan ? r.challan.id : null, cin: r.challan ? r.challan.display || r.challan.cin : null });
 
 // ── Bill / voucher ka print-friendly PDF ─────────────────────────────
 // Zero-dependency: ek naye window me saaf-suthra bill likhte hain aur
@@ -160,6 +171,8 @@ const TYPE_META = {
   unbilled_material: { get label() { return t("transaction_detail.unbilled"); },       c: T.pur, bg: T.purL, in: false },
   wallet_payment:    { get label() { return t("transaction_detail.wallet_out"); },     c: T.red, bg: T.redL, in: false },
   wallet_topup:      { get label() { return t("transaction_detail.wallet_top_up"); },  c: T.t3,  bg: T.b1,   in: null  },
+  tds_cut:           { get label() { return t("tdsc.ty_cut"); },                      c: T.ind, bg: T.indL, in: null  },
+  tds_deposit:       { get label() { return t("tdsc.ty_deposit"); },                  c: T.red, bg: T.redL, in: false },
 };
 
 const fmtN = (n) => {
@@ -257,6 +270,36 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
     : { show: canEditTxn, disabled: false, label: t("common.edit"), hint: "", warn: "", note: "" };
   // Status sirf Finance Edit / admin badle — banane wale ke liye server rokta hai.
   const canStatus = canEditTxn || !!(ee && ee.why === "admin");
+
+  // Kata TDS (8 Dec 2026): list ki row me `tds` (bill / payment) ya tds_source_txn_id
+  // (tds_cut) aata hai. Na ho (party ledger se khula, ya list ke us page par server
+  // ne joda hi nahi) aur TDS kaatna chalu ho to register se usi din ki entry dhoondho.
+  const [tdsInfo, setTdsInfo] = useState(null);      // { tds, src } | null
+  const [tdsDrop, setTdsDrop] = useState(false);     // Edit: "TDS hatao" → tds: null
+  const tdsTxnId = txn?.id;
+  const tdsTxnType = txn ? (txn.txnType || txn.type_back || txn.type) : "";
+  const tdsKey = txn ? JSON.stringify(txn.tds || null) + "|" + (txn.tds_source_txn_id || "") + "|" + (txn.amount ?? "") : "";
+  useEffect(() => {
+    setTdsInfo(null); setTdsDrop(false);
+    if (!tdsTxnId || !(TDS_SRC_TYPES.includes(tdsTxnType) || tdsTxnType === "tds_cut")) return undefined;
+    if (txn.tds || txn.tds_source_txn_id) { setTdsInfo({ tds: txn.tds || null, src: txn.tds_source_txn_id || null }); return undefined; }
+    let alive = true;
+    const day = isoDate(txn.date_iso || txn.dateRaw || txn.date);
+    Promise.resolve(taxPrefs()).then((p) => {
+      if (!p || !p.cut || !day) return null;
+      const q = new URLSearchParams({ from: day, to: day });
+      if (txn.party_id) q.set("party_id", txn.party_id);
+      return api.get("/tax-watch/tds/register?" + q);
+    }).then((r) => {
+      if (!alive || !r || !r.success || !r.data) return;
+      const rows = Array.isArray(r.data.rows) ? r.data.rows : [];
+      const hit = tdsTxnType === "tds_cut" ? rows.find((x) => Number(x.cut_txn_id) === Number(tdsTxnId))
+        : rows.find((x) => Number(x.source_txn_id) === Number(tdsTxnId) && x.kind !== "ra_bill");
+      if (hit) setTdsInfo(tdsTxnType === "tds_cut" ? { tds: tdsFromReg(hit), src: hit.source_txn_id } : { tds: tdsFromReg(hit), src: null });
+    }).catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tdsTxnId, tdsTxnType, tdsKey]);
 
   // Company kharcha kis city ka — wahin dikhe, aur galat ho to wahin badle.
   // Finance ki list ke rows chune hue field ke saath map hote hain (city_id
@@ -410,6 +453,9 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
     : (backendType === "site_expense" && (txn.display_type === "wallet_material" || txn.displayType === "wallet_material"))
       ? { ...baseMeta, label: TYPE_META.material_purchase.label } : baseMeta;
   const isBill = ["material_purchase", "subcon_expense", "site_expense", "sales_invoice"].includes(backendType);
+  // tds_cut / tds_deposit — apne aap bani entry, yahan se edit / delete nahi
+  const isTdsInternal = TDS_INTERNAL.includes(backendType);
+  const tdsSum = tdsInfo && tdsInfo.tds && TDS_SRC_TYPES.includes(backendType) ? tdsInfo.tds : null;
   // hasDueDate: only true bills/invoices carry a separate due_date.
   // site_expense is a petty-cash event (immediate), not a credit-bill —
   // it goes through cash like receipt/payment. Cash events (receipt,
@@ -497,6 +543,8 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
         reference_no: form.reference_no,
         // Vendor ka GST bill: {…} = dobara banao · null = hatao · na bheja = jaisa hai
         ...(gstSend !== undefined ? { gst_invoice: gstSend } : {}),
+        // Kata TDS: na bheja = jaisa hai (server rakhta hai) · null = TDS hatao
+        ...(tdsDrop && tdsInfo && tdsInfo.tds && !tdsInfo.tds.deposited ? { tds: null } : {}),
       };
       if (isSiteExp && String(form.expense_head_id ?? "") !== String(txn.expense_head_id ?? "")
           && !(form.expense_head_id === "" && !txn.expense_head_id)) {
@@ -562,6 +610,7 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
       }
       setEditing(false);
       setEeRev((x) => x + 1);
+      if (payload.tds === null) { setTdsInfo(null); setTdsDrop(false); }
       onChanged && onChanged();
     } catch (e) {
       if (/404|not found/i.test(e?.message || "")) {
@@ -582,7 +631,9 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
     const imp = await api.get("/finance/transactions/" + txn.id + "/delete-impact")
       .then((r) => (r?.success ? r.data : null)).catch(() => null);
     if (imp?.blocked) {
-      setErr(t(imp.blocked === "TRIP_BILL_LOCKED" ? "txn_impact.blocked_trip" : "txn_impact.blocked_subcon"));
+      setErr(t(imp.blocked === "TRIP_BILL_LOCKED" ? "txn_impact.blocked_trip"
+        : imp.blocked === "TDS_DEPOSITED" ? "txn_impact.blocked_tds_deposited"
+        : imp.blocked === "TDS_LINKED" ? "txn_impact.blocked_tds_linked" : "txn_impact.blocked_subcon"));
       return;
     }
     const ask = t("transaction_detail.delete_reason_prompt", { label: meta.label, amount: fmtN(txn.amount) });
@@ -723,6 +774,16 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
               {(txn.account_display || txn.account_name) && <Tile label={t("transaction_detail.account")} value={txn.account_display || txn.account_name}/>}
               {txn.paid_via_staff_name && <Tile label={t("transaction_detail.paid_by")} value={t("transaction_detail.name_wallet", { name: txn.paid_via_staff_name })} c={T.pur}/>}
               {txn.to_account_name && <Tile label={t("transaction_detail.to_account")} value={txn.to_account_name}/>}
+            </div>
+          )}
+
+          {/* Kata TDS — bill / payment ka saar, ya tds_cut / tds_deposit ki asli entry */}
+          {!editing && tdsSum && <TdsSummary s={tdsSum} isPay={backendType !== "subcon_expense"} amount={txn.amount} />}
+          {!editing && isTdsInternal && (
+            <div data-testid="txn-tds-internal" style={{ padding: "9px 11px", background: T.indL, border: `1px solid ${T.indM}`, borderRadius: 8, marginBottom: 14, fontSize: 12, color: T.t2, lineHeight: 1.5 }}>
+              {backendType === "tds_cut"
+                ? <><div style={{ fontWeight: 700, color: T.ind }}>{tdsInfo && tdsInfo.src ? t("tdsc.d_cut_of", { id: tdsInfo.src }) : t("tdsc.ty_cut")}</div><div>{t("tdsc.d_cut_note")}</div></>
+                : <><div style={{ fontWeight: 700, color: T.ind }}>{t("tdsc.ty_deposit")}</div><div>{t("tdsc.d_deposit_note")}</div></>}
             </div>
           )}
 
@@ -890,6 +951,22 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
                 </PickSelect>
               </div>
               <Field label={t("common.note")} value={form.note} onChange={v => setForm(p => ({ ...p, note: v }))}/>
+              {/* Kata TDS: rakam badli to server khud dekhta hai; hatana ho to yahan. Challan se jama → band */}
+              {tdsSum && (
+                <div data-testid="txn-tds-edit" style={{ padding: "9px 11px", background: tdsSum.deposited ? T.ambL : T.indL, border: `1px solid ${tdsSum.deposited ? T.ambM : T.indM}`, borderRadius: 8, fontSize: 12, color: T.t2, lineHeight: 1.5 }}>
+                  <div style={{ fontWeight: 700, color: tdsSum.deposited ? T.amb : T.ind }}>{t("tdsc.d_line", { rate: tdsSum.rate, base: "₹" + fmtN(tdsSum.base), amt: "₹" + fmtN(tdsSum.amount) })}</div>
+                  {tdsSum.deposited
+                    ? <div>{t("tdsc.d_locked")}</div>
+                    : <>
+                        {backendType !== "subcon_expense" && <div>{t("tdsc.d_edit_pay")}</div>}
+                        <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", marginTop: 4 }}>
+                          <input type="checkbox" checked={tdsDrop} onChange={(e) => setTdsDrop(e.target.checked)} />
+                          {t("tdsc.d_drop")}
+                        </label>
+                        {tdsDrop && <div style={{ fontSize: 11, color: T.amb, marginTop: 2 }}>{t("tdsc.d_drop_hint")}</div>}
+                      </>}
+                </div>
+              )}
             </div>
           )}
 
@@ -1081,7 +1158,7 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
             </>
           ) : (
             <>
-              {canDeleteTxn && (
+              {canDeleteTxn && !isTdsInternal && (
               <button onClick={handleDelete} disabled={deleting}
                 style={{ padding: "9px 14px", borderRadius: 7, background: T.redL, border: `1px solid ${T.redM}`, color: T.red, fontSize: 12, fontWeight: 700, cursor: deleting ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 5 }}>
                 {deleting ? t("common.deleting") : t("transaction_detail.delete")}
@@ -1090,7 +1167,7 @@ export default function TransactionDetailDrawer({ txn, onClose, onChanged, highl
               <div data-testid="txn-edit-note" style={{ flex: 1, alignSelf: "center", fontSize: 11, lineHeight: 1.4, color: eeUi.disabled ? T.amb : T.t3, fontWeight: eeUi.disabled ? 700 : 400 }}>
                 {eeUi.hint || eeUi.note}
               </div>
-              {eeUi.show && (
+              {eeUi.show && !isTdsInternal && (
               <button onClick={() => setEditing(true)} disabled={eeUi.disabled}
                 style={{ padding: "9px 18px", borderRadius: 7, background: eeUi.disabled ? T.b1 : T.blu, border: "none", color: eeUi.disabled ? T.t4 : "#fff", fontSize: 12, fontWeight: 700, cursor: eeUi.disabled ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 5 }}>
                {eeUi.label}
@@ -1161,6 +1238,36 @@ function GstSummary({ s }) {
           {inter ? cell("IGST", n2(s.igst_amount)) : <>{cell("CGST", n2(s.cgst_amount))}{cell("SGST", n2(s.sgst_amount))}</>}
           {cell(t("gsti.s_round"), n2(s.round_off))}
           {cell(t("gsti.s_total"), n2(s.total_amount), true)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Kata TDS ka saar (sirf dekhna) — server ki ginti (utils/tdsCut) ──
+// isPay: payment ki rakam = bank se gaya (NET); thekedar ko kul = NET + TDS
+function TdsSummary({ s, isPay, amount }) {
+  const n = (v) => "₹" + (Number(v) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const cell = (l, v, strong, c) => (
+    <div>
+      <div style={{ fontSize: 9, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>{l}</div>
+      <div style={{ fontSize: strong ? 13 : 12, fontWeight: strong ? 800 : 600, color: c || (strong ? T.ind : T.t1), fontVariantNumeric: "tabular-nums" }}>{v}</div>
+    </div>
+  );
+  const amt = Number(amount) || 0;
+  return (
+    <div data-testid="txn-tds-summary" style={{ marginBottom: 14 }}>
+      <div style={{ fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 6 }}>{t("tdsc.d_title")}</div>
+      <div style={{ background: T.surfaceB, border: `1px solid ${T.b1}`, borderRadius: 8, padding: "9px 11px" }}>
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+          {cell(t("tdsc.rate"), (Number(s.rate) || 0) + "%")}
+          {cell(t("tdsc.d_base"), n(s.base))}
+          {cell("TDS", n(s.amount), true)}
+          {cell("PAN", s.pan || t("tdsc.pan_none"), false, s.pan ? T.t1 : T.red)}
+          {isPay ? cell(t("tdsc.d_gross"), n(amt + (Number(s.amount) || 0))) : cell(t("tdsc.s_to_contractor"), n(amt - (Number(s.amount) || 0)))}
+        </div>
+        <div style={{ fontSize: 11.5, marginTop: 6, fontWeight: 600, color: s.deposited ? T.grn : T.amb }}>
+          {s.deposited ? (s.cin ? t("tdsc.d_deposited_cin", { cin: s.cin }) : t("tdsc.d_deposited")) : t("tdsc.d_open")}
         </div>
       </div>
     </div>

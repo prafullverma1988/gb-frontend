@@ -21,9 +21,12 @@ const TXN_TYPE_MAP={
   unbilled_material:"Unbilled Material", wallet_payment:"Wallet Payment",
   wallet_topup:"Wallet Top-up", bank_transfer:"Bank Transfer", advance:"Advance",
   settle_in:"Settlement", settle_out:"Settlement",
+  // Thekedar ka TDS (8 Dec 2026): tds_cut = kata hissa party khaate me (paisa nahi hila),
+  // tds_deposit = challan se bank se sarkar ko
+  tds_cut:"TDS Cut", tds_deposit:"TDS Deposit",
 };
 const BACK_DEBIT=["payment","material_purchase","site_expense","party_payment",
-  "subcon_expense","wallet_payment","wallet_topup","bank_transfer","settle_out"];
+  "subcon_expense","wallet_payment","wallet_topup","bank_transfer","settle_out","tds_deposit"];
 // FIN-11: upar ke KPI tiles paise ke ASLI aane-jaane par — bill, settlement,
 // transfer nahi (list ka +/− BACK_DEBIT se hi rehta hai):
 //   Total Inflow  = clear receipt jo company khaate me aayi
@@ -144,7 +147,7 @@ function TabTransaction({projectId, projectName}) {
   const INVOICES= ["All",...D.invoices.map(i=>i.no)];
   const PAYOUTS  = ["All","Inflow (Money In)","Outflow (Money Out)"];
 
-  const typeS={"Payment In":{c:T.grn,bg:T.grnL},"Payment Out":{c:T.red,bg:T.redL},"Material Purchase":{c:T.blu,bg:T.bluL},"Site Expense":{c:T.amb,bg:T.ambL},"Sub-Con":{c:T.pur,bg:T.purL},"Sales Invoice":{c:T.grn,bg:T.grnL},"Advance":{c:"#0891B2",bg:"#E0F2FE"},"Settlement":{c:T.ind,bg:T.indL}};
+  const typeS={"Payment In":{c:T.grn,bg:T.grnL},"Payment Out":{c:T.red,bg:T.redL},"Material Purchase":{c:T.blu,bg:T.bluL},"Site Expense":{c:T.amb,bg:T.ambL},"Sub-Con":{c:T.pur,bg:T.purL},"Sales Invoice":{c:T.grn,bg:T.grnL},"Advance":{c:"#0891B2",bg:"#E0F2FE"},"Settlement":{c:T.ind,bg:T.indL},"TDS Cut":{c:T.ind,bg:T.indL},"TDS Deposit":{c:T.red,bg:T.redL}};
   const acctColor={"HDFC":T.blu,"SBI":T.grn,"Petty Cash":T.amb,"ICICI OD":T.red};
 
   // account balances

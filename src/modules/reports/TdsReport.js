@@ -3,12 +3,14 @@
 // ka nishaan, aur poore saal ka haal — CA ko Excel. Sirf batata hai: khaata, bill aur
 // payment nahi badalte. Tab tabhi jab Settings → Paisa aur Wallet me switch chalu ho.
 // Server: GET /tax-watch/tds?month · /tds/party/:id?fy · PUT /tds/pan/:id · PUT, DELETE /tds/deposit
+// 8 Dec 2026: "Thekedar ka TDS kaato" (tds_cut) chalu ho to upar asli kate TDS ke sub-tab — TdsCutPanels.js
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import api from "../../config/api";
 import { T } from "../shared/tokens";
 import { t } from "../../i18n";
 import { can, canAny } from "../../utils/perms";
+import { TdsBakaya, TdsRegister, TdsChallans, TdsQuarter, JamaModal, fyNow, fyOfMonth } from "./TdsCutPanels";
 
 const inr = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
 const pad = (n) => String(n).padStart(2, "0");
@@ -138,7 +140,46 @@ function Entries({ partyId, fy }) {
   );
 }
 
-export default function TdsReport({ startMonth }) {
+// cut = Settings → "Thekedar ka TDS kaato" chalu: upar Bakaya / Register / Challan / Quarter
+// (TdsCutPanels), ye andaza "Thekedar-wise" tab me. Tab jama ka haath ka nishaan (DepositBox)
+// nahi — asli jama challan se hota hai.
+const SUBS = [["bakaya", "tdsc.sub_bakaya"], ["register", "tdsc.sub_register"], ["party", "tdsc.sub_party"], ["challan", "tdsc.sub_challan"], ["quarter", "tdsc.sub_quarter"]];
+export default function TdsReport({ startMonth, cut = false }) {
+  const [sub, setSub] = useState("bakaya");
+  const [fy, setFy] = useState(() => (startMonth ? fyOfMonth(startMonth) : fyNow()));
+  const [jama, setJama] = useState(null);
+  const [rk, setRk] = useState(0);
+  if (!cut) return <TdsAdvisory startMonth={startMonth} />;
+  const fyList = [0, 1, 2, 3].map((i) => fyNow() - i);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingBottom: 14 }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div role="tablist" aria-label={t("tdsr.tab")} style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          {SUBS.map(([id, k]) => (
+            <button key={id} type="button" role="tab" aria-selected={sub === id} onClick={() => setSub(id)}
+              style={{ padding: "6px 12px", borderRadius: 6, border: `1px solid ${sub === id ? T.ind : T.b1}`, background: sub === id ? T.indL : T.surface, color: sub === id ? T.ind : T.t3, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{t(k)}</button>
+          ))}
+        </div>
+        <div style={{ flex: 1 }} />
+        {sub !== "party" && (
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.t3 }}>{t("tdsc.fy")}
+            <select value={fy} onChange={(e) => setFy(Number(e.target.value))} style={field}>
+              {(fyList.includes(fy) ? fyList : [fy, ...fyList]).map((y) => <option key={y} value={y}>{`${y}-${pad((y + 1) % 100)}`}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      {sub === "bakaya" && <TdsBakaya fy={fy} reloadKey={rk} onJama={setJama} />}
+      {sub === "register" && <TdsRegister fy={fy} reloadKey={rk} onChanged={() => setRk((x) => x + 1)} />}
+      {sub === "party" && <TdsAdvisory startMonth={startMonth} hideDeposit />}
+      {sub === "challan" && <TdsChallans fy={fy} reloadKey={rk} onChanged={() => setRk((x) => x + 1)} />}
+      {sub === "quarter" && <TdsQuarter key={fy} fy={fy} />}
+      {jama && <JamaModal month={jama} onClose={() => setJama(null)} onSaved={() => { setJama(null); setRk((x) => x + 1); }} />}
+    </div>
+  );
+}
+
+function TdsAdvisory({ startMonth, hideDeposit = false }) {
   const [month, setMonth] = useState(startMonth && startMonth <= thisMonth() ? startMonth : thisMonth());
   const [view, setView] = useState("month");
   const [data, setData] = useState(null);
@@ -239,7 +280,7 @@ export default function TdsReport({ startMonth }) {
             {stat(t("tdsr.c_ra_cut"), inr(sum(rows, "cut")), t("tdsr.ra_cut_sub"))}
             {stat(t("tdsr.st_year", { fy: data.fy_label }), inr(sum(year, "tds")), t("tdsr.st_year_sub"))}
           </div>
-          <DepositBox key={month} data={data} tds={tds} canEdit={canDep} onSaved={() => load(true)} />
+          {!hideDeposit && <DepositBox key={month} data={data} tds={tds} canEdit={canDep} onSaved={() => load(true)} />}
           <div style={{ ...card, padding: 0, overflow: "auto" }}>
             {!rows.length ? none(t("tdsr.empty_month")) : (
               <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>

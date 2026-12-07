@@ -126,6 +126,9 @@ const TYPE_LABEL = {
   wallet_payment:    () => t("finance.ledger_dl_type_wallet_payment"),
   wallet_topup:      () => t("finance.ledger_dl_type_wallet_topup"),
   unbilled_material: () => t("finance.ledger_dl_type_unbilled_material"),
+  // Thekedar ka TDS (8 Dec 2026) — kata hissa bill me se chukta
+  tds_cut:           () => t("finance.ledger_dl_type_tds_cut"),
+  tds_deposit:       () => t("finance.ledger_dl_type_tds_deposit"),
 };
 const REASON_LABEL = {
   cancelled: () => t("finance.ledger_dl_reason_cancelled"),

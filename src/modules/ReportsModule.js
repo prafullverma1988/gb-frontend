@@ -1392,7 +1392,8 @@ export default function ReportsModule({openAt}){
     // Har GST bill portal (GSTR-2B) me mila ya nahi (GST Phase B, 4 Dec 2026)
     ...(can("Finance","view") ? [{id:"itcreg",l:t("itcr.tab"),desc:t("itcr.tab_desc"),icon:IcSheet}] : []),
     // Thekedar ka TDS, ek din me cash ki limit — Settings → Paisa aur Wallet me chalu ho tabhi (4 Dec 2026)
-    ...(taxOn.tds&&can("Finance","view") ? [{id:"tds",l:t("tdsr.tab"),desc:t("tdsr.tab_desc"),icon:IcSheet}] : []),
+    // tds = andaza (tds_alert) · cut = asli kata TDS (tds_cut, 8 Dec 2026) — koi bhi chalu ho to tab
+    ...((taxOn.tds||taxOn.cut)&&can("Finance","view") ? [{id:"tds",l:t("tdsr.tab"),desc:t("tdsr.tab_desc"),icon:IcSheet}] : []),
     ...(taxOn.cash&&can("Finance","view") ? [{id:"cashlimit",l:t("cashr.tab"),desc:t("cashr.tab_desc"),icon:IcSheet}] : []),
     // Khaate ka hisaab (kisne kya daala) — sirf admin; khaata-access wala hisaab yahin se
     ...(["admin","super_admin"].includes(currentUser()?.role) ? [{id:"acctstmt",l:t("acctstmt.title"),desc:t("acctstmt.desc"),icon:IcSheet}] : []),
@@ -1437,7 +1438,7 @@ export default function ReportsModule({openAt}){
         {tab==="cexp"     && <CompanyExpenseReport/>}
         {tab==="gstbill"  && <GstBillReport/>}
         {tab==="itcreg"   && <ItcRegister/>}
-        {tab==="tds"      && <TdsReport key={"t"+(openAt?.month||"")} startMonth={openAt?.month}/>}
+        {tab==="tds"      && <TdsReport key={"t"+(openAt?.month||"")} startMonth={openAt?.month} cut={taxOn.cut}/>}
         {tab==="cashlimit" && <CashLimitReport key={"c"+(openAt?.month||"")} startMonth={openAt?.month}/>}
         {tab==="acctstmt" && <AccountStatement/>}
         {!tab && <div style={{padding:"60px 20px",textAlign:"center",color:T.t4,fontSize:13}}>{t("reports.no_report_access")}</div>}
