@@ -72,16 +72,61 @@ test("Fuel: admin ko rok ki chetavni, sirf litre jaata, amount = litre × rate, 
   expect(document.querySelector("[data-testid='fuel-edit-form']")).toBeNull();
 });
 
-test("Fuel: drum se diya (issue) par Edit nahi; mode none par button nahi", async () => {
+// RKU-012 (7 Dec 2026): drum se APNI machine me diya ab badalta hai — pehle is par Edit hi nahi tha.
+const OWN = { kind: "issue", id: 8, route: "store_machine", at: "2026-11-26T04:30:00.000Z", created_at: "2026-11-26T04:31:00.000Z",
+  litres: 50, rate: 90, amount: 4500, meter_reading: 1200, note: "", photos: [], store_name: "Drum A",
+  equipment_id: 21, equipment_name: "JCB", equipment_code: "JCB-21", project_id: 11, project_name: "Site A", entered_by_name: "Ramesh" };
+
+test("Fuel: drum se apni machine — litre, machine, project badle; sirf badle field jaate hain", async () => {
   api.get.mockImplementation(async (url) => {
-    if (url === "/fuel/entries/issue/8") return { success: true, data: { ...PUMP, kind: "issue", id: 8, route: "store_machine" } };
+    if (url === "/fuel/entries/issue/8") return { success: true, data: OWN };
+    if (url.startsWith("/entry-edit/mode")) return { success: true, data: { mode: "direct", why: "own_fresh", window: "2", window_label: "2 ghante", lock: null, pending: null } };
+    return { success: true, data: [] };
+  });
+  api.put.mockResolvedValue({ success: true, data: { id: 8, rerated_issues: 2 } });
+  window.toast = { success: jest.fn(), warning: jest.fn() };
+  const onChanged = jest.fn();
+  await mount(<FuelEntryDrawer entry={{ kind: "issue", id: 8 }} onClose={() => {}} onChanged={onChanged}
+    equipment={[{ id: 21, name: "JCB", code: "JCB-21" }, { id: 23, name: "Tipper", code: "TP-23" }]}
+    projects={[{ id: 11, name: "Site A" }, { id: 12, name: "Site B" }]} />);
+  expect(api.get.mock.calls.some((c) => c[0] === "/entry-edit/mode?entity=fuel_store_issue&id=8")).toBe(true);
+  await click(btn("Edit karo"));
+  const form = document.querySelector("[data-testid='fuel-edit-form']");
+  expect(form.textContent).toContain("Barrel se machine — entry badlo");
+  expect(form.textContent).toContain("Drum A ka stock aur baad ki entries ka amount dobara ginega.");
+  // bina kuch badle → kuch nahi jaata
+  await click(btn("Save karo"));
+  expect(api.put).not.toHaveBeenCalled();
+  const litres = [...form.querySelectorAll("input")].find((i) => i.value === "50");
+  await type(litres, "80");
+  const sels = [...form.querySelectorAll("select")];
+  const setSel = async (el, v) => { await act(async () => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }); };
+  await setSel(sels[0], "23");   // machine
+  await setSel(sels[1], "");     // project → company level
+  await click(btn("Save karo"));
+  expect(api.put).toHaveBeenCalledTimes(1);
+  expect(api.put.mock.calls[0][0]).toBe("/fuel/issues/8");
+  expect(api.put.mock.calls[0][1]).toEqual({ litres: 80, equipment_id: 23, project_id: null });   // samay / meter / note na badle to nahi jaate
+  expect(onChanged).toHaveBeenCalled();
+  expect(document.querySelector("[data-testid='fuel-edit-form']")).toBeNull();
+});
+
+test("Fuel: drum se apni machine — litre khaali to save nahi; mode none par button nahi", async () => {
+  api.get.mockImplementation(async (url) => {
+    if (url === "/fuel/entries/issue/8") return { success: true, data: OWN };
     if (url === "/fuel/entries/purchase/5") return { success: true, data: PUMP };
-    if (url.startsWith("/entry-edit/mode")) return { success: true, data: { mode: "none", why: "not_own", lock: null, pending: null } };
+    if (url.startsWith("/entry-edit/mode")) return { success: true, data: url.includes("fuel_store_issue")
+      ? { mode: "direct", why: "admin", window: "2", window_label: "2 ghante", lock: null, pending: null }
+      : { mode: "none", why: "not_own", lock: null, pending: null } };
     return { success: true, data: [] };
   });
   await mount(<FuelEntryDrawer entry={{ kind: "issue", id: 8 }} onClose={() => {}} />);
-  expect(api.get.mock.calls.some((c) => /entry-edit/.test(c[0]))).toBe(false);
-  expect(document.querySelector("[data-testid='fuel-edit-bar']")).toBeNull();
+  await click(btn("Edit karo"));
+  const form = document.querySelector("[data-testid='fuel-edit-form']");
+  await type([...form.querySelectorAll("input")].find((i) => i.value === "50"), "");
+  await click(btn("Save karo"));
+  expect(api.put).not.toHaveBeenCalled();
+  expect(form.textContent).toContain("Litres bharo");
   act(() => root.unmount()); box.remove();
   await mount(<FuelEntryDrawer entry={{ kind: "purchase", id: 5 }} onClose={() => {}} />);
   expect(btn("Edit karo")).toBeUndefined();
