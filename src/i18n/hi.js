@@ -19262,6 +19262,9 @@ const dict = {
   "pkg_est.sec_hint": "रेट लिखना ज़रूरी। एरिया नीचे टेबल में भरो।",
   "pkg_est.sec_new_chip": "नया",
   "pkg_est.sec_remove": "हटाओ",
+  "schedule.cl_tg_part": "{where} {qty}",
+  "schedule.cl_tg_area": "एरिया: {parts} = {qty} {unit} · रेट {rate}/{unit}",
+  "schedule.cl_tg_work": "{where}: {qty} {unit} × {rate} = {amt}",
 };
 
 export default dict;

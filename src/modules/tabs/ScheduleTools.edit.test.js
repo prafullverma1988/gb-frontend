@@ -80,7 +80,9 @@ test("Client schedule: floor ke card me sirf Structure, Finishing ka ek hi card 
   expect(gf.textContent).toContain("Finishing neeche");
   const tg = $('[data-together-card="Finishing"]');
   expect(tg.textContent).toContain("Finishing — sab floor ek saath");
-  expect(tg.textContent).toContain("2 kaam ka jod ₹10,44,000");      // (1000 + 800) × 580
+  // 7 Dec 2026: "2 kaam ka jod" ki jagah kul area × rate, aur kis floor ka kitna area
+  expect(tg.querySelector("[data-tg-head]").textContent).toBe("1,800 Sqft × ₹580 = ₹10,44,000");      // (1000 + 800) × 580
+  expect(tg.querySelector("[data-tg-breakdown]").textContent).toBe("Area: GF 1,000 + FF 800 = 1,800 Sqft · Rate ₹580/Sqft");
   expect(tg.textContent).toContain("1. Tile poora hone par");
   expect(tg.textContent).toContain("GF + FF");
   expect(tg.textContent).toContain("₹5,22,000");                      // 1800 × 290

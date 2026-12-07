@@ -19265,6 +19265,9 @@ const dict = {
   "pkg_est.sec_hint": "Rate likhna zaroori. Area neeche table me bharo.",
   "pkg_est.sec_new_chip": "naya",
   "pkg_est.sec_remove": "Hatao",
+  "schedule.cl_tg_part": "{where} {qty}",
+  "schedule.cl_tg_area": "Area: {parts} = {qty} {unit} · Rate {rate}/{unit}",
+  "schedule.cl_tg_work": "{where}: {qty} {unit} × {rate} = {amt}",
 };
 
 export default dict;

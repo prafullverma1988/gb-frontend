@@ -12,6 +12,8 @@ import { clientScheduleData } from "./ScheduleTools";
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const r2 = (n) => Math.round(num(n) * 100) / 100;
 const inr = (n) => "₹" + Math.round(num(n)).toLocaleString("en-IN");
+// Rate paise ke saath (₹742.5) — "ek saath" card ka area × rate ka jod tabhi milta hai
+const inrRate = (n) => "₹" + num(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const fname = (meta, ext) => "Payment_Schedule_" + String(meta.estimate_no || "estimate").replace(/[^\w.-]+/g, "-") + "." + ext;
 
 // CSV ki rows (test bhi isi ko dekhta hai)
@@ -20,10 +22,12 @@ export function scheduleCsvRows(items) {
   const rows = [[t("schedule.x_work"), t("schedule.x_qty"), t("schedule.x_unit"), t("schedule.x_rate"), t("schedule.x_stage"), t("schedule.x_where"),
     "%", t("schedule.x_amount"), t("schedule.x_cum"), t("schedule.x_status")]];
   for (const c of d.cards) {
+    // "Ek saath" card ka byora (kis floor ka kitna area) stages se pehle
+    if (c.note && c.together) rows.push([c.title, "", "", "", c.note, "", "", "", "", ""]);
     for (const r of c.rows) {
       rows.push([c.title, c.qty == null ? "" : c.qty, c.unit, c.rate == null ? "" : r2(c.rate), r.stage, r.where, r.pct, r2(r.amount), r2(r.cum), r.status]);
     }
-    if (c.note) rows.push([c.title, "", "", "", c.note, "", "", "", "", ""]);
+    if (c.note && !c.together) rows.push([c.title, "", "", "", c.note, "", "", "", "", ""]);
   }
   rows.push(["", "", "", "", "", "", "", "", t("schedule.cl_billed"), r2(d.billed)]);
   rows.push(["", "", "", "", "", "", "", "", t("schedule.cl_total"), r2(d.grand)]);
@@ -48,14 +52,16 @@ export function scheduleHtml(items, meta = {}) {
   const today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
   let body = "";
   for (const c of d.cards) {
-    const head = c.together ? t("schedule.x_together_head", { amt: inr(c.amount) })
-      : t("schedule.cl_item_head", { qty: num(c.qty).toLocaleString("en-IN", { maximumFractionDigits: 3 }), unit: c.unit, rate: inr(c.rate), amt: inr(c.amount) });
+    // "Ek saath" card: sab floor ka rate ek ho to kul area × rate, warna sirf jod (byora note me, head ke theek neeche)
+    const head = c.together && c.rate == null ? t("schedule.x_together_head", { amt: inr(c.amount) })
+      : t("schedule.cl_item_head", { qty: num(c.qty).toLocaleString("en-IN", { maximumFractionDigits: 3 }), unit: c.unit, rate: c.together ? inrRate(c.rate) : inr(c.rate), amt: inr(c.amount) });
     body += `<tr class="${c.together ? "tg" : "sec"}"><td colspan="3">${esc(c.title)}</td><td colspan="3" class="r">${esc(head)}</td></tr>`;
+    if (c.together && c.note) body += `<tr><td colspan="6" class="note">${esc(c.note)}</td></tr>`;
     for (const r of c.rows) {
       body += `<tr><td class="it">${esc(r.stage)}${r.where ? `<div class="wh">${esc(r.where)}</div>` : ""}</td><td class="r">${r2(r.pct)}%</td>`
         + `<td class="r b">${inr(r.amount)}</td><td class="r m">${esc(t("schedule.cl_cum", { amt: inr(r.cum) }))}</td><td colspan="2" class="st">${esc(r.status)}</td></tr>`;
     }
-    if (c.note) body += `<tr><td colspan="6" class="note">${esc(c.note)}</td></tr>`;
+    if (c.note && !c.together) body += `<tr><td colspan="6" class="note">${esc(c.note)}</td></tr>`;
   }
   return `<!doctype html><html><head><meta charset="utf-8"/>
     <title>${esc(t("schedule.x_title"))} — ${esc(meta.estimate_no || "")}</title>

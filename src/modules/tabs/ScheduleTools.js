@@ -639,6 +639,39 @@ function clientStatusMany(xs) {
     return null;
 }
 const workTitle = (c) => (c.category && String(c.category).trim().toLowerCase() !== String(c.name || "").trim().toLowerCase() ? c.category + " · " : "") + c.name;
+// Rate me paise rehne do (₹742.5 ko ₹743 likhne se area × rate ka jod nahi milta)
+const fmtRate = (v) => "₹" + num(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+// "Ek saath" card ka byora (7 Dec 2026, Prafull: "finishing me tino floor ka jodke ek sath hai isame
+// total area aur rate ka discription dikhna chahiye"): har kaam (floor) ka area aur is group ka rate
+// (us kaam ki is group wali stages ke rate ka jod). Sab ka rate + unit ek → "3,680 sq.ft. × ₹742.5";
+// alag ho to har kaam ki apni line. lines = G.stages ki saari line (_where ke saath).
+export function togetherBreakdown(lines) {
+  const works = [], idx = {};
+  for (const x of lines || []) {
+    const k = (x._where || "") + "¦" + (x.part_of || "");
+    if (idx[k] === undefined) { idx[k] = works.length; works.push({ key: k, where: x._where || "", name: x.part_of || "", qty: num(x.planned_qty), unit: x.unit || "", rate: 0, amt: 0 }); }
+    const w = works[idx[k]];
+    w.rate += num(x.rate);
+    w.amt += num(x.planned_qty) * num(x.rate);
+  }
+  for (const w of works) {
+    w.rate = r2(w.rate);
+    const dupe = w.name && works.some(o => o !== w && o.where === w.where);
+    w.label = dupe ? w.where + " · " + w.name : (w.where || w.name);
+  }
+  const u0 = works.length ? String(works[0].unit).trim().toLowerCase() : "";
+  const same = works.length > 0 && works.every(w => w.rate === works[0].rate && String(w.unit).trim().toLowerCase() === u0);
+  return { works, same, qty: works.reduce((a, w) => a + w.qty, 0), unit: works.length ? works[0].unit : "", rate: same ? works[0].rate : null };
+}
+// Byore ki likhai — screen, PDF, Excel teeno me ek jaisi
+function togetherText(b) {
+  if (b.same) {
+    const parts = b.works.map(w => t("schedule.cl_tg_part", { where: w.label, qty: fmtQ(w.qty) })).join(" + ");
+    return [t("schedule.cl_tg_area", { parts, qty: fmtQ(b.qty), unit: b.unit, rate: fmtRate(b.rate) })];
+  }
+  return b.works.map(w => t("schedule.cl_tg_work", { where: w.label, qty: fmtQ(w.qty), unit: w.unit, rate: fmtRate(w.rate), amt: fmtC(w.amt) }));
+}
 
 // PDF / Excel ke liye (24 Nov 2026, Prafull: "payment schedule ka bhi pdf and excel download"):
 // screen jaisa hi — har kaam ka card (qty × rate = ₹, har stage %, ₹, yahan tak, haal), phir "sab
@@ -669,9 +702,12 @@ export function clientScheduleData(items) {
   for (const G of together) {
     const all = G.stages.flatMap(s => s.lines), gAmt = amtOf(all);
     grand += gAmt; billed += billedOf(all);
+    const b = togetherBreakdown(all);
     let cum = 0;
     out.push({
-      key: "tg¦" + G.group, title: t("schedule.cl_tg_title", { group: G.group || t("schedule.cl_tg_default") }), qty: null, unit: "", rate: null, amount: gAmt, together: true, note: "",
+      key: "tg¦" + G.group, title: t("schedule.cl_tg_title", { group: G.group || t("schedule.cl_tg_default") }),
+      qty: b.same ? b.qty : null, unit: b.same ? b.unit : "", rate: b.rate, amount: gAmt, together: true,
+      note: b.works.length > 1 || !b.same ? togetherText(b).join(" · ") : "",
       rows: G.stages.map((s, i) => {
         const a = amtOf(s.lines);
         cum += a;
@@ -751,7 +787,7 @@ export function ClientScheduleView({ items, canEdit, onEdit }) {
       })}
       {together.map(G => {
         const all = G.stages.flatMap(s => s.lines);
-        const gAmt = amtOf(all), works = new Set(all.map(x => x._where + "¦" + x.part_of)).size;
+        const gAmt = amtOf(all), b = togetherBreakdown(all), works = b.works.length;
         grand += gAmt;
         billed += billedOf(all);
         let cum = 0;
@@ -759,8 +795,16 @@ export function ClientScheduleView({ items, canEdit, onEdit }) {
           <div key={"tg¦" + G.group} data-together-card={G.group} style={{ border: "1px solid " + T.grn, borderRadius: 8, overflow: "hidden", background: T.surface }}>
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, padding: "8px 12px", background: T.grnL }}>
               <b style={{ fontSize: 12.5, color: T.grn }}>{t("schedule.cl_tg_title", { group: G.group || t("schedule.cl_tg_default") })}</b>
-              <span style={{ fontSize: 12, color: T.grn, fontVariantNumeric: "tabular-nums" }}>{t("schedule.cl_tg_head", { n: works, amt: fmtC(gAmt) })}</span>
+              <span data-tg-head style={{ fontSize: 12, color: T.grn, fontVariantNumeric: "tabular-nums" }}>
+                {b.same ? t("schedule.cl_item_head", { qty: fmtQ(b.qty), unit: b.unit, rate: fmtRate(b.rate), amt: fmtC(gAmt) }) : t("schedule.cl_tg_head", { n: works, amt: fmtC(gAmt) })}
+              </span>
             </div>
+            {/* Kis floor ka kitna area (ek hi kaam ho to upar ka qty × rate kaafi) */}
+            {(works > 1 || !b.same) && (
+              <div data-tg-breakdown style={{ padding: "6px 12px", fontSize: 11.5, color: T.t2, borderTop: "1px solid " + T.b1, fontVariantNumeric: "tabular-nums", display: "grid", gap: 2 }}>
+                {togetherText(b).map((s, i) => <div key={i}>{s}</div>)}
+              </div>
+            )}
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <tbody>
                 {G.stages.map((s, i) => {
