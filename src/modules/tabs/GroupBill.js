@@ -9,6 +9,8 @@
 // bill hua aur kis invoice me; jod; neeche kul (contract / kaam hua / bill hua /
 // aaya / baaki). Kaunsi invoice: tick, ya "is tareekh tak". ⬇ PDF (server,
 // letterhead) · ⬇ Excel (CSV). Invoice khud alag hi rehti hain.
+// Working advance (7 Dec 2026, Prafull): estimate par ek baar likho (✎, Estimate EDIT) — har bill me
+// wahi; KUL me "Ab dena hai (advance ke saath)" = Baaki dena + Working advance. PUT /:id/working-advance.
 // Server: GET /customer-estimates/:id/group-bill(/pdf) — utils/groupBill.js.
 // ════════════════════════════════════════════════════════════════
 import React, { useCallback, useEffect, useState } from "react";
@@ -58,6 +60,7 @@ export function groupBillCsvRows(d) {
   tot(t("group_bill.l_contract"), T2.contract); tot(t("group_bill.l_done"), T2.done); tot(t("group_bill.l_billed"), T2.billed);
   if (T2.unbilled_done > 0) tot(t("group_bill.l_unbilled"), T2.unbilled_done);
   if (T2.all_included) { tot(t("group_bill.l_received"), T2.received); tot(t("group_bill.l_net_due"), T2.net_due); }
+  if (T2.all_included && num(T2.working_advance) > 0) { tot(t("group_bill.l_wa"), T2.working_advance); tot(t("group_bill.l_pay_now"), T2.pay_now); }
   tot(t("group_bill.l_remaining"), T2.remaining);
   return rows;
 }
@@ -83,11 +86,12 @@ async function downloadPdf(estimateId, sel, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export default function GroupBillModal({ estimateId, onClose }) {
+export default function GroupBillModal({ estimateId, onClose, canEdit }) {
   const [d, setD] = useState(null);
   const [sel, setSel] = useState(null);       // null = default (sab bheji hui) · { ids } · { upto }
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waEdit, setWaEdit] = useState(null);  // null = band · string = likh rahe
   const load = useCallback(async (s) => {
     setErr("");
     const r = await api.get(`/customer-estimates/${estimateId}/group-bill${gbQuery(s)}`).catch((e) => ({ success: false, message: e.message }));
@@ -105,13 +109,50 @@ export default function GroupBillModal({ estimateId, onClose }) {
     catch (e) { setErr(t("group_bill.pdf_failed", { msg: e.message })); }
     setBusy(false);
   };
+  const saveWa = async () => {
+    setBusy(true); setErr("");
+    const r = await api.put(`/customer-estimates/${estimateId}/working-advance`, { amount: waEdit }).catch((e) => ({ success: false, message: e.message }));
+    if (r?.success) { setWaEdit(null); await load(sel); }
+    else setErr(t("group_bill.wa_failed", { msg: r?.message || "" }));
+    setBusy(false);
+  };
   const T2 = (d && d.totals) || {};
   const ledger = d ? [
     [t("group_bill.l_contract"), T2.contract, true], [t("group_bill.l_done"), T2.done], [t("group_bill.l_billed"), T2.billed, true],
     ...(T2.unbilled_done > 0 ? [[t("group_bill.l_unbilled"), T2.unbilled_done, false, T.red]] : []),
     ...(T2.all_included ? [[t("group_bill.l_received"), T2.received], [t("group_bill.l_net_due"), T2.net_due, true, T.red]] : []),
+    ["wa"],
+    ...(T2.all_included && num(T2.working_advance) > 0 ? [[t("group_bill.l_pay_now"), T2.pay_now, true, T.ind, "pay"]] : []),
     [t("group_bill.l_remaining"), T2.remaining],
   ] : [];
+  const wa = num(T2.working_advance);
+  // Working advance ki row: likha ho to rakam (+ ✎), na likha ho to sirf EDIT wale ko "+ Likho"
+  const waRow = () => ((wa > 0 || canEdit || waEdit != null) ? (
+    <div key="wa" data-testid="gb-wa" style={{ padding: "6px 10px", borderTop: "1px solid " + T.b1, fontSize: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontVariantNumeric: "tabular-nums" }}>
+        <span>{t("group_bill.l_wa")}</span>
+        {waEdit == null && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            {wa > 0 && <span data-testid="gb-wa-amt">{fmtC(wa)}</span>}
+            {canEdit && (wa > 0
+              ? <button type="button" data-testid="gb-wa-edit" title={t("group_bill.wa_edit")} aria-label={t("group_bill.wa_edit")} disabled={busy}
+                  onClick={() => setWaEdit(String(wa))} style={{ ...btnS("plain", busy), padding: "1px 6px" }}>✎</button>
+              : <button type="button" data-testid="gb-wa-edit" disabled={busy} onClick={() => setWaEdit("")} style={{ ...btnS("soft", busy), padding: "1px 7px" }}>{t("group_bill.wa_add")}</button>)}
+          </span>
+        )}
+      </div>
+      {waEdit != null && (
+        <div style={{ display: "flex", gap: 5, marginTop: 5 }}>
+          <input data-testid="gb-wa-input" autoFocus inputMode="decimal" value={waEdit} placeholder={t("group_bill.wa_ph")} onChange={(e) => setWaEdit(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") saveWa(); if (e.key === "Escape") setWaEdit(null); }}
+            style={{ flex: 1, minWidth: 0, padding: "4px 7px", borderRadius: 6, border: "1.5px solid " + T.b1, fontSize: 12, fontFamily: "inherit" }} />
+          <button type="button" data-testid="gb-wa-save" disabled={busy} onClick={saveWa} style={btnS("primary", busy)}>{t("common.save")}</button>
+          <button type="button" disabled={busy} onClick={() => setWaEdit(null)} aria-label={t("common.cancel")} style={{ ...btnS("plain", busy), padding: "4px 8px" }}>✕</button>
+        </div>
+      )}
+      {(wa > 0 || waEdit != null) && <div style={{ fontSize: 10.5, color: T.t3, marginTop: 3 }}>{t("group_bill.wa_hint")}</div>}
+    </div>
+  ) : null);
   return (<>
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 300 }} onClick={() => !busy && onClose()} />
     <div role="dialog" aria-label={t("group_bill.title")} data-testid="group-bill"
@@ -207,12 +248,12 @@ export default function GroupBillModal({ estimateId, onClose }) {
         {d && (
           <div data-testid="gb-summary" style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden", position: "sticky", top: 0 }}>
             <div style={{ padding: "7px 10px", background: T.surfaceB, fontSize: 11, fontWeight: 800, color: T.t2, textTransform: "uppercase" }}>{t("group_bill.summary")}</div>
-            {ledger.map(([l, v, big, col]) => (
-              <div key={l} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 10px", borderTop: "1px solid " + T.b1,
-                fontSize: big ? 12.5 : 12, fontWeight: big ? 800 : 500, color: col || T.t1, fontVariantNumeric: "tabular-nums" }}>
+            {ledger.map(([l, v, big, col, kind]) => (l === "wa" ? waRow() : (
+              <div key={l} data-testid={kind === "pay" ? "gb-pay-now" : undefined} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 10px", borderTop: "1px solid " + T.b1,
+                fontSize: big ? 12.5 : 12, fontWeight: big ? 800 : 500, color: col || T.t1, fontVariantNumeric: "tabular-nums", background: kind === "pay" ? T.indL : "transparent" }}>
                 <span>{l}</span><span>{fmtC(v)}</span>
               </div>
-            ))}
+            )))}
             {!T2.all_included && <div style={{ padding: "6px 10px", fontSize: 10.5, color: T.t3, borderTop: "1px solid " + T.b1 }}>{t("group_bill.partial_note")}</div>}
           </div>
         )}

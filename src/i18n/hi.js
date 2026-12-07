@@ -19268,6 +19268,13 @@ const dict = {
   "estimate.minv_amount": "राशि",
   "estimate.minv_tax_pct": "टैक्स {pct}%",
   "estimate.minv_cust_hint": "पार्टी लाइब्रेरी के क्लाइंट। नया क्लाइंट हो तो पहले Party में जोड़ें।",
+  "group_bill.l_wa": "वर्किंग एडवांस",
+  "group_bill.l_pay_now": "अब देना है (एडवांस के साथ)",
+  "group_bill.wa_hint": "हर बिल में यही रहता है — अब देना = बाकी देना + वर्किंग एडवांस।",
+  "group_bill.wa_add": "+ लिखें",
+  "group_bill.wa_edit": "वर्किंग एडवांस बदलें",
+  "group_bill.wa_ph": "रकम ₹",
+  "group_bill.wa_failed": "वर्किंग एडवांस सेव नहीं हुआ: {msg}",
 };
 
 export default dict;

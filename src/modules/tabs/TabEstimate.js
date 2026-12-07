@@ -2548,7 +2548,7 @@ function TabEstimate({ project }) {
         </>)}
       </div>
 
-      {showGroupBill && selEst && <GroupBillModal estimateId={selEst.id} onClose={()=>setShowGroupBill(false)} />}
+      {showGroupBill && selEst && <GroupBillModal estimateId={selEst.id} canEdit={eEdit} onClose={()=>setShowGroupBill(false)} />}
       {/* ── MODAL: Edit BOQ → Amendment (admin-approval required) ── */}
       {showEditBoq && selEst && (<>
         <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",zIndex:300,backdropFilter:"blur(2px)"}}/>

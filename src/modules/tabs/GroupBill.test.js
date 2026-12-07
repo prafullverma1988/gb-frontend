@@ -66,3 +66,41 @@ test("Excel rows (group bill) + query; Chalu Bill Excel me Bill hua + invoice", 
   expect(cr[0][8]).toBe("Bill hua ₹");
   expect(cr[1].slice(7, 10)).toEqual([1098750, 659250, "INV/26-27/003"]);
 });
+
+// Working advance (7 Dec 2026, Prafull): estimate par ek baar, har bill me wahi; Ab dena = Baaki dena + advance
+const GBW = (wa) => { const g = GB([3, 7]); g.totals = { ...g.totals, working_advance: wa, pay_now: Math.max(0, g.totals.net_due + wa) }; return g; };
+
+test("Working advance: KUL me rakam + 'Ab dena hai (advance ke saath)'; ✎ se badlo → PUT, dobara load", async () => {
+  let wa = 200000;
+  api.get.mockImplementation(async () => ({ success: true, data: GBW(wa) }));
+  api.put.mockImplementation(async (url, body) => { wa = Number(String(body.amount).replace(/,/g, "")); return { success: true, data: { working_advance: wa } }; });
+  await mount(<GroupBillModal estimateId={74} canEdit onClose={() => {}} />);
+  const sum = () => $('[data-testid="gb-summary"]').textContent;
+  expect($('[data-testid="gb-wa-amt"]').textContent).toBe("₹2,00,000");
+  expect($('[data-testid="gb-pay-now"]').textContent).toBe("Ab dena hai (advance ke saath)₹12,30,755");     // 10,30,755 + 2,00,000
+  expect(sum()).toContain("Har bill me yahi rehta hai");
+  noKeys();
+  await act(async () => { $('[data-testid="gb-wa-edit"]').click(); });
+  const inp = $('[data-testid="gb-wa-input"]');
+  expect(inp.value).toBe("200000");                                                                     // pichhli rakam bhari hui
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(inp, "2,50,000"); inp.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => { $('[data-testid="gb-wa-save"]').click(); });
+  await flush();
+  expect(api.put).toHaveBeenCalledWith("/customer-estimates/74/working-advance", { amount: "2,50,000" });
+  expect($('[data-testid="gb-wa-input"]')).toBeNull();
+  expect($('[data-testid="gb-pay-now"]').textContent).toBe("Ab dena hai (advance ke saath)₹12,80,755");
+  const rows = groupBillCsvRows(GBW(250000));
+  expect(rows.some((r) => r[9] === "Working advance" && r[10] === 250000)).toBe(true);
+  expect(rows.some((r) => r[9] === "Ab dena hai (advance ke saath)" && r[10] === 1280755)).toBe(true);
+});
+
+test("Working advance: na likha ho → EDIT wale ko '+ Likho', bina EDIT ko kuch nahi; Ab dena ki line nahi", async () => {
+  api.get.mockImplementation(async () => ({ success: true, data: GBW(0) }));
+  await mount(<GroupBillModal estimateId={74} canEdit onClose={() => {}} />);
+  expect($('[data-testid="gb-wa-edit"]').textContent).toBe("+ Likho");
+  expect($('[data-testid="gb-pay-now"]')).toBeNull();
+  act(() => root.unmount()); box.remove(); root = null;
+  await mount(<GroupBillModal estimateId={74} onClose={() => {}} />);
+  expect($('[data-testid="gb-wa"]')).toBeNull();
+  expect(groupBillCsvRows(GBW(0)).some((r) => r[9] === "Working advance")).toBe(false);
+});

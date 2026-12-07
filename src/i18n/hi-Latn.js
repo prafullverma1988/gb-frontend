@@ -19271,6 +19271,13 @@ const dict = {
   "estimate.minv_amount": "Rakam",
   "estimate.minv_tax_pct": "Tax {pct}%",
   "estimate.minv_cust_hint": "Party library ke client. Naya client ho to pehle Party me add karo.",
+  "group_bill.l_wa": "Working advance",
+  "group_bill.l_pay_now": "Ab dena hai (advance ke saath)",
+  "group_bill.wa_hint": "Har bill me yahi rehta hai — Ab dena = Baaki dena + Working advance.",
+  "group_bill.wa_add": "+ Likho",
+  "group_bill.wa_edit": "Working advance badlo",
+  "group_bill.wa_ph": "Rakam ₹",
+  "group_bill.wa_failed": "Working advance save nahi hua: {msg}",
 };
 
 export default dict;

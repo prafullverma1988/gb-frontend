@@ -19269,6 +19269,13 @@ const dict = {
   "estimate.minv_amount": "Amount",
   "estimate.minv_tax_pct": "Tax {pct}%",
   "estimate.minv_cust_hint": "Clients from the Party library. For a new client, add it in Party first.",
+  "group_bill.l_wa": "Working advance",
+  "group_bill.l_pay_now": "Pay now (with advance)",
+  "group_bill.wa_hint": "Same on every bill — Pay now = Balance due + Working advance.",
+  "group_bill.wa_add": "+ Add",
+  "group_bill.wa_edit": "Change working advance",
+  "group_bill.wa_ph": "Amount ₹",
+  "group_bill.wa_failed": "Working advance not saved: {msg}",
 };
 
 export default dict;
