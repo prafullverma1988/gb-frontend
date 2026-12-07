@@ -11,6 +11,9 @@
 // letterhead) · ⬇ Excel (CSV). Invoice khud alag hi rehti hain.
 // Working advance (7 Dec 2026, Prafull): estimate par ek baar likho (✎, Estimate EDIT) — har bill me
 // wahi; KUL me "Ab dena hai (advance ke saath)" = Baaki dena + Working advance. PUT /:id/working-advance.
+// Alag bill (7 Dec 2026, Prafull: "alag bill ko bhi group me add karane ka option do"): isi project ke manual
+// (bina estimate) bill "Alag bill:" chip me — tick karo to apna hissa (har line) + KUL me "Alag bill", aur
+// Aaya / Baaki dena me us bill ka paisa. Pehle se tick nahi. Query: extra_ids.
 // Server: GET /customer-estimates/:id/group-bill(/pdf) — utils/groupBill.js.
 // ════════════════════════════════════════════════════════════════
 import React, { useCallback, useEffect, useState } from "react";
@@ -36,12 +39,20 @@ const thS = { textAlign: "left", padding: "5px 8px", fontSize: 9.5, color: T.t3,
 const tdS = { padding: "5px 8px", borderTop: "1px solid " + T.b1, verticalAlign: "top", fontSize: 12 };
 const tdN = { ...tdS, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
 
-// Kaunsi invoice: tick (ids) ya tareekh — query string
+// Kaunsi invoice: tick (ids) ya tareekh — query string; alag bill: extra (ids)
 export const gbQuery = (sel) => {
   const p = [];
   if (sel && sel.ids) p.push("invoice_ids=" + encodeURIComponent(sel.ids.join(",") || "0"));
   else if (sel && sel.upto) p.push("upto=" + encodeURIComponent(sel.upto));
+  if (sel && sel.extra && sel.extra.length) p.push("extra_ids=" + encodeURIComponent(sel.extra.join(",")));
   return p.length ? "?" + p.join("&") : "";
+};
+// sel badlo par alag bill ki tick bachi rahe; kuch na bache to null (= default)
+export const withExtra = (base, extra) => {
+  const x = (extra || []).length ? { extra } : {};
+  const out = { ...(base || {}), ...x };
+  if (!(extra || []).length) delete out.extra;
+  return Object.keys(out).length ? out : null;
 };
 
 // Excel (CSV) ki rows — screen jaisa hi
@@ -55,9 +66,15 @@ export function groupBillCsvRows(d) {
     rows.push([g.title, "", "", "", t("group_bill.group_total"), "", Math.round(num(g.amount)), g.sthiti || "", Math.round(num(g.done_amt)), Math.round(num(g.billed_amt)), ""]);
   }
   for (const x of d.extras || []) rows.push([t("group_bill.extras"), x.qty, x.unit, x.rate, x.name, "", Math.round(num(x.amount)), x.ref, Math.round(num(x.done_amt)), Math.round(num(x.billed_amt)), inv(x.invoices)]);
+  for (const b of d.extra_bills || []) {
+    const bi = b.invoice_no + " (" + fmtD(b.invoice_date) + ")";
+    const ls = (b.lines || []).length ? b.lines : [{ description: "", qty: "", unit: "", rate: "", amount: b.gross }];
+    for (const l of ls) rows.push([t("group_bill.xb_title"), l.qty, l.unit, l.rate, l.description, "", Math.round(num(l.amount)), "", "", Math.round(num(l.amount)), bi]);
+  }
   const T2 = d.totals || {};
   const tot = (label, v) => rows.push(["", "", "", "", "", "", "", "", "", label, Math.round(num(v))]);
   tot(t("group_bill.l_contract"), T2.contract); tot(t("group_bill.l_done"), T2.done); tot(t("group_bill.l_billed"), T2.billed);
+  if (T2.extra_bills_count > 0) tot(t("group_bill.l_xb"), T2.extra_bills_gross);
   if (T2.unbilled_done > 0) tot(t("group_bill.l_unbilled"), T2.unbilled_done);
   if (T2.all_included) { tot(t("group_bill.l_received"), T2.received); tot(t("group_bill.l_net_due"), T2.net_due); }
   if (T2.all_included && num(T2.working_advance) > 0) { tot(t("group_bill.l_wa"), T2.working_advance); tot(t("group_bill.l_pay_now"), T2.pay_now); }
@@ -88,7 +105,7 @@ async function downloadPdf(estimateId, sel, name) {
 
 export default function GroupBillModal({ estimateId, onClose, canEdit }) {
   const [d, setD] = useState(null);
-  const [sel, setSel] = useState(null);       // null = default (sab bheji hui) · { ids } · { upto }
+  const [sel, setSel] = useState(null);       // null = default (sab bheji hui) · { ids } · { upto } (+ extra: alag bill ids)
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [waEdit, setWaEdit] = useState(null);  // null = band · string = likh rahe
@@ -101,7 +118,12 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
   const toggleInv = (id) => {
     const cur = (d.invoices || []).filter((x) => x.included).map((x) => x.id);
     const ids = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-    setSel({ ids });
+    setSel(withExtra({ ids }, sel && sel.extra));
+  };
+  const toggleExtra = (id) => {
+    const cur = (d.extra_invoices || []).filter((x) => x.included).map((x) => x.id);
+    const extra = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    setSel(withExtra(sel && (sel.ids ? { ids: sel.ids } : sel.upto ? { upto: sel.upto } : null), extra));
   };
   const pdf = async () => {
     setBusy(true);
@@ -119,6 +141,7 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
   const T2 = (d && d.totals) || {};
   const ledger = d ? [
     [t("group_bill.l_contract"), T2.contract, true], [t("group_bill.l_done"), T2.done], [t("group_bill.l_billed"), T2.billed, true],
+    ...(T2.extra_bills_count > 0 ? [[t("group_bill.l_xb"), T2.extra_bills_gross, true, undefined, "xb"]] : []),
     ...(T2.unbilled_done > 0 ? [[t("group_bill.l_unbilled"), T2.unbilled_done, false, T.red]] : []),
     ...(T2.all_included ? [[t("group_bill.l_received"), T2.received], [t("group_bill.l_net_due"), T2.net_due, true, T.red]] : []),
     ["wa"],
@@ -173,9 +196,21 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
             ))}
             {!(d.invoices || []).length && <span style={{ fontSize: 11, color: T.t4 }}>{t("group_bill.no_invoices")}</span>}
             <span style={{ fontSize: 10.5, color: T.t3, marginLeft: 6 }}>{t("group_bill.upto")}</span>
-            <input type="date" data-testid="gb-upto" value={(sel && sel.upto) || ""} onChange={(e) => setSel(e.target.value ? { upto: e.target.value } : null)}
+            <input type="date" data-testid="gb-upto" value={(sel && sel.upto) || ""} onChange={(e) => setSel(withExtra(e.target.value ? { upto: e.target.value } : null, sel && sel.extra))}
               style={{ padding: "3px 6px", borderRadius: 6, border: "1.5px solid " + T.b1, fontSize: 11.5, fontFamily: "inherit" }} />
             {sel && <button type="button" data-testid="gb-reset" onClick={() => setSel(null)} style={{ ...btnS(), padding: "2px 9px" }}>{t("group_bill.reset")}</button>}
+          </div>
+        )}
+        {d && (d.extra_invoices || []).length > 0 && (
+          <div data-testid="gb-xb-row" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginTop: 6 }}>
+            <span style={{ fontSize: 10.5, fontWeight: 700, color: T.t3 }} title={t("group_bill.xb_hint")}>{t("group_bill.xb_label")}</span>
+            {d.extra_invoices.map((x) => (
+              <label key={x.id} data-gb-xinv={x.id} title={t("group_bill.xb_hint")} style={{ display: "inline-flex", gap: 5, alignItems: "center", fontSize: 11, padding: "2px 8px", borderRadius: 999,
+                border: "1px dashed " + (x.included ? T.ind : T.b1), background: x.included ? T.indL : T.surface, cursor: "pointer" }}>
+                <input type="checkbox" checked={!!x.included} onChange={() => toggleExtra(x.id)} />
+                <b>{x.invoice_no}</b> {fmtD(x.invoice_date)} · {fmtC(x.gross)}{x.status === "Draft" ? " · " + t("group_bill.draft") : ""}
+              </label>
+            ))}
           </div>
         )}
       </div>
@@ -232,6 +267,38 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
               </div>
             </div>
           ))}
+          {d && (d.extra_bills || []).length > 0 && (
+            <div data-gb-xbills style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, padding: "7px 10px", background: T.indL }}>
+                <b style={{ fontSize: 12.5, color: T.ind }}>{t("group_bill.xb_title")}</b>
+                <span style={{ fontSize: 12, color: T.ind, fontVariantNumeric: "tabular-nums" }}>{fmtC(T2.extra_bills_gross)}</span>
+              </div>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
+                  <thead><tr>
+                    <th style={thS}>{t("group_bill.x_work")}</th><th style={{ ...thS, textAlign: "right" }}>{t("group_bill.xb_qty")}</th>
+                    <th style={{ ...thS, textAlign: "right" }}>{t("group_bill.x_rate")}</th><th style={{ ...thS, textAlign: "right" }}>{t("group_bill.col_amount")}</th>
+                    <th style={thS}>{t("group_bill.col_invoice")}</th>
+                  </tr></thead>
+                  <tbody>
+                    {d.extra_bills.map((b) => ((b.lines || []).length ? b.lines : [{ description: "—", amount: b.gross }]).map((l, i) => (
+                      <tr key={b.id + "-" + i} data-gb-xline={b.id}>
+                        <td style={tdS}>{l.description}</td>
+                        <td style={tdN}>{num(l.qty) ? fmtQ(l.qty) + " " + (l.unit || "") : ""}</td>
+                        <td style={tdN}>{num(l.rate) ? "₹" + fmtR(l.rate) : ""}</td>
+                        <td style={{ ...tdN, fontWeight: 700 }}>{fmtC(l.amount)}</td>
+                        <td style={{ ...tdS, fontSize: 11 }}><b>{b.invoice_no}</b> <span style={{ color: T.t4 }}>{fmtD(b.invoice_date)}</span></td>
+                      </tr>
+                    )))}
+                    <tr style={{ background: T.surfaceB, fontWeight: 700 }}>
+                      <td style={tdS} colSpan={3}>{t("group_bill.group_total")}</td>
+                      <td style={tdN}>{fmtC(T2.extra_bills_gross)}</td><td style={tdS} />
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           {d && (d.extras || []).length > 0 && (
             <div data-gb-extras style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden" }}>
               <div style={{ padding: "7px 10px", background: T.redL, fontSize: 12.5, fontWeight: 700, color: T.red }}>{t("group_bill.extras")}</div>
@@ -249,7 +316,7 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
           <div data-testid="gb-summary" style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden", position: "sticky", top: 0 }}>
             <div style={{ padding: "7px 10px", background: T.surfaceB, fontSize: 11, fontWeight: 800, color: T.t2, textTransform: "uppercase" }}>{t("group_bill.summary")}</div>
             {ledger.map(([l, v, big, col, kind]) => (l === "wa" ? waRow() : (
-              <div key={l} data-testid={kind === "pay" ? "gb-pay-now" : undefined} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 10px", borderTop: "1px solid " + T.b1,
+              <div key={l} data-testid={kind === "pay" ? "gb-pay-now" : kind === "xb" ? "gb-xb-total" : undefined} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 10px", borderTop: "1px solid " + T.b1,
                 fontSize: big ? 12.5 : 12, fontWeight: big ? 800 : 500, color: col || T.t1, fontVariantNumeric: "tabular-nums", background: kind === "pay" ? T.indL : "transparent" }}>
                 <span>{l}</span><span>{fmtC(v)}</span>
               </div>

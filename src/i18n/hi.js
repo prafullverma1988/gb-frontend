@@ -19275,6 +19275,11 @@ const dict = {
   "group_bill.wa_edit": "वर्किंग एडवांस बदलें",
   "group_bill.wa_ph": "रकम ₹",
   "group_bill.wa_failed": "वर्किंग एडवांस सेव नहीं हुआ: {msg}",
+  "group_bill.xb_label": "अलग बिल:",
+  "group_bill.xb_hint": "एस्टिमेट के बाहर बना मैनुअल बिल — टिक करो तो इस ग्रुप बिल में जुड़ जाएगा (कुल, आया और बाकी देना सहित)",
+  "group_bill.xb_title": "अलग बिल (एस्टिमेट के बाहर)",
+  "group_bill.xb_qty": "मात्रा",
+  "group_bill.l_xb": "अलग बिल",
 };
 
 export default dict;

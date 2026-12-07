@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import api from "../../config/api";
 import { loadFullPack, setLang } from "../../i18n";
-import GroupBillModal, { groupBillCsvRows, gbQuery } from "./GroupBill";
+import GroupBillModal, { groupBillCsvRows, gbQuery, withExtra } from "./GroupBill";
 import { chaluCsvRows } from "./ChaluBill";
 
 jest.mock("../../config/api", () => {
@@ -103,4 +103,48 @@ test("Working advance: na likha ho → EDIT wale ko '+ Likho', bina EDIT ko kuch
   await mount(<GroupBillModal estimateId={74} onClose={() => {}} />);
   expect($('[data-testid="gb-wa"]')).toBeNull();
   expect(groupBillCsvRows(GBW(0)).some((r) => r[9] === "Working advance")).toBe(false);
+});
+
+// Alag bill (7 Dec 2026, Prafull): estimate ke bahar wala manual bill — tick karo to group bill me jud jaaye
+const GBX = (xIncl) => {
+  const g = GB([3, 7]);
+  g.extra_invoices = [{ id: 51, invoice_no: "MINV/26-27/001", invoice_date: "2026-12-06", status: "Submitted", gross: 63000, net: 63000, received: 0, included: xIncl }];
+  g.extra_bills = xIncl ? [{ ...g.extra_invoices[0], lines: [{ description: "9 inch lintel beam extra", unit: "Rft", qty: 180, rate: 350, amount: 63000 }] }] : [];
+  if (xIncl) g.totals = { ...g.totals, extra_bills: 63000, extra_bills_gross: 63000, extra_bills_count: 1, net_due: g.totals.net_due + 63000 };
+  return g;
+};
+
+test("Alag bill: chip pehle bina tick; tick → extra_ids, apna hissa (line) + KUL 'Alag bill'; invoice tick badlo to bhi bacha rahe", async () => {
+  api.get.mockImplementation(async (url) => ({ success: true, data: GBX(/extra_ids=51/.test(url)) }));
+  await mount(<GroupBillModal estimateId={74} onClose={() => {}} />);
+  expect($('[data-gb-xinv="51"]').textContent).toContain("MINV/26-27/001");
+  expect($('[data-gb-xinv="51"] input').checked).toBe(false);
+  expect($("[data-gb-xbills]")).toBeNull();
+  expect($('[data-testid="gb-xb-total"]')).toBeNull();
+  await act(async () => { $('[data-gb-xinv="51"] input').click(); });
+  await flush();
+  expect(api.get.mock.calls[api.get.mock.calls.length - 1][0]).toBe("/customer-estimates/74/group-bill?extra_ids=51");
+  const sec = $("[data-gb-xbills]").textContent;
+  expect(sec).toContain("Alag bill (estimate ke bahar)");
+  expect(sec).toContain("9 inch lintel beam extra");
+  expect(sec).toContain("180 Rft");
+  expect(sec).toContain("₹350");
+  expect($('[data-testid="gb-xb-total"]').textContent).toBe("Alag bill₹63,000");
+  expect($('[data-testid="gb-summary"]').textContent).toContain("Baaki dena₹10,93,755");      // 10,30,755 + 63,000
+  noKeys();
+  // invoice ki tick hatao → alag bill ki tick bachi rahe
+  await act(async () => { $('[data-gb-inv="3"] input').click(); });
+  await flush();
+  expect(api.get.mock.calls[api.get.mock.calls.length - 1][0]).toBe("/customer-estimates/74/group-bill?invoice_ids=7&extra_ids=51");
+  const rows = groupBillCsvRows(GBX(true));
+  expect(rows.some((r) => r[0] === "Alag bill (estimate ke bahar)" && r[4] === "9 inch lintel beam extra" && r[6] === 63000 && r[10] === "MINV/26-27/001 (06 Dec 26)")).toBe(true);
+  expect(rows.some((r) => r[9] === "Alag bill" && r[10] === 63000)).toBe(true);
+});
+
+test("gbQuery / withExtra: extra bacha rahe, khaali ho to default", () => {
+  expect(gbQuery({ extra: [51, 52] })).toBe("?extra_ids=51%2C52");
+  expect(gbQuery({ upto: "2026-12-01", extra: [51] })).toBe("?upto=2026-12-01&extra_ids=51");
+  expect(withExtra(null, [])).toBeNull();
+  expect(withExtra({ ids: [3] }, [])).toEqual({ ids: [3] });
+  expect(withExtra(null, [51])).toEqual({ extra: [51] });
 });

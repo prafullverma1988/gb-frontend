@@ -19276,6 +19276,11 @@ const dict = {
   "group_bill.wa_edit": "Change working advance",
   "group_bill.wa_ph": "Amount ₹",
   "group_bill.wa_failed": "Working advance not saved: {msg}",
+  "group_bill.xb_label": "Separate bills:",
+  "group_bill.xb_hint": "Manual bill made outside the estimate — tick it to add it to this group bill (including Total, Received and Balance due)",
+  "group_bill.xb_title": "Separate bills (outside the estimate)",
+  "group_bill.xb_qty": "Qty",
+  "group_bill.l_xb": "Separate bills",
 };
 
 export default dict;

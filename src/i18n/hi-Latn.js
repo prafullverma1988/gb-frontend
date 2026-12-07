@@ -19278,6 +19278,11 @@ const dict = {
   "group_bill.wa_edit": "Working advance badlo",
   "group_bill.wa_ph": "Rakam ₹",
   "group_bill.wa_failed": "Working advance save nahi hua: {msg}",
+  "group_bill.xb_label": "Alag bill:",
+  "group_bill.xb_hint": "Estimate ke bahar bana manual bill — tick karo to is group bill me jud jaayega (Kul, Aaya aur Baaki dena samet)",
+  "group_bill.xb_title": "Alag bill (estimate ke bahar)",
+  "group_bill.xb_qty": "Maatra",
+  "group_bill.l_xb": "Alag bill",
 };
 
 export default dict;
