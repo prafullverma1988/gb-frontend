@@ -1,6 +1,7 @@
 import { recordFailedCall } from "../utils/diag";
 import { t, getLang } from "../i18n";
 import { askBackdateReason, reasonHeader } from "../utils/backdateReason";
+import { askMrOpen } from "../utils/mrOpenAsk";
 import { clientKind } from "../utils/clientKind";
 
 // ── GB Buildcon API Configuration ──────────────────────────────
@@ -181,13 +182,28 @@ const request = async (endpoint, options={}) => {
 // saath dobara bhejo. Ek hi jagah — har module ka form alag se nahi badalna
 // pada. User "Rehne do" dabaye to server ka message jaisa hai waisa lautta hai.
 const api = async (endpoint, options={}) => {
+  // Nayi MR: server ko batao ki ye client "pehle se open MR" ka box dikha sakta
+  // hai (open_check), phir 409 MR_OPEN_EXISTS par wahi box (9 Dec 2026).
+  const isMrCreate = options.method === "POST" && MR_CREATE_RE.test(String(endpoint || ""));
+  if (isMrCreate) options = withMrBody(options, { open_check: 1 });
   const data = await request(endpoint, options);
   if (data && data.code === "BACKDATE_REASON_REQUIRED" && !(options.headers && options.headers["X-Backdate-Reason"])) {
     const reason = await askBackdateReason(data.backdate);
     if (reason) return request(endpoint, { ...options, headers: { ...(options.headers || {}), ...reasonHeader(reason) } });
   }
+  if (isMrCreate && data && data.code === "MR_OPEN_EXISTS" && data.data) {
+    const ack = await askMrOpen(data.data);
+    if (ack) return request(endpoint, withMrBody(options, { open_ack: ack }));
+    // User ne khud roka — server ka "app update karo" wala message galat lagega.
+    return { ...data, _mrOpenCancelled: true, message: t("mropen.cancelled", { item: data.data.item || "" }) };
+  }
   return data;
 };
+const MR_CREATE_RE = /^\/procurement\/mrs\/?(\?|$)/;
+function withMrBody(options, extra) {
+  try { return { ...options, body: JSON.stringify({ ...JSON.parse(options.body || "{}"), ...extra }) }; }
+  catch (_) { return options; }
+}
 
 api.get   = (endpoint, opts)        => api(endpoint, opts);
 api.post  = (endpoint, body, opts)  => api(endpoint, { method:"POST",  body:JSON.stringify(body), ...(opts||{}) });

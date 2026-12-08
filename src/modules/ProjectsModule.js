@@ -20,6 +20,7 @@ import { GrnPhotoTiles, grnPhotosOff, GRN_NO_PHOTO_BODY } from "../components/gr
 import { itemName, specOf, photoLinks } from "../utils/vendorShare";
 import uploadManager from "../utils/uploadManager";
 import EstOverTag from "../components/EstOverTag";
+import MrOpenTag, { confirmMrOpenApprove } from "../components/MrOpenTag";
 import PunchPlaces from "../components/PunchPlaces";
 import PlantOrderRows, { isPlantOrder } from "../components/PlantOrderRows";
 
@@ -1607,6 +1608,7 @@ function MRApprovalCard({mr, onApprove, onReject}){
           <div style={{fontSize:11,color:T.t4,marginTop:2}}>{mr.project_name||"—"} · {mr.quantity} {mr.unit}</div>
           {taskInfo&&<div style={{fontSize:10.5,color:T.blu,marginTop:2,fontWeight:600}}>📌 {taskInfo}</div>}
           <EstOverTag o={mr.est_over}/>
+          <MrOpenTag o={mr.open_dup} more={mr.open_dup_more} ack={mr.open_ack}/>
           <div style={{display:"flex",alignItems:"center",gap:8,marginTop:3,flexWrap:"wrap"}}>
             <Credit label={t("projects.by")} name={mr.requested_by||"Site Team"} time={mr.created_at}/>
             <span style={{fontSize:10.5,color:T.t4,fontFamily:"monospace"}}>{mr.mr_number}</span>
@@ -1756,6 +1758,7 @@ function MRFlowCard({mr, stage, onApprove, onReject, acting, rejectId, setReject
           {mr.required_date&&<span style={{fontSize:11,color:T.t4}}>{t("projects.expected_fmtdate", { fmtDate: fmtDate(mr.required_date) })}</span>}
         </div>
         <EstOverTag o={mr.est_over}/>
+        <MrOpenTag o={mr.open_dup} more={mr.open_dup_more} ack={mr.open_ack}/>
         {mr.notes&&<div style={{fontSize:11,color:T.t3,fontStyle:"italic",marginTop:2}}>"{mr.notes}"</div>}
         {mr.mr_number&&<div style={{fontSize:10,color:T.t4,marginTop:3}}>{mr.mr_number}</div>}
         <PhotoStrip photos={mr.photo_urls} accent={sc.c}/>
@@ -2343,6 +2346,8 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
 
   // Centralized approve/reject
   const approveItem=async(id)=>{
+    const ci=(data.centralized||[]).find(c=>c.id===id);
+    if(ci&&ci.open_dup&&!(await confirmMrOpenApprove(ci))) return;   // isi site par pehle se open MR (9 Dec 2026)
     setSaveErr("");setActing(p=>({...p,["c"+id]:"approving"}));
     try{
       const res=await api.patch("/approvals/"+id+"/action",{action:"approve"});
@@ -2368,6 +2373,8 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
   };
 
   const approveMR=async(id,approvedQty)=>{
+    const om=(data.mrs||[]).find(m=>m.id===id);
+    if(om&&om.open_dup&&!(await confirmMrOpenApprove(om))) return;   // isi site par pehle se open MR (9 Dec 2026)
     setSaveErr(""); setActing(p=>({...p,[id]:"approving"}));
     try{
       const mr=(data.mrs||[]).find(m=>m.id===id);
@@ -2607,6 +2614,7 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
       const key="c"+item.id;
       const isRej=actionType==="reject"||actionType==="Rejected";
       const isRevise=actionType==="Revision"||actionType==="revise";
+      if(!isRej&&!isRevise&&item.open_dup&&!(await confirmMrOpenApprove(item))) return;   // isi site par pehle se open MR (9 Dec 2026)
       // Revision (and reject) must capture a reason — sender and history both rely on it.
       // Cancel if user clears the prompt.
       // isDesign: both source AND centralized Design Approval items need the design prompts
@@ -2760,6 +2768,7 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
             <div style={{fontSize:12.5,fontWeight:700,color:T.t1}}>{item.title}</div>
             <div style={{fontSize:10.5,color:T.t4,marginTop:2}}>{t("projects.item_by_submitted_by_namesrc", { item: item.project_name||"—", submitted_by_name: item.submitted_by_name, src: (!src||item._request_id)?" · L"+item.current_level+"/"+item.max_level:"" })}</div>
             <EstOverTag o={item.est_over}/>
+            <MrOpenTag o={item.open_dup} more={item.open_dup_more} ack={item.open_ack}/>
             {/* Design — show drawing-status pill, view link, and last revision comment */}
             {src==="design"&&(
               <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6,alignItems:"center"}}>

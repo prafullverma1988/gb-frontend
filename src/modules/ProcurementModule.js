@@ -18,6 +18,7 @@ import { todayISO } from "../utils/today";
 import { darjTime, darjRowSuffix, darjDetailLine } from "../utils/darjTime";
 import { BackClose } from "../utils/backNav";
 import EstOverTag from "../components/EstOverTag";
+import MrOpenTag, { confirmMrOpenApprove } from "../components/MrOpenTag";
 import PlantOrderRows, { isPlantOrder } from "../components/PlantOrderRows";
 import { itemName, vendorLines, photoList, waUrl, vendorPhone } from "../utils/vendorShare";
 
@@ -2915,6 +2916,8 @@ function ProcurementModule(){
     return false;
   };
   const saveApproveMR=async(id,qty,note)=>{
+    const om=mrs.find(m=>m.id===id);
+    if(om&&om.open_dup&&!(await confirmMrOpenApprove(om))) return;   // isi site par pehle se open MR (9 Dec 2026)
     const r=await api.patch("/procurement/mrs/"+id+"/approve",{action:"Approved",approved_qty:qty})
       .catch(e=>({success:false,message:e?.message||"Approve fail"}));
     if(_apiFail(r,"Approve nahi hua")) return;
@@ -3272,6 +3275,7 @@ function ProcurementModule(){
                           <MrPrio p={m.priority}/>
                         </div>
                         <EstOverTag o={m.est_over}/>
+                        <MrOpenTag o={m.open_dup} more={m.open_dup_more} ack={m.open_ack}/>
                       </div>
                       {/* Total */}
                       <div style={{textAlign:"right"}}>

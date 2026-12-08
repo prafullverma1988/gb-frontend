@@ -10,6 +10,8 @@ import MaterialTransferTab from "../../components/MaterialTransferTab";
 import MaterialCustodyTab, { CustodyLinePick, askCustodyApproval } from "./MaterialCustodyTab";
 import MaterialEstimateTab, { useEstMode, MrEstHint } from "./MaterialEstimate";
 import EstOverTag from "../../components/EstOverTag";
+import MrOpenTag from "../../components/MrOpenTag";
+import { stageText } from "../../utils/mrOpenText";
 import MaterialLedgerDrawer from "../../components/MaterialLedgerDrawer";
 import GrnReceive from "../../components/grn/GrnReceive";
 import WeighbridgePanel from "../../components/grn/WeighbridgePanel";
@@ -72,6 +74,7 @@ function toMrCard(m) {
       ? (m.fulfill_warehouse_name ? t("mrd.dest_store", { name: m.fulfill_warehouse_name }) : t("mrd.dest_store_any"))
       : m.fulfill_via === "procurement" ? t("mrd.dest_proc") : "",
     estOver: m.est_over || null,   // estimate se zyada maanga (4 Dec 2026)
+    openDup: m.open_dup || null, openDupMore: m.open_dup_more || 0, openAck: m.open_ack || null,   // isi site par pehle se open MR (9 Dec 2026)
   };
 }
 
@@ -642,17 +645,9 @@ function TabMaterial({ project }) {
       if (!destInfo.stores.length) { alert(t("mrd.no_store")); return; }
       if (destInfo.stores.length > 1 && !mrDest.warehouseId) { alert(t("mrd.pick_store")); return; }
     }
-    // Pipeline-duplicate force confirm — if any picked material is
-    // already in-flight for this project, list them and require an
-    // explicit Continue. Cancel = abort.
-    const pipeHits = Object.values(mrPipelineByIdx).filter(p => p && p.in_pipeline);
-    if (pipeHits.length > 0) {
-      const lines = pipeHits.flatMap(h => h.entries.map(e => `  • ${e.mr_no} — ${e.status} — ${e.pending_qty} ${e.unit||""}`));
-      const ok = await window.confirmAsync(
-        `⚠ Iss project me ye material(s) already pipeline me hai:\n\n${lines.join("\n")}\n\nFir bhi naya MR raise karna hai? (Continue = force, Cancel = wait)`
-      );
-      if (!ok) return;
-    }
+    // "Pehle se open MR" ka sawaal ab server poochhta hai (9 Dec 2026) — har
+    // material par alag box, wajah ke saath (config/api.js → utils/mrOpenAsk.js).
+    // Upar row ke neeche wali patti sirf pehle se dikhane ke liye hai.
     mrSubmitRef.current = true;
     setSaving(true);
     try {
@@ -888,8 +883,9 @@ function TabMaterial({ project }) {
                             {pipe.entries.map((e,k)=>(
                               <span key={k} style={{background:"white",border:`1px solid #FDE68A`,borderRadius:20,padding:"2px 8px",fontSize:10.5,color:T.t2}}>
                                 <span style={{color:T.blu,fontFamily:"monospace"}}>{e.mr_no}</span>
-                                <span style={{color:T.t4,margin:"0 3px"}}>·</span>{e.status}
+                                <span style={{color:T.t4,margin:"0 3px"}}>·</span>{stageText({ stage: e.status }) || e.status}
                                 <span style={{color:T.t4,margin:"0 3px"}}>·</span><b>{e.pending_qty} {e.unit||""}</b>
+                                {e.by && <><span style={{color:T.t4,margin:"0 3px"}}>·</span>{e.by}</>}
                               </span>
                             ))}
                           </div>
@@ -1422,6 +1418,7 @@ function TabMaterial({ project }) {
                     <div style={{fontSize:11,color:T.t4}}>{m.date}<DarjTag at={m.createdAt} biz={m.biz}/> · {m.by}</div>
                     {m.dest && <div style={{fontSize:11.5,color:T.t3,marginTop:2}}>{m.dest}</div>}
                     <EstOverTag o={m.estOver}/>
+                    <MrOpenTag o={m.openDup} more={m.openDupMore} ack={m.openAck}/>
                   </div>
                   <div style={{padding:"7px 12px",borderTop:"1px solid "+T.b1,background:T.surfaceB,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                     <span style={{fontSize:11,color:T.t4}}>{t("material.by_m", { m: (m.by||"—").split(" ")[0] })}</span>
@@ -1444,7 +1441,7 @@ function TabMaterial({ project }) {
                 <div key={m.id} style={{display:"grid",gridTemplateColumns:"2fr 90px 110px 130px 110px 110px",padding:"9px 15px",borderBottom:"1px solid "+T.b1,alignItems:"center",borderLeft:"3px solid "+ss.c+"44",transition:"background .1s"}}
                   onMouseEnter={e=>e.currentTarget.style.background=T.surfaceB}
                   onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-                  <span style={{fontSize:12.5,fontWeight:600,color:T.t1}}>{m.name}{m.estOver&&<div><EstOverTag o={m.estOver}/></div>}</span>
+                  <span style={{fontSize:12.5,fontWeight:600,color:T.t1}}>{m.name}{m.estOver&&<div><EstOverTag o={m.estOver}/></div>}<MrOpenTag o={m.openDup} more={m.openDupMore} ack={m.openAck}/></span>
                   <span style={{fontSize:12,color:T.t2}}>{m.qty}
                     {m.partialPct!=null&&<div style={{fontSize:9,fontWeight:700,color:"#B45309"}}>{t("procurement.partial_pct", { pct: m.partialPct })}</div>}
                   </span>
