@@ -10,6 +10,11 @@
 //   • bill (invoice), payment (Finance receipt, bina-bill advance bhi), extra
 //   • "Save karo" (RB-n) → agle bill me pichhla bill + uske baad ka kaam; PDF;
 //     WhatsApp (wa.me khulta hai — system khud nahi bhejta)
+//   • 8 Dec 2026 (Prafull: "pure site ka financial haal … share kare ya khole to site ka pura
+//     view clean aur elegant"): upar do patti (kaam hua + Alag bill / paisa aaya — beech ka
+//     laal = Net baaki), table 8 se 5 column, jod ek seedhi kahani (contract → kaam hua →
+//     − aaya → baaki), WhatsApp message me wahi line. Rang ka ek hi matlab: gehra = kaam,
+//     neela = bill, hara = aaya, laal = baaki.
 //   ProjectChaluView — housing / kai client: har client ki ek row.
 // Server: routes/customer-estimates.js (running-bill*), utils/runningBill.js.
 // ════════════════════════════════════════════════════════════════
@@ -40,7 +45,7 @@ const tdS = { padding: "6px 8px", borderTop: "1px solid " + T.b1, verticalAlign:
 const tdN = { ...tdS, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
 const stDot = (st) => (st === "done" ? T.grn : st === "prog" ? T.amb : T.b1);
 const Dot = ({ st }) => <i style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: stDot(st), marginRight: 6, verticalAlign: 1 }} />;
-const H3 = ({ children }) => <div style={{ fontSize: 11, fontWeight: 800, color: T.t2, margin: "2px 0 6px", textTransform: "uppercase", letterSpacing: ".4px" }}>{children}</div>;
+const H3 = ({ children }) => <div style={{ fontSize: 12.5, fontWeight: 800, color: T.t1, margin: "2px 0 6px" }}>{children}</div>;
 
 // PDF — route ko JWT chahiye, isliye fetch + blob (invoice PDF jaisa).
 async function openPdf(estimateId, name) {
@@ -75,7 +80,9 @@ export function chaluCsvRows(d) {
   tot(t("chalu_bill.l_grand"), TT.grand); tot(t("chalu_bill.l_done"), TT.done);
   if (TT.extra_bills_count > 0) tot(t("chalu_bill.l_x_bills"), TT.extra_bills);
   tot(t("chalu_bill.l_received"), TT.received);
-  tot(t("chalu_bill.l_net_due"), TT.net_due); tot(t("chalu_bill.l_grand_due"), TT.grand_due); tot(t("chalu_bill.l_remaining"), TT.remaining);
+  tot(t("chalu_bill.l_net_due"), TT.net_due);
+  if (num(TT.working_advance) > 0.5) { tot(t("chalu_bill.l_wa"), TT.working_advance); tot(t("chalu_bill.l_pay_now"), TT.pay_now); }
+  tot(t("chalu_bill.l_grand_due"), TT.grand_due); tot(t("chalu_bill.l_remaining"), TT.remaining);
   return rows;
 }
 function downloadChaluCsv(d, name) {
@@ -133,13 +140,16 @@ function WorkChip({ line }) {
 }
 
 // ── Estimate BOQ jaisa: section → floor → kaam → (▸) stage ──
-// Section = BOQ ka section (GF / FF / Other); uske andar floor (category) alag
-// ho to chhota sub-header. Section ki line par us section ka kul (estimate, kaam
-// hua, pichhle bill ke baad) — "GF ka total ek jagah". Saadha: rang sirf Haal
-// ke dot me. Default: section khule, stage band.
-function EstimateBoq({ rows, estimateId, canTick, onReload }) {
+// 8 Dec 2026 (Prafull: "site ka pura view clean aur elegant"): 8 column se 5 —
+//   Kaam (naam ke neeche area × rate) · Contract · Kaam hua · Bill hua · Haal.
+// "Pichhle bill ke baad" column hata: pichhla save kiya bill ho to Kaam hua ke neeche "Is baar +₹…".
+// "Bill hua" column tabhi jab koi invoice bani ho (bina-GST client par khaali column nahi).
+// Floor ki alag line tabhi jab us floor me 2+ kaam hon; ek hi kaam ho to floor ka naam kaam ke
+// aage chhota tag (GF). Rang: gehra = kaam; laal sirf baaki ke liye (yahan nahi).
+// Shuru me: section khule, aur jo kaam chal raha hai uske stage khule.
+function EstimateBoq({ rows, estimateId, canTick, onReload, prev, showBilled }) {
   const [closed, setClosed] = useState(() => new Set());   // band section
-  const [open, setOpen] = useState(() => new Set());       // khule kaam (stage dikhe)
+  const [open, setOpen] = useState(() => new Set((rows || []).filter(r => r.split && r.status === "prog").map(r => r.key)));   // khule kaam (stage dikhe)
   const [tick, setTick] = useState(null);                  // "Ho gaya" box kis line par
   const secs = useMemo(() => {
     const out = [], si = {};
@@ -155,14 +165,10 @@ function EstimateBoq({ rows, estimateId, canTick, onReload }) {
   }, [rows]);
   const sum = (rs) => {
     const amount = rs.reduce((a, r) => a + num(r.amount), 0), done = rs.reduce((a, r) => a + num(r.done_amt), 0), billed = rs.reduce((a, r) => a + num(r.billed_amt), 0);
-    const since = rs.reduce((a, r) => a + Math.max(0, num(r.since_prev)), 0);
-    // Sab kaam ek area par (GF Structure + Finishing = 1820 sqft) to area + ₹/unit ka jod
-    const units = new Set(rs.map(r => String(r.unit || "").toLowerCase())), qtys = new Set(rs.map(r => r.qty));
-    const same = rs.length && units.size === 1 && qtys.size === 1 && rs[0].qty != null && rs.every(r => r.rate != null);
-    return { amount, done, billed, since, pct: amount > 0 ? Math.round(done / amount * 1000) / 10 : 0,
-             qty: same ? rs[0].qty : null, unit: same ? rs[0].unit : "", rate: same ? rs.reduce((a, r) => a + num(r.rate), 0) : null };
+    return { amount, done, billed, pct: amount > 0 ? Math.round(done / amount * 1000) / 10 : 0 };
   };
   const allRows = (rows || []);
+  const nCol = showBilled ? 5 : 4;
   const toggle = (set, setter, k) => { const n = new Set(set); if (n.has(k)) n.delete(k); else n.add(k); setter(n); };
   // "Ho gaya" halka link (saadha table) — haath se laga ho to bainganii
   const tickBtn = (line) => canTick && (
@@ -170,37 +176,34 @@ function EstimateBoq({ rows, estimateId, canTick, onReload }) {
       style={{ borderWidth: 0, background: "transparent", cursor: "pointer", padding: 0, marginLeft: 8, fontSize: 10.5, fontWeight: 700,
         fontFamily: "inherit", color: line.manual ? T.pur : T.ind }}>{t("chalu_bill.tick_btn")}</button>
   );
-  // Chip sirf jab kuch batana ho: chal raha (task %), haath se, ya bill jitna
-  const showChip = (l) => l.work.status === "prog" || l.work.source === "manual" || l.work.source === "billed";
+  // Chip sirf jab kuch NAYA bataye: stage chal rahi ho (task % / trigger) ya haath se lagi ho. "Bill jitna 100%" nahi —
+  // bagal ka "Bill hua" column wahi rakam dikhata hai (wajah ab label ke tooltip me).
+  const showChip = (l) => l.work.status === "prog" || l.work.source === "manual";
+  const whyTitle = (l) => (l.work.source === "billed" ? t("chalu_bill.chip_billed", { pct: l.work.pct }) : undefined);
   const tickRow = (line) => tick === line.item_id && (
-    <tr key={"tk" + line.item_id}><td colSpan={8} style={{ ...tdS, borderTop: "none" }}>
+    <tr key={"tk" + line.item_id}><td colSpan={nCol} style={{ ...tdS, borderTop: "none" }}>
       <TickBox line={line} estimateId={estimateId} onCancel={() => setTick(null)} onDone={async () => { setTick(null); await onReload(); }} />
     </td></tr>
   );
   const stLabel = (w) => w.status === "done" ? t("chalu_bill.lg_done") : w.status === "prog" ? t("chalu_bill.st_prog", { pct: w.pct }) : t("chalu_bill.lg_pend");
-  const numCells = (x) => (<>
-    <td style={tdN}>{x.qty != null ? fmtQ(x.qty) + " " + (x.unit || "") : "—"}</td>
-    <td style={tdN}>{x.rate != null ? "₹" + fmtR(x.rate) : "—"}</td>
-  </>);
+  const subS = { fontSize: 10.5, color: T.t4, fontWeight: 400 };
+  // "Is baar +₹…" — sirf jab pichhla save kiya bill ho (warna wahi rakam dohrati)
+  const sinceTag = (x) => (prev && num(x.since_prev) > 0.5
+    ? <div style={{ ...subS, color: T.t2 }} title={t("chalu_bill.since_title", { n: prev.rb_no, date: fmtD(prev.bill_date) })}>{t("chalu_bill.since_tag", { amt: fmtC(x.since_prev) })}</div> : null);
+  const billedTd = (v, nos, st) => (showBilled ? <td style={{ ...tdN, ...st }}>{fmtC(v)}{invLine(nos)}</td> : null);
   const total = sum(allRows);
   return (
     <div>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
-        <H3>{t("chalu_bill.h_estimate")}</H3>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 10.5, color: T.t3 }}>
-          <span><Dot st="done" />{t("chalu_bill.lg_done")}</span>
-          <span><Dot st="prog" />{t("chalu_bill.lg_prog")}</span>
-          <span><Dot st="pend" />{t("chalu_bill.lg_pend")}</span>
-          <button type="button" onClick={() => { setClosed(new Set()); setOpen(new Set(allRows.filter(r => r.split).map(r => r.key))); }} style={{ ...btnS(), padding: "2px 9px" }}>{t("chalu_bill.open_all")}</button>
-          <button type="button" onClick={() => { setOpen(new Set()); setClosed(new Set(secs.map(x => x.key))); }} style={{ ...btnS(), padding: "2px 9px" }}>{t("chalu_bill.close_all")}</button>
-        </div>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: 8, marginBottom: 6 }}>
+        <span style={{ fontSize: 11, color: T.t4, marginRight: "auto" }}>{t("chalu_bill.fold_hint")}</span>
+        <button type="button" onClick={() => { setClosed(new Set()); setOpen(new Set(allRows.filter(r => r.split).map(r => r.key))); }} style={{ ...btnS(), padding: "2px 9px" }}>{t("chalu_bill.open_all")}</button>
+        <button type="button" onClick={() => { setOpen(new Set()); setClosed(new Set(secs.map(x => x.key))); }} style={{ ...btnS(), padding: "2px 9px" }}>{t("chalu_bill.close_all")}</button>
       </div>
       <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 760 }}>
+        <table data-testid="rb-boq" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: showBilled ? 640 : 540 }}>
           <thead><tr>
-            <th style={thS}>{t("chalu_bill.col_work")}</th><th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_area")}</th>
-            <th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_rate")}</th><th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_est")}</th>
-            <th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_done")}</th><th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_billed")}</th><th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_since")}</th>
+            <th style={thS}>{t("chalu_bill.col_work")}</th><th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_contract")}</th>
+            <th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_done")}</th>{showBilled && <th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_billed")}</th>}
             <th style={thS}>{t("chalu_bill.col_sthiti")}</th>
           </tr></thead>
           <tbody>
@@ -210,31 +213,27 @@ function EstimateBoq({ rows, estimateId, canTick, onReload }) {
               const isClosed = closed.has(sec.key);
               return (
                 <React.Fragment key={"s" + sec.key}>
-                  <tr style={{ background: T.surfaceB, cursor: "pointer" }} onClick={() => toggle(closed, setClosed, sec.key)}>
+                  <tr data-rb-sec={sec.key} style={{ background: T.surfaceB, cursor: "pointer" }} onClick={() => toggle(closed, setClosed, sec.key)}>
                     <td style={{ ...tdS, fontWeight: 800, color: T.t1 }}>
                       <span style={{ display: "inline-block", width: 14, color: T.t3 }}>{isClosed ? "▸" : "▾"}</span>
                       {sec.key || t("chalu_bill.no_section")} <span style={{ fontWeight: 400, fontSize: 10.5, color: T.t4 }}>· {t("chalu_bill.sec_items", { n: secRows.length })}</span>
                     </td>
-                    {numCells(ss)}
                     <td style={{ ...tdN, fontWeight: 800 }}>{fmtC(ss.amount)}</td>
                     <td style={{ ...tdN, fontWeight: 800 }}>{fmtC(ss.done)}</td>
-                    <td style={{ ...tdN, fontWeight: 800 }}>{fmtC(ss.billed)}</td>
-                    <td style={{ ...tdN, fontWeight: 700, color: ss.since > 0 ? T.red : T.t4 }}>{ss.since > 0 ? fmtC(ss.since) : "—"}</td>
-                    <td style={{ ...tdS, fontSize: 11, color: T.t2 }}>{t("chalu_bill.sec_done_pct", { pct: ss.pct })}</td>
+                    {showBilled && <td style={{ ...tdN, fontWeight: 800 }}>{fmtC(ss.billed)}</td>}
+                    <td style={{ ...tdS, fontSize: 11.5, fontWeight: 700, color: T.t1 }}>{t("chalu_bill.sec_done_pct", { pct: ss.pct })}</td>
                   </tr>
                   {!isClosed && sec.cats.map(cat => {
-                    const sub = cat.key && (sec.cats.length > 1 || cat.key !== sec.key);
+                    const sub = !!cat.key && cat.rows.length > 1 && cat.key !== sec.key;
                     const cs = sum(cat.rows);
                     return (
                       <React.Fragment key={"c" + sec.key + "¦" + cat.key}>
                         {sub && (
-                          <tr>
+                          <tr data-rb-cat={cat.key}>
                             <td style={{ ...tdS, paddingLeft: 24, fontWeight: 700, color: T.t2, fontSize: 11.5 }}>{cat.key}</td>
-                            {numCells(cs)}
                             <td style={{ ...tdN, color: T.t2 }}>{fmtC(cs.amount)}</td>
                             <td style={{ ...tdN, color: T.t2 }}>{fmtC(cs.done)}</td>
-                            <td style={{ ...tdN, color: T.t2 }}>{fmtC(cs.billed)}</td>
-                            <td style={{ ...tdN, color: T.t4 }}>{cs.since > 0 ? fmtC(cs.since) : "—"}</td>
+                            {showBilled && <td style={{ ...tdN, color: T.t2 }}>{fmtC(cs.billed)}</td>}
                             <td style={{ ...tdS, fontSize: 10.5, color: T.t3 }}>{t("chalu_bill.sec_done_pct", { pct: cs.pct })}</td>
                           </tr>
                         )}
@@ -242,63 +241,72 @@ function EstimateBoq({ rows, estimateId, canTick, onReload }) {
                           const one = !r.split ? r.parts[0] : null;
                           const isOpen = open.has(r.key);
                           const pct = r.rate ? Math.round(r.done_rate / r.rate * 1000) / 10 : 0;
+                          const tag = !sub && r.category && r.category !== sec.key && !String(r.name || "").toLowerCase().startsWith(String(r.category).toLowerCase());
+                          const calc = [r.qty != null && r.rate != null ? fmtQ(r.qty) + " " + (r.unit || "") + " × ₹" + fmtR(r.rate) : "", r.split ? t("chalu_bill.n_stages", { n: r.parts.length }) : ""].filter(Boolean).join(" · ");
+                          const manyInv = (r.inv_nos || []).length > 1;
+                          let n = 0;
                           return (
                             <React.Fragment key={r.key}>
-                              <tr>
+                              <tr data-rb-line={r.key}>
                                 <td style={{ ...tdS, paddingLeft: sub ? 38 : 24 }}>
-                                  {r.split
-                                    ? <button type="button" aria-label={t("chalu_bill.toggle_stages")} onClick={() => toggle(open, setOpen, r.key)}
-                                        style={{ borderWidth: 0, background: "transparent", cursor: "pointer", color: T.ind, padding: 0, width: 14, fontFamily: "inherit" }}>{isOpen ? "▾" : "▸"}</button>
-                                    : <span style={{ display: "inline-block", width: 14 }} />}
-                                  <span style={{ fontWeight: 600, color: T.t1 }}>{r.name}</span>
-                                  {r.split && <span style={{ fontSize: 10.5, color: T.t4, whiteSpace: "nowrap" }}> · {t("chalu_bill.n_stages", { n: r.parts.length })}</span>}
+                                  <div style={{ display: "flex", alignItems: "baseline" }}>
+                                    {r.split
+                                      ? <button type="button" aria-label={t("chalu_bill.toggle_stages")} aria-expanded={isOpen} onClick={() => toggle(open, setOpen, r.key)}
+                                          style={{ borderWidth: 0, background: "transparent", cursor: "pointer", color: T.t3, padding: 0, width: 14, flexShrink: 0, fontFamily: "inherit", textAlign: "left" }}>{isOpen ? "▾" : "▸"}</button>
+                                      : <span style={{ display: "inline-block", width: 14, flexShrink: 0 }} />}
+                                    <div style={{ minWidth: 0 }}>
+                                      {tag && <span style={{ display: "inline-block", fontSize: 9.5, fontWeight: 800, color: "white", background: T.t1, borderRadius: 3, padding: "0 5px", marginRight: 6, verticalAlign: 1 }}>{r.category}</span>}
+                                      <span style={{ fontWeight: 700, color: T.t1 }}>{r.name}</span>
+                                      {calc && <div style={subS}>{calc}</div>}
+                                    </div>
+                                  </div>
                                 </td>
-                                {numCells(r)}
                                 <td style={tdN}>{fmtC(r.amount)}</td>
                                 <td style={{ ...tdN, fontWeight: 700 }}>
                                   {fmtC(r.done_amt)}
                                   <div style={{ height: 3, borderRadius: 2, background: T.b1, marginTop: 3, overflow: "hidden" }}>
-                                    <div style={{ height: "100%", width: Math.min(100, r.amount > 0 ? r.done_amt / r.amount * 100 : 0) + "%", background: T.grn }} />
+                                    <div style={{ height: "100%", width: Math.min(100, r.amount > 0 ? r.done_amt / r.amount * 100 : 0) + "%", background: T.t1 }} />
                                   </div>
+                                  {sinceTag(r)}
                                 </td>
-                                <td style={tdN} data-rb-billed={r.key}>{fmtC(r.billed_amt)}{invLine(r.inv_nos)}</td>
-                                <td style={{ ...tdN, color: r.since_prev > 0 ? T.red : T.t4 }}>{r.since_prev > 0 ? fmtC(r.since_prev) : "—"}</td>
+                                {showBilled && <td style={tdN} data-rb-billed={r.key}>{fmtC(r.billed_amt)}{invLine(r.inv_nos)}</td>}
                                 <td style={{ ...tdS, fontSize: 11, color: T.t2 }}>
                                   <Dot st={r.status} />{r.sthiti}
-                                  {r.split && r.rate != null && <div style={{ fontSize: 10, color: T.t4 }}>{t("chalu_bill.floor_head", { rate: "₹" + fmtR(r.rate), done: "₹" + fmtR(r.done_rate), pct })}</div>}
-                                  {one && <>{showChip(one) && <> <WorkChip line={one} /></>}{tickBtn(one)}</>}
+                                  {r.split && r.rate != null && num(r.done_amt) > 0.5 && <div style={{ fontSize: 10, color: T.t4 }}>{t("chalu_bill.floor_head", { rate: "₹" + fmtR(r.rate), done: "₹" + fmtR(r.done_rate), pct })}</div>}
+                                  {one && <>{one.work.source === "manual" && <> <WorkChip line={one} /></>}{tickBtn(one)}</>}
                                 </td>
                               </tr>
                               {one && tickRow(one)}
                               {r.split && isOpen && (r.groups.length ? r.groups : [{ name: null }]).map(g => (
                                 <React.Fragment key={"g" + r.key + (g.name || "_")}>
-                                  {r.parts.filter(x => (x.part_group || "") === (g.name || "")).map(x => (
+                                  {r.parts.filter(x => (x.part_group || "") === (g.name || "")).map(x => {
+                                    n += 1;
+                                    return (
                                     <React.Fragment key={x.item_id}>
-                                      <tr style={{ color: x.work.status === "pend" ? T.t3 : T.t1 }}>
-                                        <td style={{ ...tdS, paddingLeft: sub ? 58 : 44, fontSize: 11.5 }}>
-                                          {x.part_name} {x.since_prev > 0 && <span style={chip(T.redL, T.red)}>{t("chalu_bill.new_chip")}</span>}
+                                      <tr data-rb-stage={x.item_id} style={{ color: x.work.status === "pend" ? T.t3 : T.t2 }}>
+                                        <td style={{ ...tdS, paddingLeft: sub ? 66 : 52, fontSize: 11.5 }}>
+                                          {n}. {x.part_name}
+                                          <span style={subS}> · {r.rate ? fmtR(Math.round(num(x.rate) / num(r.rate) * 10000) / 100) + "% · " : ""}₹{fmtR(x.rate)}</span>
+                                          {prev && x.since_prev > 0 && <> <span style={chip(T.indL, T.ind)}>{t("chalu_bill.new_chip")}</span></>}
                                         </td>
-                                        <td style={tdN} />
-                                        <td style={{ ...tdN, fontSize: 11.5 }}>₹{fmtR(x.rate)}</td>
                                         <td style={{ ...tdN, fontSize: 11.5 }}>{fmtC(x.amount)}</td>
                                         <td style={{ ...tdN, fontSize: 11.5 }}>{fmtC(x.done_amt)}</td>
-                                        <td style={{ ...tdN, fontSize: 11.5 }}>{fmtC(x.billed_amt)}{invLine(x.inv_nos)}</td>
-                                        <td style={{ ...tdN, fontSize: 11.5, color: x.since_prev > 0 ? T.red : T.t4 }}>{x.since_prev > 0 ? fmtC(x.since_prev) : "—"}</td>
+                                        {billedTd(x.billed_amt, manyInv ? x.inv_nos : null, { fontSize: 11.5 })}
                                         <td style={{ ...tdS, fontSize: 11 }}>
-                                          <Dot st={x.work.status} />{stLabel(x.work)}
+                                          <Dot st={x.work.status} /><span title={whyTitle(x)}>{stLabel(x.work)}</span>
                                           {showChip(x) && <> <WorkChip line={x} /></>}
                                           {tickBtn(x)}
                                         </td>
                                       </tr>
                                       {tickRow(x)}
                                     </React.Fragment>
-                                  ))}
+                                    );
+                                  })}
                                   {g.name && r.groups.length > 1 && (
                                     <tr style={{ background: T.surfaceB }}>
-                                      <td style={{ ...tdS, paddingLeft: sub ? 58 : 44, fontWeight: 700, fontSize: 11 }}>{t("chalu_bill.group_total", { group: g.name })}</td>
-                                      <td style={tdN} /><td style={{ ...tdN, fontSize: 11 }}>₹{fmtR(g.rate)}</td>
+                                      <td style={{ ...tdS, paddingLeft: sub ? 66 : 52, fontWeight: 700, fontSize: 11 }}>{t("chalu_bill.group_total", { group: g.name })}</td>
                                       <td style={{ ...tdN, fontSize: 11 }}>{fmtC(num(g.done_amt) + num(g.rem_amt))}</td>
-                                      <td style={{ ...tdN, fontSize: 11 }}>{fmtC(g.done_amt)}</td><td style={tdN} /><td style={tdN} /><td style={tdS} />
+                                      <td style={{ ...tdN, fontSize: 11 }}>{fmtC(g.done_amt)}</td>{showBilled && <td style={tdN} />}<td style={tdS} />
                                     </tr>
                                   )}
                                 </React.Fragment>
@@ -312,13 +320,12 @@ function EstimateBoq({ rows, estimateId, canTick, onReload }) {
                 </React.Fragment>
               );
             })}
-            <tr style={{ borderTop: "2px solid " + T.b1, fontWeight: 800 }}>
-              <td style={tdS}>{t("chalu_bill.total")}</td><td style={tdS} /><td style={tdS} />
+            <tr data-rb-total style={{ borderTop: "2px solid " + T.t1, fontWeight: 800 }}>
+              <td style={tdS}>{t("chalu_bill.total")}</td>
               <td style={tdN}>{fmtC(total.amount)}</td>
               <td style={tdN}>{fmtC(total.done)}</td>
-              <td style={tdN}>{fmtC(total.billed)}</td>
-              <td style={tdN}>{total.since > 0 ? fmtC(total.since) : "—"}</td>
-              <td style={{ ...tdS, fontSize: 11, color: T.t2 }}>{t("chalu_bill.sec_done_pct", { pct: total.pct })}</td>
+              {showBilled && <td style={tdN}>{fmtC(total.billed)}</td>}
+              <td style={{ ...tdS, fontSize: 11.5, color: T.t1 }}>{t("chalu_bill.sec_done_pct", { pct: total.pct })}</td>
             </tr>
           </tbody>
         </table>
@@ -326,6 +333,66 @@ function EstimateBoq({ rows, estimateId, canTick, onReload }) {
     </div>
   );
 }
+
+// Do patti: kaam hua (+ Alag bill) / paisa aaya ek hi paimane par (poora contract); beech ka laal = Net baaki.
+export function chaluTwin(TT) {
+  const xb = TT.extra_bills_count > 0 ? num(TT.extra_bills) : 0;
+  const work = num(TT.done), paid = Math.max(0, num(TT.received)), due = num(TT.net_due);
+  const full = Math.max(num(TT.grand) + xb, work + xb, paid, 1);
+  const pc = (n) => Math.max(0, Math.min(100, (n / full) * 100));
+  return { xb, work, paid, due, wp: pc(work), xp: pc(xb), bp: pc(work + xb), pp: pc(paid) };
+}
+function Twin({ TT }) {
+  const w = chaluTwin(TT);
+  const hatch = "repeating-linear-gradient(135deg, " + T.t1 + " 0 3px, " + T.t4 + " 3px 6px)";
+  const showGap = w.due > 0.5 && w.bp > w.pp, ahead = w.due < -0.5;
+  return (
+    <div data-testid="rb-twin" style={{ display: "grid", gap: 5 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 18px", fontSize: 12, alignItems: "baseline", fontVariantNumeric: "tabular-nums" }}>
+        <span><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: T.t1, marginRight: 5 }} />{t(w.xb > 0 ? "chalu_bill.tw_work_x" : "chalu_bill.tw_work")} <b>{fmtC(w.work + w.xb)}</b></span>
+        <span><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: T.grn, marginRight: 5 }} />{t("chalu_bill.tw_paid")} <b>{fmtC(w.paid)}</b></span>
+        <span style={{ marginLeft: "auto", color: T.t3 }}>{t("chalu_bill.tw_contract")} {fmtC(TT.grand)}</span>
+      </div>
+      <div style={{ position: "relative", paddingBottom: showGap || ahead ? 20 : 0 }}>
+        <div style={{ display: "flex", height: 16, background: T.surfaceB, borderRadius: 3, overflow: "hidden", marginBottom: 3 }}>
+          <div style={{ width: w.wp + "%", height: "100%", background: T.t1 }} />{w.xb > 0 && <div title={t("chalu_bill.l_x_bills")} style={{ width: w.xp + "%", height: "100%", background: hatch }} />}
+        </div>
+        <div style={{ height: 16, background: T.surfaceB, borderRadius: 3, overflow: "hidden" }}><div style={{ width: w.pp + "%", height: "100%", background: T.grn }} /></div>
+        {showGap && (<>
+          <div style={{ position: "absolute", top: 19, height: 16, left: w.pp + "%", width: (w.bp - w.pp) + "%", background: T.redL, borderLeft: "2px solid " + T.red, borderRight: "2px solid " + T.red }} />
+          <div data-testid="rb-twin-due" style={{ position: "absolute", top: 37, ...(w.pp > 60 ? { right: (100 - w.bp) + "%" } : { left: w.pp + "%" }), fontSize: 12, fontWeight: 800, color: T.red, whiteSpace: "nowrap" }}>
+            {t("chalu_bill.tw_due", { amt: fmtC(w.due) })}
+          </div>
+        </>)}
+        {ahead && (
+          <div data-testid="rb-twin-ahead" style={{ position: "absolute", top: 37, ...(w.bp > 60 ? { right: (100 - w.pp) + "%" } : { left: w.bp + "%" }), fontSize: 12, fontWeight: 800, color: T.grn, whiteSpace: "nowrap" }}>
+            {t("chalu_bill.tw_ahead", { amt: fmtC(-w.due) })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// WhatsApp message — wahi line jo jod me: contract, kaam hua, (alag bill), aaya, net baaki, (ab dena hai)
+export function chaluWaText(d) {
+  const TT = d.totals || {};
+  const xb = TT.extra_bills_count > 0 ? num(TT.extra_bills) : 0;
+  return [
+    t("chalu_bill.wa_head", { name: (d.estimate && d.estimate.customer_name) || "", n: d.rb_no, date: fmtD(d.bill_date) }),
+    "",
+    t("chalu_bill.wa_contract", { amt: fmtC(TT.grand) }),
+    t("chalu_bill.wa_done", { amt: fmtC(TT.done), pct: TT.done_pct }),
+    ...(xb > 0 ? [t("chalu_bill.wa_xb", { amt: fmtC(xb) })] : []),
+    t("chalu_bill.wa_received", { amt: fmtC(TT.received) }),
+    t("chalu_bill.wa_due", { amt: fmtC(TT.net_due) }),
+    ...(num(TT.working_advance) > 0.5 ? [t("chalu_bill.wa_pay", { amt: fmtC(TT.pay_now) })] : []),
+    "",
+    t("chalu_bill.wa_foot"),
+  ].join("\n");
+}
+// Payment ka tareeka saaf: bank_transfer → Bank transfer, neft → NEFT
+const payMode = (m) => { const s = String(m || "").replace(/_/g, " ").trim(); return /^(neft|rtgs|imps|upi)$/i.test(s) ? s.toUpperCase() : s.charAt(0).toUpperCase() + s.slice(1); };
 
 // ── 1. Ek client ka Chalu Bill ──
 export function ChaluBillView({ estimateId, onChanged }) {
@@ -364,24 +431,26 @@ export function ChaluBillView({ estimateId, onChanged }) {
     catch (e) { setMsg(t("chalu_bill.pdf_failed", { msg: e.message })); }
     setBusy(false);
   };
-  const waText = t("chalu_bill.wa_text", { name: d.estimate.customer_name || "", n: d.rb_no, date: fmtD(d.bill_date),
-    grand: fmtC(TT.grand), done: fmtC(TT.done), received: fmtC(TT.received), due: fmtC(TT.net_due) });
+  const waText = chaluWaText(d);
 
+  const xb = TT.extra_bills_count > 0 ? num(TT.extra_bills) : 0;
+  const wa = num(TT.working_advance);
+  const showBilled = num(I.billed) > 0.5 || num(I.draft) > 0.5 || (d.rows || []).some((r) => num(r.billed_amt) > 0.5);
+  const doneSub = [t("chalu_bill.l_done_pct", { pct: TT.done_pct }),
+    d.prev && num(TT.since_prev) > 0.5 ? t("chalu_bill.l_since_tag", { n: d.prev.rb_no, amt: fmtC(TT.since_prev) }) : ""].filter(Boolean).join(" · ");
+  // Jod — upar se neeche ek hi kahani: contract → kaam hua → (+ Alag bill) → − aaya → baaki.
+  // [kind, label, rakam, chhoti line, nishaan] · kind: big / paid (hara) / due (laal) / pay (neela)
   const ledger = [
-    ["hd", t("chalu_bill.h_contract")],
-    ["", t("chalu_bill.l_estimate"), TT.estimate],
-    ...(TT.extra ? [["", t("chalu_bill.l_extra"), TT.extra]] : []),
-    ["big", t("chalu_bill.l_grand"), TT.grand],
-    ["hd", t("chalu_bill.h_work")],
-    ["big", t("chalu_bill.l_done"), TT.done, t("chalu_bill.l_done_sub", { pct: TT.done_pct })],
-    ...(d.prev ? [["", t("chalu_bill.l_since"), TT.since_prev, t("chalu_bill.l_since_sub", { n: d.prev.rb_no, date: fmtD(d.prev.bill_date) })]] : []),
-    ["hd", t("chalu_bill.h_money")],
-    // Alag bill (estimate ke bahar, isi client ko bheje hue) — baaki me jude, taaki teeno jagah ek hi ank
-    ...(TT.extra_bills_count > 0 ? [["", t("chalu_bill.l_x_bills"), TT.extra_bills, t("chalu_bill.l_x_bills_sub")]] : []),
-    ["", t("chalu_bill.l_received"), TT.received, TT.advance ? t("chalu_bill.l_received_sub", { amt: fmtC(TT.advance) }) : null],
-    ["due", t("chalu_bill.l_net_due"), TT.net_due, t(TT.extra_bills_count > 0 ? "chalu_bill.l_net_due_sub_x" : "chalu_bill.l_net_due_sub")],
-    ["", t("chalu_bill.l_grand_due"), TT.grand_due, t("chalu_bill.l_grand_due_sub")],
-    ["", t("chalu_bill.l_remaining"), TT.remaining],
+    ["", t("chalu_bill.l_contract"), TT.grand, num(TT.extra) > 0.5 ? t("chalu_bill.l_contract_sub", { est: fmtC(TT.estimate), extra: fmtC(TT.extra) }) : null],
+    ["big", t("chalu_bill.l_done2"), TT.done, doneSub],
+    // Alag bill (estimate ke bahar, isi client ko bheje hue) — baaki me jude, taaki teeno jagah ek hi rakam
+    ...(xb > 0 ? [["", t("chalu_bill.l_x_bills"), xb, t("chalu_bill.l_x_bills_sub"), "+ "], ["big", t("chalu_bill.l_work_x"), num(TT.done) + xb]] : []),
+    ["paid", t("chalu_bill.l_received"), TT.received, TT.advance ? t("chalu_bill.l_received_sub", { amt: fmtC(TT.advance) }) : null, "− "],
+    ["due", t("chalu_bill.l_net_due"), TT.net_due, t(xb > 0 ? "chalu_bill.l_net_due_sub_x" : "chalu_bill.l_net_due_sub")],
+    // Working advance (estimate par likha ho): Ab dena = Net baaki + advance
+    ...(wa > 0.5 ? [["", t("chalu_bill.l_wa"), wa, t("chalu_bill.l_wa_sub"), "+ "], ["pay", t("chalu_bill.l_pay_now"), TT.pay_now]] : []),
+    ["", t("chalu_bill.l_remaining"), TT.remaining, t("chalu_bill.l_remaining_sub")],
+    ["", t("chalu_bill.l_grand_due"), TT.grand_due, t("chalu_bill.l_grand_due_sub2")],
   ];
 
   return (
@@ -394,7 +463,7 @@ export function ChaluBillView({ estimateId, onChanged }) {
             <span style={d.saved_today ? chip(T.grnL, T.grn) : chip(T.sltL, T.slt)}>{d.saved_today ? t("chalu_bill.saved_chip") : t("chalu_bill.not_saved_chip")}</span>
           </div>
           <div style={{ fontSize: 11.5, color: T.t3, marginTop: 2 }}>
-            {d.estimate.customer_name} · {d.project_name} · {d.estimate.estimate_no} · {t("chalu_bill.bill_date", { date: fmtD(d.bill_date) })} ·{" "}
+            {[...new Set([d.estimate.customer_name, d.project_name].filter(Boolean))].join(" · ")} · {d.estimate.estimate_no} · {t("chalu_bill.bill_date", { date: fmtD(d.bill_date) })} ·{" "}
             {d.prev ? t("chalu_bill.prev_bill", { n: d.prev.rb_no, date: fmtD(d.prev.bill_date) }) : t("chalu_bill.no_prev")}
           </div>
         </div>
@@ -411,26 +480,30 @@ export function ChaluBillView({ estimateId, onChanged }) {
       {msg && <div style={{ padding: "7px 10px", borderRadius: 7, background: T.surfaceB, color: T.t2, fontSize: 12 }}>{msg}</div>}
       {!d.ready?.tick && <div style={{ fontSize: 11.5, color: T.amb }}>{t("chalu_bill.not_ready_note")}</div>}
 
-      {/* Estimate + hisaab */}
+      <Twin TT={TT} />
+
+      {/* Estimate + jod */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14, alignItems: "start" }}>
         <div style={{ minWidth: 0, gridColumn: "span 2" }}>
-          <EstimateBoq rows={d.rows || []} estimateId={estimateId} canTick={canTick} onReload={load} />
+          <EstimateBoq rows={d.rows || []} estimateId={estimateId} canTick={canTick} onReload={load} prev={d.prev} showBilled={showBilled} />
           {d.hidden_zero > 0 && <div style={{ fontSize: 11, color: T.t4, marginTop: 4 }}>{t("chalu_bill.hidden_zero", { n: d.hidden_zero })}</div>}
         </div>
         <div style={{ minWidth: 0 }}>
           <H3>{t("chalu_bill.h_summary")}</H3>
-          <div style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden" }}>
-            {ledger.map((l, i) => l[0] === "hd" ? (
-              <div key={i} style={{ padding: "5px 10px", background: T.surfaceB, fontSize: 9.5, fontWeight: 800, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", borderTop: i ? "1px solid " + T.b1 : "none" }}>{l[1]}</div>
-            ) : (
-              <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 10px", borderTop: "1px solid " + T.b1,
-                background: l[0] === "big" ? T.indL : l[0] === "due" ? T.redL : "transparent" }}>
-                <span style={{ fontSize: 12, fontWeight: l[0] ? 800 : 500, color: l[0] === "big" ? T.ind : l[0] === "due" ? T.red : T.t2 }}>
-                  {l[1]}{l[3] && <span style={{ display: "block", fontSize: 10, fontWeight: 400, color: T.t4 }}>{l[3]}</span>}
-                </span>
-                <span style={{ fontSize: l[0] ? 14 : 12.5, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: l[0] === "big" ? T.ind : l[0] === "due" ? T.red : T.t1, whiteSpace: "nowrap" }}>{fmtC(l[2])}</span>
-              </div>
-            ))}
+          <div data-testid="rb-jod" style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden" }}>
+            {ledger.map(([kind, label, val, sub, sign], i) => {
+              const big = kind === "big" || kind === "due" || kind === "pay";
+              const col = kind === "due" ? (num(val) < -0.5 ? T.grn : T.red) : kind === "paid" ? T.grn : kind === "pay" ? T.ind : T.t1;
+              return (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, padding: "7px 10px",
+                  borderTop: i ? (kind === "due" ? "2px solid " + T.t1 : "1px solid " + T.b1) : "none" }}>
+                  <span style={{ fontSize: big ? 13 : 12, fontWeight: big ? 800 : 500, color: kind === "due" || kind === "pay" ? col : big ? T.t1 : T.t2 }}>
+                    {label}{sub && <span style={{ display: "block", fontSize: 10, fontWeight: 400, color: T.t4 }}>{sub}</span>}
+                  </span>
+                  <span style={{ fontSize: kind === "due" ? 15 : big ? 13.5 : 12.5, fontWeight: big ? 800 : 600, fontVariantNumeric: "tabular-nums", color: col, whiteSpace: "nowrap" }}>{sign || ""}{fmtC(val)}</span>
+                </div>
+              );
+            })}
           </div>
           {TT.advance_shared > 0 && <div style={{ fontSize: 10.5, color: T.amb, marginTop: 6 }}>{t(TT.other_sales ? "chalu_bill.advance_sales" : "chalu_bill.advance_shared", { amt: fmtC(TT.advance_shared) })}</div>}
         </div>
@@ -447,14 +520,14 @@ export function ChaluBillView({ estimateId, onChanged }) {
                 {(d.payments || []).map((p, i) => (
                   <tr key={i}>
                     <td style={tdS}>{fmtD(p.date)}</td>
-                    <td style={tdS}>{p.mode}{p.ref ? " · " + p.ref : ""}{" "}
+                    <td style={tdS}>{payMode(p.mode)}{p.ref ? " · " + p.ref : ""}{" "}
                       {p.kind === "advance" ? <span style={chip(T.ambL, T.amb)} title={p.no_project ? t("chalu_bill.no_project_title") : ""}>{t("chalu_bill.advance_chip")}</span>
                         : p.invoice_no ? <span style={chip(T.sltL, T.slt)}>{p.invoice_no}</span> : null}</td>
                     <td style={tdN}>{fmtC(p.amount)}</td>
                   </tr>
                 ))}
                 {!(d.payments || []).length && <tr><td colSpan={3} style={{ ...tdS, color: T.t4 }}>{t("chalu_bill.no_payments")}</td></tr>}
-                <tr style={{ background: T.surfaceB, fontWeight: 800 }}><td style={tdS}>{t("chalu_bill.total")}</td><td style={tdS} /><td style={tdN}>{fmtC(TT.received)}</td></tr>
+                <tr style={{ background: T.surfaceB, fontWeight: 800 }}><td style={tdS}>{t("chalu_bill.total")}</td><td style={tdS} /><td style={{ ...tdN, color: T.grn }}>{fmtC(TT.received)}</td></tr>
               </tbody>
             </table>
           </div>
@@ -480,7 +553,7 @@ export function ChaluBillView({ estimateId, onChanged }) {
             ))}
           </div>
         </div>
-        <div style={{ minWidth: 0 }}>
+        {(d.extras || []).length > 0 && <div style={{ minWidth: 0 }}>
           <H3>{t("chalu_bill.h_extras")}</H3>
           <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
@@ -489,11 +562,10 @@ export function ChaluBillView({ estimateId, onChanged }) {
                 {(d.extras || []).map((x) => (
                   <tr key={x.item_id}><td style={tdS}>{x.name}</td><td style={{ ...tdS, fontSize: 10.5, color: T.t3 }}>{x.ref || "—"}</td><td style={tdN}>{fmtC(x.amount)}</td></tr>
                 ))}
-                {!(d.extras || []).length && <tr><td colSpan={3} style={{ ...tdS, color: T.t4 }}>{t("chalu_bill.no_extras")}</td></tr>}
               </tbody>
             </table>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Save kiye bill */}

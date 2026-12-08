@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import api from "../../config/api";
 import { loadFullPack, setLang } from "../../i18n";
-import { ChaluBillView, ProjectChaluView, chaluCsvRows } from "./ChaluBill";
+import { ChaluBillView, ProjectChaluView, chaluCsvRows, chaluTwin, chaluWaText } from "./ChaluBill";
 import { StageLinesPanel } from "./StageBilling";
 
 jest.mock("../../config/api", () => {
@@ -121,13 +121,112 @@ test("BOQ jaisa: section ki line par kul, band karne par kaam chhupe", async () 
   let txt = noKeys();
   expect(txt).toContain("GF · 1 kaam");
   expect(txt).toContain("OTHER · 1 kaam");
-  expect(txt).toContain("Building construction · 8 stage");
-  expect(txt).not.toContain("G Beam");                 // stage band (default)
-  const gf = [...document.querySelectorAll("tr")].find(tr => /^▾GF · 1 kaam/.test(tr.textContent));
-  await act(async () => { gf.click(); });
+  expect(txt).toContain("825 Sqft × ₹850 · 8 stage");
+  expect(txt).toContain("2. G Beam");                  // chalu kaam ke stage khule aate hain (8 Dec 2026), number ke saath
+  expect(txt).not.toContain("Estimate aur ab tak ka kaam");   // purana heading aur rang ki soochi hati
+  // kaam ka ▾ dabao → uske stage band, kaam ki line rahe
+  await act(async () => { document.querySelector("button[aria-expanded='true']").click(); });
   txt = noKeys();
-  expect(txt).not.toContain("Building construction · 8 stage");   // GF section band
+  expect(txt).not.toContain("G Beam");
+  expect(txt).toContain("825 Sqft × ₹850 · 8 stage");
+  // section ki line dabao → uske kaam chhupe, section ka kul rahe
+  await act(async () => { document.querySelector("tr[data-rb-sec='GF']").click(); });
+  txt = noKeys();
+  expect(txt).not.toContain("825 Sqft × ₹850 · 8 stage");
+  expect(txt).toContain("GF · 1 kaam");
   expect(txt).toContain("Boundary wall");
+  expect(document.querySelector("tr[data-rb-total]").textContent).toContain("₹7,35,250");
+});
+
+// Naya design (8 Dec 2026): do patti ek hi paimane par, beech ka laal = Net baaki
+test("Do patti: kaam hua / paisa aaya, beech me Net baaki; zyada aaya ho to hara", async () => {
+  await mount(<ChaluBillView estimateId={9} />);
+  noKeys();
+  const tw = document.querySelector("[data-testid='rb-twin']");
+  expect(tw.textContent).toContain("Kaam hua ₹6,90,150");
+  expect(tw.textContent).toContain("Paisa aaya ₹1,98,000");
+  expect(tw.textContent).toContain("Poora contract ₹15,21,950");
+  expect(document.querySelector("[data-testid='rb-twin-due']").textContent).toBe("Net baaki ₹4,92,150");
+  expect(document.querySelector("[data-testid='rb-twin-ahead']")).toBeNull();
+  const w = chaluTwin(RB.totals);
+  expect(Math.round(w.wp * 10) / 10).toBe(45.3);        // 6,90,150 / 15,21,950
+  expect(Math.round(w.pp * 10) / 10).toBe(13);
+  expect(w.xp).toBe(0);
+  // Alag bill ho to paimana bada (contract + alag bill), patti me uska tukda
+  const wx = chaluTwin({ ...RB.totals, extra_bills: 63000, extra_bills_count: 1, net_due: 555150 });
+  expect(wx.xb).toBe(63000);
+  expect(Math.round((wx.bp - wx.wp) * 100)).toBe(Math.round(wx.xp * 100));
+  act(() => root.unmount()); box.remove();
+  const AHEAD = { ...RB, totals: { ...RB.totals, received: 800000, advance: 800000, net_due: -109850 } };
+  api.get.mockImplementation(async (url) => (url.includes("/running-bill") ? { success: true, data: AHEAD } : { success: false }));
+  await mount(<ChaluBillView estimateId={9} />);
+  noKeys();
+  expect(document.querySelector("[data-testid='rb-twin-due']")).toBeNull();
+  expect(document.querySelector("[data-testid='rb-twin-ahead']").textContent).toBe("Kaam se zyada aaya ₹1,09,850");
+});
+
+test("Summary: Working advance ho to 'Ab dena hai'; WhatsApp message aur Excel me bhi wahi", async () => {
+  await mount(<ChaluBillView estimateId={9} />);
+  let jod = document.querySelector("[data-testid='rb-jod']").textContent;
+  expect(jod).toContain("Kul contract");
+  expect(jod).toContain("Contract ka 45.3% · RB-1 ke baad +₹1,65,000");
+  expect(jod).toContain("Baaki kaam");
+  expect(jod).toContain("Grand baaki");
+  expect(jod).not.toContain("Working advance");
+  expect(jod).not.toContain("Ab dena hai");
+  const wa0 = chaluWaText(RB);
+  expect(wa0.split("\n")[0]).toBe("Namaste Hemant Sahu ji, Chalu Bill RB-2 (04 Nov 26)");
+  expect(wa0).toContain("Kul contract: ₹15,21,950");
+  expect(wa0).toContain("Ab tak kaam hua: ₹6,90,150 (45.3%)");
+  expect(wa0).toContain("Aaya: ₹1,98,000");
+  expect(wa0).toContain("Net baaki: ₹4,92,150");
+  expect(wa0).not.toContain("Alag bill");
+  expect(wa0).not.toContain("Ab dena hai");
+  expect(wa0).not.toMatch(/chalu_bill\./);
+  act(() => root.unmount()); box.remove();
+  const RBW = { ...RB, totals: { ...RB.totals, working_advance: 200000, pay_now: 692150, extra_bills: 63000, extra_bills_count: 1, net_due: 555150 } };
+  RBW.totals.pay_now = 755150;
+  api.get.mockImplementation(async (url) => (url.includes("/running-bill") ? { success: true, data: RBW } : { success: false }));
+  await mount(<ChaluBillView estimateId={9} />);
+  noKeys();
+  jod = document.querySelector("[data-testid='rb-jod']").textContent;
+  expect(jod).toContain("Working advance");
+  expect(jod).toContain("+ ₹2,00,000");
+  expect(jod).toContain("Ab dena hai (advance ke saath)₹7,55,150");
+  expect(jod).toContain("Kaam hua + Alag bill₹7,53,150");
+  const wa1 = chaluWaText(RBW);
+  expect(wa1).toContain("Alag bill: ₹63,000");
+  expect(wa1).toContain("Ab dena hai (advance ke saath): ₹7,55,150");
+  const rows = chaluCsvRows(RBW);
+  expect(rows.some((r) => r[9] === "Working advance" && r[10] === 200000)).toBe(true);
+  expect(rows.some((r) => r[9] === "Ab dena hai (advance ke saath)" && r[10] === 755150)).toBe(true);
+  expect(chaluCsvRows(RB).some((r) => r[9] === "Working advance")).toBe(false);
+});
+
+test("'Bill hua' column sirf jab invoice bani ho; payment ka tareeka saaf; Extra kaam ka dabba sirf jab ho", async () => {
+  await mount(<ChaluBillView estimateId={9} />);
+  const heads = () => [...document.querySelectorAll("[data-testid='rb-boq'] thead th")].map((th) => th.textContent);
+  expect(heads()).toEqual(["Kaam", "Contract ₹", "Kaam hua ₹", "Site ka haal"]);
+  expect(document.body.textContent).not.toContain("Extra kaam (BOQ ke bahar)");
+  act(() => root.unmount()); box.remove();
+  const RBI = { ...RB,
+    invoice: { billed: 618750, net: 618750, to_invoice: 71400, draft: 0, to_draft: 71400, count: 1 },
+    rows: [{ ...RB.rows[0], billed_amt: 618750, inv_nos: ["INV/26-27/004"] }, RB.rows[1]],
+    extras: [{ item_id: 90, name: "Extra chabutra", qty: 1, unit: "LS", rate: 12000, amount: 12000, done_amt: 0, billed_amt: 0, ref: "CO-1" }],
+    payments: [{ date: "2026-10-01", mode: "bank_transfer", ref: "", amount: 99000, invoice_no: null, kind: "advance" },
+               { date: "2026-10-05", mode: "neft", ref: "", amount: 99000, invoice_no: "INV/26-27/004", kind: "invoice" }] };
+  api.get.mockImplementation(async (url) => (url.includes("/running-bill") ? { success: true, data: RBI } : { success: false }));
+  await mount(<ChaluBillView estimateId={9} />);
+  const txt = noKeys();
+  expect(heads()).toEqual(["Kaam", "Contract ₹", "Kaam hua ₹", "Bill hua ₹", "Site ka haal"]);
+  expect(document.querySelector("[data-rb-billed]").textContent).toBe("₹6,18,750INV/26-27/004");
+  // ek hi invoice ho to har stage par wahi number nahi dohrata
+  expect(document.querySelector("tr[data-rb-stage]").textContent).not.toContain("INV/26-27/004");
+  expect(txt).toContain("Bank transfer");
+  expect(txt).toContain("NEFT");
+  expect(txt).not.toContain("bank_transfer");
+  expect(txt).toContain("Extra kaam (BOQ ke bahar)");
+  expect(txt).toContain("Extra chabutra");
 });
 
 // Ek hi ank (8 Dec 2026, Prafull): isi client ko bheja Alag bill Chalu Bill ke baaki me jude — upar wali patti aur
