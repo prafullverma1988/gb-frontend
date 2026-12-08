@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import api from "../../config/api";
 import { loadFullPack, setLang } from "../../i18n";
-import { ChaluBillView, ProjectChaluView } from "./ChaluBill";
+import { ChaluBillView, ProjectChaluView, chaluCsvRows } from "./ChaluBill";
 import { StageLinesPanel } from "./StageBilling";
 
 jest.mock("../../config/api", () => {
@@ -128,4 +128,27 @@ test("BOQ jaisa: section ki line par kul, band karne par kaam chhupe", async () 
   txt = noKeys();
   expect(txt).not.toContain("Building construction · 8 stage");   // GF section band
   expect(txt).toContain("Boundary wall");
+});
+
+// Ek hi ank (8 Dec 2026, Prafull): isi client ko bheja Alag bill Chalu Bill ke baaki me jude — upar wali patti aur
+// Group-wise bill jaisa hi ank
+test("Alag bill: jod me apni line, Net baaki = Kaam hua + Alag bill − Aaya; na ho to purana hi", async () => {
+  await mount(<ChaluBillView estimateId={9} />);
+  let txt = noKeys();
+  expect(txt).toContain("Kaam hua − Aaya");
+  expect(txt).not.toContain("Kaam hua + Alag bill");
+  expect(txt).not.toContain("Estimate ke bahar ka kaam");
+  act(() => root.unmount()); box.remove();
+  const RBX = { ...RB, totals: { ...RB.totals, extra_bills: 63000, extra_bills_gross: 63000, extra_bills_received: 0, extra_bills_count: 1, net_due: 555150 } };
+  api.get.mockImplementation(async (url) => (url.includes("/running-bill") ? { success: true, data: RBX } : { success: false }));
+  await mount(<ChaluBillView estimateId={9} />);
+  txt = noKeys();
+  expect(txt).toContain("Alag bill");
+  expect(txt).toContain("Estimate ke bahar ka kaam");
+  expect(txt).toContain("₹63,000");
+  expect(txt).toContain("Kaam hua + Alag bill − Aaya");
+  expect(txt).toContain("₹5,55,150");
+  const rows = chaluCsvRows(RBX);
+  expect(rows.some((r) => r[9] === "Alag bill" && r[10] === 63000)).toBe(true);
+  expect(chaluCsvRows(RB).some((r) => r[9] === "Alag bill")).toBe(false);
 });

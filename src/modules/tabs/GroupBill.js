@@ -13,7 +13,13 @@
 // wahi; KUL me "Ab dena hai (advance ke saath)" = Baaki dena + Working advance. PUT /:id/working-advance.
 // Alag bill (7 Dec 2026, Prafull: "alag bill ko bhi group me add karane ka option do"): isi project ke manual
 // (bina estimate) bill "Alag bill:" chip me — tick karo to apna hissa (har line) + KUL me "Alag bill", aur
-// Aaya / Baaki dena me us bill ka paisa. Pehle se tick nahi. Query: extra_ids.
+// Aaya / Baaki dena me us bill ka paisa. Query: extra_ids.
+// Client view (8 Dec 2026, Prafull: "client ko share karne par confusion … only wah item dikhane ka option ho
+// jo bill hua hai … sabka total clear dikhe, foldable"): "Sirf bill hua" / "Sab kaam" switch (pehle Sirf bill
+// hua) — sirf bill hue kaam aur stage, bina bill wale kaam ek line me; har kaam ka card band-khulta hai aur
+// sir par "Bill ₹…"; upar ek hi paimane par do patti (Kul bill / Paisa aaya, beech ka laal = Baaki dena).
+// PDF / Excel me wahi jo screen par. Isi client ke bheje hue Alag bill ab pehle se tick (teeno jagah ek hi
+// baaki); sab hatao to extra_ids=0 jaata hai.
 // Server: GET /customer-estimates/:id/group-bill(/pdf) — utils/groupBill.js.
 // ════════════════════════════════════════════════════════════════
 import React, { useCallback, useEffect, useState } from "react";
@@ -40,32 +46,55 @@ const tdS = { padding: "5px 8px", borderTop: "1px solid " + T.b1, verticalAlign:
 const tdN = { ...tdS, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
 
 // Kaunsi invoice: tick (ids) ya tareekh — query string; alag bill: extra (ids)
-export const gbQuery = (sel) => {
+// extra: list na ho = server ka default (isi client ke bheje hue sab); khaali list = koi nahi ("0").
+// only: "billed" → PDF me sirf bill hue kaam.
+export const gbQuery = (sel, only) => {
   const p = [];
   if (sel && sel.ids) p.push("invoice_ids=" + encodeURIComponent(sel.ids.join(",") || "0"));
   else if (sel && sel.upto) p.push("upto=" + encodeURIComponent(sel.upto));
-  if (sel && sel.extra && sel.extra.length) p.push("extra_ids=" + encodeURIComponent(sel.extra.join(",")));
+  if (sel && Array.isArray(sel.extra)) p.push("extra_ids=" + encodeURIComponent(sel.extra.join(",") || "0"));
+  if (only === "billed") p.push("only=billed");
   return p.length ? "?" + p.join("&") : "";
 };
-// sel badlo par alag bill ki tick bachi rahe; kuch na bache to null (= default)
+// sel badlo par alag bill ki tick bachi rahe; list di hi na ho to default wahi rahe
 export const withExtra = (base, extra) => {
-  const x = (extra || []).length ? { extra } : {};
-  const out = { ...(base || {}), ...x };
-  if (!(extra || []).length) delete out.extra;
+  const out = { ...(base || {}) };
+  delete out.extra;
+  if (Array.isArray(extra)) out.extra = extra;
   return Object.keys(out).length ? out : null;
 };
+// "Sirf bill hua": sirf wo kaam / stage jinka bill bana; bina bill wale kaam → skipped (ek line). Server ka
+// utils/groupBill.billedOnly yahi karta hai (PDF ke liye).
+export function gbView(d, only) {
+  const all = { groups: (d && d.groups) || [], extras: (d && d.extras) || [], skipped: [], skippedAmount: 0 };
+  if (!d || only !== "billed") return all;
+  const has = (x) => num(x.billed_amt) > 0.005;
+  const groups = [], extras = [], skipped = [];
+  for (const g of all.groups) {
+    if (!has(g)) { skipped.push({ title: g.title, amount: num(g.amount) }); continue; }
+    // jod wahi jo dikhe: bill hue stage ka % aur rakam (poora kaam card ke sir par likha hai)
+    const st = (g.stages || []).filter(has);
+    groups.push({ ...g, n_stages: (g.stages || []).length, stages: st,
+      shown_pct: Math.round(st.reduce((a, s) => a + num(s.pct), 0) * 100) / 100, shown_amount: st.reduce((a, s) => a + num(s.amount), 0) });
+  }
+  for (const x of all.extras) { if (has(x)) extras.push(x); else skipped.push({ title: x.name, amount: num(x.amount) }); }
+  return { groups, extras, skipped, skippedAmount: skipped.reduce((a, x) => a + x.amount, 0) };
+}
 
 // Excel (CSV) ki rows — screen jaisa hi
-export function groupBillCsvRows(d) {
+export function groupBillCsvRows(d, only) {
+  const V = gbView(d, only);
   const rows = [[t("group_bill.x_work"), t("group_bill.x_area"), t("group_bill.x_unit"), t("group_bill.x_rate"), t("group_bill.col_stage"), "%",
     t("group_bill.col_amount"), t("group_bill.col_status"), t("group_bill.col_done"), t("group_bill.col_billed"), t("group_bill.col_invoice")]];
   const inv = (list) => (list || []).map((x) => x.invoice_no + " (" + fmtD(x.invoice_date) + ") " + Math.round(num(x.amount))).join("; ");
-  for (const g of d.groups || []) {
-    for (const s of g.stages) rows.push([g.title, g.qty == null ? "" : g.qty, g.unit, g.rate == null ? "" : g.rate, s.name, g.stages.length > 1 ? s.pct : 100,
+  for (const g of V.groups) {
+    for (const s of g.stages) rows.push([g.title, g.qty == null ? "" : g.qty, g.unit, g.rate == null ? "" : g.rate, s.name, (g.n_stages || g.stages.length) > 1 ? s.pct : 100,
       Math.round(num(s.amount)), s.status_label, Math.round(num(s.done_amt)), Math.round(num(s.billed_amt)), inv(s.invoices)]);
-    rows.push([g.title, "", "", "", t("group_bill.group_total"), "", Math.round(num(g.amount)), g.sthiti || "", Math.round(num(g.done_amt)), Math.round(num(g.billed_amt)), ""]);
+    rows.push([g.title, "", "", "", t("group_bill.group_total"), g.shown_pct != null ? g.shown_pct : "", Math.round(num(g.shown_amount != null ? g.shown_amount : g.amount)),
+      g.sthiti || "", Math.round(num(g.done_amt)), Math.round(num(g.billed_amt)), ""]);
   }
-  for (const x of d.extras || []) rows.push([t("group_bill.extras"), x.qty, x.unit, x.rate, x.name, "", Math.round(num(x.amount)), x.ref, Math.round(num(x.done_amt)), Math.round(num(x.billed_amt)), inv(x.invoices)]);
+  for (const x of V.skipped) rows.push([t("group_bill.skipped"), "", "", "", x.title, "", Math.round(num(x.amount)), "", "", 0, ""]);
+  for (const x of V.extras) rows.push([t("group_bill.extras"), x.qty, x.unit, x.rate, x.name, "", Math.round(num(x.amount)), x.ref, Math.round(num(x.done_amt)), Math.round(num(x.billed_amt)), inv(x.invoices)]);
   for (const b of d.extra_bills || []) {
     const bi = b.invoice_no + " (" + fmtD(b.invoice_date) + ")";
     const ls = (b.lines || []).length ? b.lines : [{ description: "", qty: "", unit: "", rate: "", amount: b.gross }];
@@ -73,17 +102,18 @@ export function groupBillCsvRows(d) {
   }
   const T2 = d.totals || {};
   const tot = (label, v) => rows.push(["", "", "", "", "", "", "", "", "", label, Math.round(num(v))]);
-  tot(t("group_bill.l_contract"), T2.contract); tot(t("group_bill.l_done"), T2.done); tot(t("group_bill.l_billed"), T2.billed);
+  const bo = only === "billed";
+  tot(t("group_bill.l_contract"), T2.contract); if (!bo) tot(t("group_bill.l_done"), T2.done); tot(t("group_bill.l_billed"), T2.billed);
   if (T2.extra_bills_count > 0) tot(t("group_bill.l_xb"), T2.extra_bills_gross);
-  if (T2.unbilled_done > 0) tot(t("group_bill.l_unbilled"), T2.unbilled_done);
+  if (!bo && T2.unbilled_done > 0) tot(t("group_bill.l_unbilled"), T2.unbilled_done);
   if (T2.all_included) { tot(t("group_bill.l_received"), T2.received); tot(t("group_bill.l_net_due"), T2.net_due); }
   if (T2.all_included && num(T2.working_advance) > 0) { tot(t("group_bill.l_wa"), T2.working_advance); tot(t("group_bill.l_pay_now"), T2.pay_now); }
-  tot(t("group_bill.l_remaining"), T2.remaining);
+  if (!bo) tot(t("group_bill.l_remaining"), T2.remaining);
   return rows;
 }
-function downloadCsv(d) {
+function downloadCsv(d, only) {
   const esc = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
-  const blob = new Blob(["﻿" + groupBillCsvRows(d).map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob(["﻿" + groupBillCsvRows(d, only).map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = ("Group-Bill-" + ((d.estimate && d.estimate.estimate_no) || "estimate") + "-" + (d.bill_date || "")).replace(/[^\w.-]+/g, "-") + ".csv";
@@ -91,8 +121,8 @@ function downloadCsv(d) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 // PDF — route ko JWT chahiye: fetch + blob (Chalu Bill / invoice PDF jaisa)
-async function downloadPdf(estimateId, sel, name) {
-  const res = await fetch(`${API_BASE}/customer-estimates/${estimateId}/group-bill/pdf${gbQuery(sel)}`, {
+async function downloadPdf(estimateId, sel, name, only) {
+  const res = await fetch(`${API_BASE}/customer-estimates/${estimateId}/group-bill/pdf${gbQuery(sel, only)}`, {
     headers: { ...(getToken() ? { Authorization: "Bearer " + getToken() } : {}), "X-Lang": getLang() },
   });
   if (!res.ok) throw new Error((await res.text().catch(() => "")) || String(res.status));
@@ -109,6 +139,8 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [waEdit, setWaEdit] = useState(null);  // null = band · string = likh rahe
+  const [only, setOnly] = useState("billed");  // client view: "billed" = sirf bill hua · "all" = sab kaam
+  const [fold, setFold] = useState({});        // kaam ka card: key → khula (true) / band (false); na ho to bill bana ho to khula
   const load = useCallback(async (s) => {
     setErr("");
     const r = await api.get(`/customer-estimates/${estimateId}/group-bill${gbQuery(s)}`).catch((e) => ({ success: false, message: e.message }));
@@ -127,7 +159,7 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
   };
   const pdf = async () => {
     setBusy(true);
-    try { await downloadPdf(estimateId, sel, "Group-Bill-" + ((d.estimate && d.estimate.estimate_no) || "") + "-" + (d.bill_date || "")); }
+    try { await downloadPdf(estimateId, sel, "Group-Bill-" + ((d.estimate && d.estimate.estimate_no) || "") + "-" + (d.bill_date || ""), only); }
     catch (e) { setErr(t("group_bill.pdf_failed", { msg: e.message })); }
     setBusy(false);
   };
@@ -140,15 +172,27 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
   };
   const T2 = (d && d.totals) || {};
   const ledger = d ? [
-    [t("group_bill.l_contract"), T2.contract, true], [t("group_bill.l_done"), T2.done], [t("group_bill.l_billed"), T2.billed, true],
+    // Sirf bill hua: kaam ki chaal wali line (kaam hua / bill baaki / baaki kaam) nahi — client ko contract, bill, aaya, baaki
+    [t("group_bill.l_contract"), T2.contract, true], ...(only === "billed" ? [] : [[t("group_bill.l_done"), T2.done]]), [t("group_bill.l_billed"), T2.billed, true],
     ...(T2.extra_bills_count > 0 ? [[t("group_bill.l_xb"), T2.extra_bills_gross, true, undefined, "xb"]] : []),
-    ...(T2.unbilled_done > 0 ? [[t("group_bill.l_unbilled"), T2.unbilled_done, false, T.red]] : []),
-    ...(T2.all_included ? [[t("group_bill.l_received"), T2.received], [t("group_bill.l_net_due"), T2.net_due, true, T.red]] : []),
+    ...(only !== "billed" && T2.unbilled_done > 0 ? [[t("group_bill.l_unbilled"), T2.unbilled_done, false, T.red]] : []),
+    ...(T2.all_included ? [[t("group_bill.l_received"), T2.received, false, T.grn], [t("group_bill.l_net_due"), T2.net_due, true, T.red]] : []),
     ["wa"],
     ...(T2.all_included && num(T2.working_advance) > 0 ? [[t("group_bill.l_pay_now"), T2.pay_now, true, T.ind, "pay"]] : []),
-    [t("group_bill.l_remaining"), T2.remaining],
+    ...(only === "billed" ? [] : [[t("group_bill.l_remaining"), T2.remaining]]),
   ] : [];
   const wa = num(T2.working_advance);
+  const V = gbView(d, only);
+  const isOpen = (g) => (fold[g.key] != null ? fold[g.key] : num(g.billed_amt) > 0.005);
+  const billedView = only === "billed";
+  // Do patti ka paimana: poora contract (+ alag bill); Kul bill aur Paisa aaya usi par
+  const tw = (() => {
+    const bill = num(T2.total_bill != null ? T2.total_bill : num(T2.billed_all_net) + num(T2.extra_bills));
+    const paid = Math.max(0, num(T2.received));
+    const full = Math.max(num(T2.contract) + num(T2.extra_bills_gross), bill, paid, 1);
+    const pc = (n) => Math.max(0, Math.min(100, (n / full) * 100));
+    return { bill, paid, bp: pc(bill), pp: pc(paid), due: num(T2.net_due) };
+  })();
   // Working advance ki row: likha ho to rakam (+ ✎), na likha ho to sirf EDIT wale ko "+ Likho"
   const waRow = () => ((wa > 0 || canEdit || waEdit != null) ? (
     <div key="wa" data-testid="gb-wa" style={{ padding: "6px 10px", borderTop: "1px solid " + T.b1, fontSize: 12 }}>
@@ -217,61 +261,111 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
       <div style={{ padding: "12px 18px", overflowY: "auto", flex: 1, display: "grid", gridTemplateColumns: "minmax(0,1fr) 250px", gap: 14, alignItems: "start" }}>
         <div style={{ display: "grid", gap: 10, minWidth: 0 }}>
           {!d && !err && <div style={{ fontSize: 12, color: T.t3 }}>{t("group_bill.loading")}</div>}
-          {d && (d.groups || []).map((g) => (
+          {d && (
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+              <span id="gb-view-lab" style={{ fontSize: 11.5, fontWeight: 700, color: T.t2 }}>{t("group_bill.view_label")}</span>
+              <div role="group" aria-labelledby="gb-view-lab" style={{ display: "inline-flex", gap: 3, padding: 3, borderRadius: 8, border: "1px solid " + T.b1, background: T.surface }}>
+                {[["billed", "group_bill.view_billed"], ["all", "group_bill.view_all"]].map(([k, lab]) => (
+                  <button key={k} type="button" data-testid={"gb-view-" + k} aria-pressed={only === k} onClick={() => setOnly(k)}
+                    style={{ padding: "4px 12px", borderRadius: 6, border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 700,
+                      background: only === k ? T.t1 : "transparent", color: only === k ? "white" : T.t2 }}>{t(lab)}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {d && T2.all_included && (
+            <div data-testid="gb-twin" style={{ display: "grid", gap: 5 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 18px", fontSize: 12, alignItems: "baseline", fontVariantNumeric: "tabular-nums" }}>
+                <span><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: T.ind, marginRight: 5 }} />{t("group_bill.tw_bill")} <b>{fmtC(tw.bill)}</b></span>
+                <span><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: T.grn, marginRight: 5 }} />{t("group_bill.tw_paid")} <b>{fmtC(tw.paid)}</b></span>
+                <span style={{ marginLeft: "auto", color: T.t3 }}>{t("group_bill.l_contract")} {fmtC(T2.contract)}</span>
+              </div>
+              <div style={{ position: "relative", paddingBottom: tw.due > 0.5 && tw.bp > tw.pp ? 20 : 0 }}>
+                <div style={{ height: 16, background: T.surfaceB, borderRadius: 3, overflow: "hidden", marginBottom: 3 }}><div style={{ width: tw.bp + "%", height: "100%", background: T.ind }} /></div>
+                <div style={{ height: 16, background: T.surfaceB, borderRadius: 3, overflow: "hidden" }}><div style={{ width: tw.pp + "%", height: "100%", background: T.grn }} /></div>
+                {tw.due > 0.5 && tw.bp > tw.pp && (<>
+                  <div style={{ position: "absolute", top: 19, height: 16, left: tw.pp + "%", width: (tw.bp - tw.pp) + "%", background: T.redL, borderLeft: "2px solid " + T.red, borderRight: "2px solid " + T.red }} />
+                  <div data-testid="gb-twin-due" style={{ position: "absolute", top: 37, ...(tw.pp > 60 ? { right: (100 - tw.bp) + "%" } : { left: tw.pp + "%" }), fontSize: 12, fontWeight: 800, color: T.red, whiteSpace: "nowrap" }}>
+                    {t("group_bill.l_net_due")} {fmtC(tw.due)}
+                  </div>
+                </>)}
+              </div>
+            </div>
+          )}
+          {d && V.groups.map((g) => {
+            const open = isOpen(g);
+            return (
             <div key={g.key} data-gb-group={g.key} style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden" }}>
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, padding: "7px 10px", background: T.indL }}>
-                <b style={{ fontSize: 12.5, color: T.ind }}>{g.title}</b>
-                <span style={{ fontSize: 12, color: T.ind, fontVariantNumeric: "tabular-nums" }}>
+              <button type="button" data-testid={"gb-fold-" + g.key} aria-expanded={open} onClick={() => setFold((f) => ({ ...f, [g.key]: !open }))}
+                style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "2px 12px", width: "100%", padding: "8px 10px", background: T.surfaceB,
+                  border: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "left", color: T.t1 }}>
+                <span aria-hidden="true" style={{ fontSize: 10, color: T.t3, width: 10 }}>{open ? "▼" : "▶"}</span>
+                <b style={{ fontSize: 13 }}>{g.title}</b>
+                <span style={{ fontSize: 11.5, color: T.t3, fontVariantNumeric: "tabular-nums" }}>
                   {g.qty != null && g.rate != null ? fmtQ(g.qty) + " " + g.unit + " × ₹" + fmtR(g.rate) + " = " : ""}{fmtC(g.amount)}
                 </span>
-              </div>
+                <b data-gb-bill={g.key} style={{ marginLeft: "auto", fontSize: 13, color: num(g.billed_amt) > 0.005 ? T.ind : T.t3, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                  {num(g.billed_amt) > 0.005 ? t("group_bill.bill_tag", { amt: fmtC(g.billed_amt) }) : t("group_bill.no_bill")}
+                </b>
+              </button>
+              {open && (
               <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: billedView ? 480 : 660, tableLayout: "fixed" }}>
+                  {/* har card me column ek hi jagah — aankh seedhi neeche chale */}
+                  <colgroup>{(billedView ? [34, 8, 15, 15, 28] : [23, 6, 11, 12, 11, 11, 26]).map((w, i) => <col key={i} style={{ width: w + "%" }} />)}</colgroup>
                   <thead><tr>
                     <th style={thS}>{t("group_bill.col_stage")}</th><th style={{ ...thS, textAlign: "right" }}>%</th><th style={{ ...thS, textAlign: "right" }}>{t("group_bill.col_amount")}</th>
-                    <th style={thS}>{t("group_bill.col_status")}</th><th style={{ ...thS, textAlign: "right" }}>{t("group_bill.col_done")}</th>
+                    {!billedView && <th style={thS}>{t("group_bill.col_status")}</th>}{!billedView && <th style={{ ...thS, textAlign: "right" }}>{t("group_bill.col_done")}</th>}
                     <th style={{ ...thS, textAlign: "right" }}>{t("group_bill.col_billed")}</th><th style={thS}>{t("group_bill.col_invoice")}</th>
                   </tr></thead>
                   <tbody>
                     {g.stages.map((s, i) => (
                       <tr key={s.item_id} data-gb-stage={s.item_id}>
-                        <td style={tdS}>{i + 1}. {s.name}</td>
-                        <td style={{ ...tdN, color: T.t3 }}>{g.stages.length > 1 ? fmtR(s.pct) + "%" : "100%"}</td>
+                        <td style={tdS}>{s.no || i + 1}. {s.name}</td>
+                        <td style={{ ...tdN, color: T.t3 }}>{fmtR(s.pct)}%</td>
                         <td style={tdN}>{fmtC(s.amount)}</td>
-                        <td style={tdS}><span style={chip(...(ST[s.status] || ST.pend))}>{s.status_label}</span></td>
-                        <td style={tdN}>{fmtC(s.done_amt)}</td>
+                        {!billedView && <td style={tdS}><span style={chip(...(ST[s.status] || ST.pend))}>{s.status_label}</span></td>}
+                        {!billedView && <td style={tdN}>{fmtC(s.done_amt)}</td>}
                         <td style={{ ...tdN, fontWeight: 700 }}>
                           {fmtC(s.billed_amt)}
                           {s.opening_amt > 0 && <div style={{ fontSize: 10, color: T.t4, fontWeight: 400 }}>{t("group_bill.opening", { amt: fmtC(s.opening_amt) })}</div>}
                         </td>
                         <td style={{ ...tdS, fontSize: 11 }}>
                           {(s.invoices || []).length ? s.invoices.map((x) => (
-                            <div key={x.invoice_id}><b>{x.invoice_no}</b> <span style={{ color: T.t4 }}>{fmtD(x.invoice_date)}</span> · {fmtC(x.amount)}</div>
+                            <div key={x.invoice_id} title={fmtD(x.invoice_date)}><b>{x.invoice_no}</b> · {fmtC(x.amount)}</div>
                           )) : <span style={{ color: T.t4 }}>—</span>}
                         </td>
                       </tr>
                     ))}
-                    <tr style={{ background: T.surfaceB, fontWeight: 700 }}>
-                      <td style={tdS} colSpan={2}>{t("group_bill.group_total")}</td>
-                      <td style={tdN}>{fmtC(g.amount)}</td>
-                      <td style={{ ...tdS, fontSize: 11, fontWeight: 400, color: T.t2 }}>{g.sthiti}</td>
-                      <td style={tdN}>{fmtC(g.done_amt)}</td>
+                    <tr data-gb-total={g.key} style={{ background: T.surfaceB, fontWeight: 700 }}>
+                      {billedView
+                        ? <><td style={tdS}>{t("group_bill.group_total")}</td><td style={{ ...tdN, color: T.t3, fontWeight: 400 }}>{fmtR(g.shown_pct)}%</td><td style={tdN}>{fmtC(g.shown_amount)}</td></>
+                        : <><td style={tdS} colSpan={2}>{t("group_bill.group_total")}</td><td style={tdN}>{fmtC(g.amount)}</td></>}
+                      {!billedView && <td style={{ ...tdS, fontSize: 11, fontWeight: 400, color: T.t2 }}>{g.sthiti}</td>}
+                      {!billedView && <td style={tdN}>{fmtC(g.done_amt)}</td>}
                       <td style={tdN}>{fmtC(g.billed_amt)}</td>
                       <td style={{ ...tdS, fontSize: 11 }}>
-                        {g.unbilled_done > 0 && <span style={{ color: T.red }}>{t("group_bill.unbilled", { amt: fmtC(g.unbilled_done) })} </span>}
-                        {g.remaining > 0 && <span style={{ color: T.t3, fontWeight: 400 }}>{t("group_bill.remaining_work", { amt: fmtC(g.remaining) })}</span>}
+                        {!billedView && g.unbilled_done > 0 && <span style={{ color: T.red }}>{t("group_bill.unbilled", { amt: fmtC(g.unbilled_done) })} </span>}
+                        {!billedView && g.remaining > 0 && <span style={{ color: T.t3, fontWeight: 400 }}>{t("group_bill.remaining_work", { amt: fmtC(g.remaining) })}</span>}
                       </td>
                     </tr>
                   </tbody>
                 </table>
               </div>
+              )}
             </div>
-          ))}
+            );
+          })}
+          {d && V.skipped.length > 0 && (
+            <div data-testid="gb-skipped" style={{ border: "1px dashed " + T.b1, borderRadius: 8, padding: "8px 10px", fontSize: 12, color: T.t2 }}>
+              <b>{t("group_bill.skipped")}</b> {V.skipped.map((x) => x.title).join(", ")}. {t("group_bill.skipped_amt", { amt: fmtC(V.skippedAmount) })}
+            </div>
+          )}
           {d && (d.extra_bills || []).length > 0 && (
             <div data-gb-xbills style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden" }}>
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, padding: "7px 10px", background: T.indL }}>
-                <b style={{ fontSize: 12.5, color: T.ind }}>{t("group_bill.xb_title")}</b>
-                <span style={{ fontSize: 12, color: T.ind, fontVariantNumeric: "tabular-nums" }}>{fmtC(T2.extra_bills_gross)}</span>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: 8, padding: "8px 10px", background: T.surfaceB }}>
+                <b style={{ fontSize: 13, color: T.t1 }}>{t("group_bill.xb_title")}</b>
+                <b style={{ fontSize: 13, color: T.ind, fontVariantNumeric: "tabular-nums" }}>{t("group_bill.bill_tag", { amt: fmtC(T2.extra_bills_gross) })}</b>
               </div>
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
@@ -299,11 +393,11 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
               </div>
             </div>
           )}
-          {d && (d.extras || []).length > 0 && (
+          {d && V.extras.length > 0 && (
             <div data-gb-extras style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden" }}>
               <div style={{ padding: "7px 10px", background: T.redL, fontSize: 12.5, fontWeight: 700, color: T.red }}>{t("group_bill.extras")}</div>
               <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
-                {d.extras.map((x) => (
+                {V.extras.map((x) => (
                   <tr key={x.item_id}><td style={tdS}>{x.name}{x.ref ? <span style={{ color: T.t4 }}> · {x.ref}</span> : null}</td>
                     <td style={tdN}>{fmtC(x.amount)}</td><td style={tdN}>{fmtC(x.done_amt)}</td><td style={{ ...tdN, fontWeight: 700 }}>{fmtC(x.billed_amt)}</td>
                     <td style={{ ...tdS, fontSize: 11 }}>{(x.invoices || []).map((v) => v.invoice_no).join(", ") || "—"}</td></tr>
@@ -328,7 +422,7 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
       {err && <div role="alert" style={{ margin: "0 18px 8px", padding: "7px 10px", borderRadius: 6, background: T.redL, color: T.red, fontSize: 11.5 }}>{err}</div>}
       <div style={{ padding: "10px 18px", borderTop: "1px solid " + T.b1, display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
         <button type="button" onClick={onClose} disabled={busy} style={btnS("plain", busy)}>{t("common.close")}</button>
-        <button type="button" data-testid="gb-xls" disabled={!d || busy} onClick={() => downloadCsv(d)} style={{ ...btnS("plain", !d || busy), color: T.grn, borderColor: T.grn }}>⬇ {t("group_bill.excel")}</button>
+        <button type="button" data-testid="gb-xls" disabled={!d || busy} onClick={() => downloadCsv(d, only)} style={{ ...btnS("plain", !d || busy), color: T.grn, borderColor: T.grn }}>⬇ {t("group_bill.excel")}</button>
         <button type="button" data-testid="gb-pdf" disabled={!d || busy} onClick={pdf} style={btnS("primary", !d || busy)}>{busy ? t("group_bill.pdf_busy") : "⬇ " + t("group_bill.pdf")}</button>
       </div>
     </div>

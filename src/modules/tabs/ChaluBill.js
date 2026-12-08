@@ -72,7 +72,9 @@ export function chaluCsvRows(d) {
   for (const x of d.extras || []) rows.push([t("chalu_bill.x_extra"), x.name, "", x.qty, x.unit || "", x.rate, R(x.amount), R(x.done_amt), R(x.billed_amt), (x.inv_nos || []).join(", "), x.ref || ""]);
   const TT = d.totals || {};
   const tot = (l, v) => rows.push(["", "", "", "", "", "", "", "", "", l, R(v)]);
-  tot(t("chalu_bill.l_grand"), TT.grand); tot(t("chalu_bill.l_done"), TT.done); tot(t("chalu_bill.l_received"), TT.received);
+  tot(t("chalu_bill.l_grand"), TT.grand); tot(t("chalu_bill.l_done"), TT.done);
+  if (TT.extra_bills_count > 0) tot(t("chalu_bill.l_x_bills"), TT.extra_bills);
+  tot(t("chalu_bill.l_received"), TT.received);
   tot(t("chalu_bill.l_net_due"), TT.net_due); tot(t("chalu_bill.l_grand_due"), TT.grand_due); tot(t("chalu_bill.l_remaining"), TT.remaining);
   return rows;
 }
@@ -374,8 +376,10 @@ export function ChaluBillView({ estimateId, onChanged }) {
     ["big", t("chalu_bill.l_done"), TT.done, t("chalu_bill.l_done_sub", { pct: TT.done_pct })],
     ...(d.prev ? [["", t("chalu_bill.l_since"), TT.since_prev, t("chalu_bill.l_since_sub", { n: d.prev.rb_no, date: fmtD(d.prev.bill_date) })]] : []),
     ["hd", t("chalu_bill.h_money")],
+    // Alag bill (estimate ke bahar, isi client ko bheje hue) — baaki me jude, taaki teeno jagah ek hi ank
+    ...(TT.extra_bills_count > 0 ? [["", t("chalu_bill.l_x_bills"), TT.extra_bills, t("chalu_bill.l_x_bills_sub")]] : []),
     ["", t("chalu_bill.l_received"), TT.received, TT.advance ? t("chalu_bill.l_received_sub", { amt: fmtC(TT.advance) }) : null],
-    ["due", t("chalu_bill.l_net_due"), TT.net_due, t("chalu_bill.l_net_due_sub")],
+    ["due", t("chalu_bill.l_net_due"), TT.net_due, t(TT.extra_bills_count > 0 ? "chalu_bill.l_net_due_sub_x" : "chalu_bill.l_net_due_sub")],
     ["", t("chalu_bill.l_grand_due"), TT.grand_due, t("chalu_bill.l_grand_due_sub")],
     ["", t("chalu_bill.l_remaining"), TT.remaining],
   ];
