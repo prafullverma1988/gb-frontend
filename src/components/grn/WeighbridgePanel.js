@@ -37,6 +37,7 @@ import { cld } from "../../utils/cloudinary";
 import { darjRowSuffix } from "../../utils/darjTime";
 import { canAny, canEntry } from "../../utils/perms";
 import { fetchEditMode, editUi, saveWithEditRule } from "../../utils/entryEdit";
+import { slipReadOn, slipReadOff } from "../../utils/slipRead";
 
 const inp = { width: "100%", padding: "7px 9px", borderRadius: 6, border: "1.5px solid " + T.b1, fontSize: 12.5, outline: "none", boxSizing: "border-box", fontFamily: "inherit" };
 const lbl = { fontSize: 9.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", display: "block", marginBottom: 3 };
@@ -67,8 +68,9 @@ const challanUnitList = (recv) => {
   for (const u of [recv, ...WEIGH_UNITS]) { const v = String(u || "").trim(); if (v && !out.some((x) => unitKey(x) === unitKey(v))) out.push(v); }
   return out;
 };
-const blankNew = { ...blankPick, vendor: "", challan: "", vehicle: "", bridge: "", slipNo: "", kg: "", slipUrl: "", vehUrl: "", read: null, readMsg: "" };
-const blankSecond = { ...blankPick, kg: "", slipNo: "", slipUrl: "", vehUrl: "", vendor: "", challan: "", read: null, readMsg: "" };
+// unread = slip padhne ki koshish hui aur nahi padhi → save par slip_unread (Flag Center).
+const blankNew = { ...blankPick, vendor: "", challan: "", vehicle: "", bridge: "", slipNo: "", kg: "", slipUrl: "", vehUrl: "", read: null, readMsg: "", unread: false };
+const blankSecond = { ...blankPick, kg: "", slipNo: "", slipUrl: "", vehUrl: "", vendor: "", challan: "", read: null, readMsg: "", unread: false };
 
 // Darj time (26 Oct 2026) — entry kab save hui (created_at, IST). Is file ka apna chhota helper.
 const DarjTag = ({ at, biz }) => { const s = darjRowSuffix(at, biz); return s ? <span style={{ color: T.t4, fontWeight: 400 }}>{s}</span> : null; };
@@ -196,6 +198,7 @@ const MODS_FIX = ["Procurement", "Material", "Warehouse"];
 async function readSlip(url) {
   try {
     const r = await api.post("/weighments/read-slip", { photo_url: url });
+    if (slipReadOff(r)) return { ok: false, off: true };   // company me Slip padhna (AI) band
     return r && r.success ? { ok: true, ...r.data } : { ok: false, message: r?.message };
   } catch (e) { return { ok: false, message: e.message }; }
 }
@@ -228,6 +231,9 @@ export default function WeighbridgePanel({ dest, onChanged }) {
   const [result, setResult] = useState(null);       // doosre wazan ke baad ka nateeja
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  // Slip padhna (AI) premium — band ho to slip ki photo sirf judti hai, padhi nahi jaati.
+  const [slipOffSeen, setSlipOffSeen] = useState(false);   // server ne SLIP_READ_OFF kaha
+  const slipOn = !slipOffSeen && slipReadOn();
   const [nf, setNf] = useState(blankNew);
   const [sf, setSf] = useState(blankSecond);
   const setN = (p) => setNf(f => ({ ...f, ...p }));
@@ -345,10 +351,11 @@ export default function WeighbridgePanel({ dest, onChanged }) {
   // ── Pehla wazan ────────────────────────────────────────────────
   const openNew = (mode) => { setNewMode(mode); setNf(blankNew); setResult(null); setSecondFor(null); setCancelFor(null); };
   const onFirstSlip = async (url) => {
-    setReading(true); setN({ readMsg: "" });
+    setReading(true); setN({ readMsg: "", unread: false });
     const out = await readSlip(url);
     setReading(false);
-    if (!out.ok) { setN({ readMsg: out.message || t("weigh.slip_unread") }); return; }
+    if (out.off) { setSlipOffSeen(true); return; }
+    if (!out.ok) { setN({ readMsg: out.message || t("weigh.slip_unread"), unread: true }); return; }
     const r = out.read || {};
     setNf(f => ({
       ...f, read: r, readMsg: t("weigh.read_ok"),
@@ -386,6 +393,7 @@ export default function WeighbridgePanel({ dest, onChanged }) {
         : { tare_kg: Number(nf.kg), tare_slip_no: nf.slipNo || null, tare_slip_url: nf.slipUrl || null, lines: [] }),
       vehicle_photo_url: nf.vehUrl || null,
       slip_read: nf.read || null,
+      ...(nf.unread && nf.slipUrl ? { slip_unread: ["slip"] } : {}),
     };
     const r = await api.post("/weighments", body).catch(e => ({ success: false, message: e.message }));
     setBusy(false);
@@ -404,10 +412,11 @@ export default function WeighbridgePanel({ dest, onChanged }) {
   const openSecond = (id) => { setSecondFor(id); setSf(blankSecond); setResult(null); setNewMode(null); setCancelFor(null); };
 
   const onSecondSlip = async (url) => {
-    setReading(true); setS({ readMsg: "" });
+    setReading(true); setS({ readMsg: "", unread: false });
     const out = await readSlip(url);
     setReading(false);
-    if (!out.ok) { setS({ readMsg: out.message || t("weigh.slip_unread") }); return; }
+    if (out.off) { setSlipOffSeen(true); return; }
+    if (!out.ok) { setS({ readMsg: out.message || t("weigh.slip_unread"), unread: true }); return; }
     const r = out.read || {};
     const kg = needGross ? (r.gross_kg ?? r.tare_kg) : (r.tare_kg ?? r.gross_kg);
     setSf(f => ({ ...f, read: r, readMsg: t("weigh.read_ok"),
@@ -437,6 +446,7 @@ export default function WeighbridgePanel({ dest, onChanged }) {
         : { tare_kg: Number(sf.kg), tare_slip_no: sf.slipNo || null, tare_slip_url: sf.slipUrl || null,
             vehicle_photo_url: sf.vehUrl || null }),
       slip_read: sf.read || null,
+      ...(sf.unread && sf.slipUrl ? { slip_unread: ["slip"] } : {}),
     }).catch(e => ({ success: false, message: e.message }));
     setBusy(false);
     if (!r?.success) { alert(r?.message || t("common.something_went_wrong")); return; }
@@ -838,7 +848,7 @@ export default function WeighbridgePanel({ dest, onChanged }) {
           </>
         )}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 8 }}>
-          <PhotoPick label={t(needGross ? "weigh.loaded_slip" : "weigh.empty_slip")} url={sf.slipUrl} onUrl={u => setS({ slipUrl: u })} onRead={onSecondSlip} reading={reading} />
+          <PhotoPick label={t(needGross ? "weigh.loaded_slip" : "weigh.empty_slip")} url={sf.slipUrl} onUrl={u => setS({ slipUrl: u })} onRead={slipOn ? onSecondSlip : null} reading={reading} />
           <PhotoPick label={t("weigh.vehicle_photo")} url={sf.vehUrl} onUrl={u => setS({ vehUrl: u })} />
         </div>
         {sf.readMsg && <div style={{ fontSize: 11, color: sf.read ? T.grn : T.amb, margin: "6px 0" }}>{sf.read ? "✓ " : "⚠ "}{sf.readMsg}</div>}
@@ -866,7 +876,7 @@ export default function WeighbridgePanel({ dest, onChanged }) {
   return (
     <div>
       <div style={{ background: T.bluL, border: "1px solid " + T.bluM, borderRadius: 7, padding: "8px 11px", fontSize: 11.5, color: T.blu, marginBottom: 12, lineHeight: 1.5 }}>
-        {t("weigh.intro")}
+        {t(slipOn ? "weigh.intro" : "weigh.intro_manual")}
       </div>
 
       {/* ── Doosre wazan ka nateeja ───────────────────────── */}
@@ -918,7 +928,7 @@ export default function WeighbridgePanel({ dest, onChanged }) {
           </div>
           {blockH(t("weigh.block_scale"), t("weigh.block_scale_hint"))}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 8 }}>
-            <PhotoPick label={t("weigh.slip_photo")} url={nf.slipUrl} onUrl={u => setN({ slipUrl: u })} onRead={onFirstSlip} reading={reading} />
+            <PhotoPick label={t("weigh.slip_photo")} url={nf.slipUrl} onUrl={u => setN({ slipUrl: u })} onRead={slipOn ? onFirstSlip : null} reading={reading} />
             <PhotoPick label={t("weigh.vehicle_photo")} url={nf.vehUrl} onUrl={u => setN({ vehUrl: u })} />
           </div>
           {nf.readMsg && <div style={{ fontSize: 11, color: nf.read ? T.grn : T.amb, marginBottom: 8 }}>{nf.read ? "✓ " : "⚠ "}{nf.readMsg}</div>}
@@ -944,7 +954,7 @@ export default function WeighbridgePanel({ dest, onChanged }) {
           {/* Material abhi nahi — wo bhar kar aane par. Abhi bas gadi ki pehchaan. */}
           <div style={{ fontSize: 11.5, color: T.t3, marginBottom: 10, lineHeight: 1.5 }}>{t("weigh.tare_first_note")}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 8 }}>
-            <PhotoPick label={t("weigh.empty_slip")} url={nf.slipUrl} onUrl={u => setN({ slipUrl: u })} onRead={onFirstSlip} reading={reading} />
+            <PhotoPick label={t("weigh.empty_slip")} url={nf.slipUrl} onUrl={u => setN({ slipUrl: u })} onRead={slipOn ? onFirstSlip : null} reading={reading} />
             <PhotoPick label={t("weigh.vehicle_photo")} url={nf.vehUrl} onUrl={u => setN({ vehUrl: u })} />
           </div>
           {nf.readMsg && <div style={{ fontSize: 11, color: nf.read ? T.grn : T.amb, marginBottom: 8 }}>{nf.read ? "✓ " : "⚠ "}{nf.readMsg}</div>}

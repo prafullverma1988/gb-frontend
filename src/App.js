@@ -2238,9 +2238,11 @@ function App(){
         const companyNameChanged = res.company_name && res.company_name !== user?.company_name;
         // Sahayak chalu/band (Roles & Access → Mobile) — admin ne badla to bina re-login.
         const sahayakChanged = typeof res.sahayak_enabled === "boolean" && res.sahayak_enabled !== (user?.sahayak_enabled !== false);
+        // Slip padhna (AI) — SaaS panel ka premium switch badla to bina re-login (sirf === true chalu).
+        const slipReadChanged = typeof res.slip_read === "boolean" && res.slip_read !== (user?.slip_read === true);
         // Sanchalan HQ ka access (Team me tick badla / member hataya) — bina re-login.
         const hqChanged = res.hq !== undefined && JSON.stringify(res.hq || null) !== JSON.stringify(user?.hq || null);
-        if(res.success && (roleChanged || projectsChanged || permsChanged || nameChanged || companyNameChanged || sahayakChanged || hqChanged)){
+        if(res.success && (roleChanged || projectsChanged || permsChanged || nameChanged || companyNameChanged || sahayakChanged || slipReadChanged || hqChanged)){
           const updated={...user,
             ...(roleChanged ? { role: liveRole } : {}),
             ...(projectsChanged ? { projects: liveProjects } : {}),
@@ -2248,6 +2250,7 @@ function App(){
             ...(nameChanged ? { name: res.name, phone: res.phone, designation: res.designation } : {}),
             ...(companyNameChanged ? { company_name: res.company_name } : {}),
             ...(sahayakChanged ? { sahayak_enabled: res.sahayak_enabled } : {}),
+            ...(slipReadChanged ? { slip_read: res.slip_read } : {}),
             ...(hqChanged ? { hq: res.hq || null } : {}),
           };
           setUser(updated);

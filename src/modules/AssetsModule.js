@@ -2957,6 +2957,7 @@ function IssueForm({ open, meta, pickers, me, canAll, preset, onClose, onSaved }
       type: "issue", date, from: { warehouse_id: Number(wh) }, to: siteLocBody(to), items,
       request_id: preset ? preset.request_id : null, slip_no: slip.value,
       expected_return_date: ret || null, remarks: remarks || null, photo_url: photo || null,
+      ...(slip.unread ? { slip_unread: ["issue_slip"] } : {}),   // Slip padhna (AI): number nahi padha → Flag Center
     });
     setBusy(false);
     if (r && r.success) { toast.success(r.message || t("assets.voucher_done", { no: (r.data && r.data.voucher_no) || "" })); onSaved(r.data); onClose(); }

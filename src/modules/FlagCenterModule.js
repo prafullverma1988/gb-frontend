@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // FLAG CENTER (28 Oct 2026) — saare flag ek jagah.
-// Trip · Kaanta · GPS · Fuel · Attendance · Progress ghata · AI photo jaanch · Zimmedari ka material.
+// Trip · Kaanta · GPS · Fuel · Attendance · Progress ghata · AI photo jaanch · Zimmedari ka material ·
+// Slip (8 Dec 2026 — Slip padhna (AI) chalu company me slip / challan / bill nahi padha gaya; sirf "Dekha").
 // Do tab (2 Nov 2026, Prafull): "Logic flag" (system ke check) · "AI flag" (AI ne photo / parchi
 // padh kar shak kiya) — server har item par groups deta hai, ?group= se chhanta hai.
 // Yahan sirf DEKHNA aur "Dekha" tick — faisla (approve / Theek hai / Finance dekhe)
@@ -12,13 +13,14 @@ import api from "../config/api";
 import { T } from "./shared/tokens";
 import { t } from "../i18n";
 import { can } from "../utils/perms";
+import { cld } from "../utils/cloudinary";
 
-const SOURCES = ["trip", "kaanta", "gps", "fuel", "attendance", "progress_drop", "ai_check", "custody_task"];
+const SOURCES = ["trip", "kaanta", "gps", "fuel", "attendance", "progress_drop", "ai_check", "custody_task", "slip"];
 // Kis tab me kaunse source ki tile — trip / kaanta / fuel me dono tarah ke kaaran hote hain.
 const GROUPS = ["logic", "ai"];
 const GROUP_SOURCES = {
   logic: ["trip", "kaanta", "gps", "fuel", "attendance", "progress_drop", "custody_task"],
-  ai: ["ai_check", "trip", "kaanta", "fuel"],
+  ai: ["ai_check", "trip", "kaanta", "fuel", "slip"],
 };
 const STATUS_CHIPS = ["new", "seen", "done", "all"];
 const DAYS = [7, 30, 90];
@@ -81,6 +83,10 @@ function detailLine(it) {
         : t("flagc.d_ct_task", { line: d.line_task || "—", used: d.used_task || "—" }));
       if (d.issue_no) bits.push(d.issue_no);
       break;
+    case "slip":   // kis module ka · kaunsa kagaz (server: data.sub / data.slot)
+      if (d.sub) bits.push(lbl(`flagc.slip_sub_${d.sub}`, d.sub));
+      if (d.slot) bits.push(lbl(`flagc.slip_slot_${d.slot}`, d.slot));
+      break;
     default: break;
   }
   return bits.filter(Boolean).join(" · ");
@@ -91,7 +97,22 @@ const extraLine = (it) => {
   if (it.source === "progress_drop" && d.note) return d.note;
   if (it.source === "ai_check" && d.summary) return d.summary;
   if (it.source === "custody_task") return t("flagc.d_ct_zimmedar", { name: d.zimmedar || "—" });
+  if (it.source === "slip") return t("flagc.d_slip_check");
   return "";
+};
+// Slip flag ki photo — chhota thumbnail (PDF ho to sirf link), naye tab me poori.
+const slipPhoto = (it) => {
+  const u = it.source === "slip" && it.data ? it.data.photo_url : null;
+  if (!u) return null;
+  const pdf = /\.pdf($|[?#])/i.test(u);
+  return (
+    <a href={u} target="_blank" rel="noreferrer" title={t("flagc.d_photo_open")}
+      style={pdf ? { display: "inline-block", marginTop: 4, fontSize: 11.5, fontWeight: 700, color: T.ind }
+        : { display: "block", marginTop: 5, width: 46, height: 46, borderRadius: 6, overflow: "hidden", border: `1px solid ${T.b1}` }}>
+      {pdf ? t("flagc.d_photo_open")
+        : <img src={cld(u, "thumb")} alt={t("flagc.d_photo_open")} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+    </a>
+  );
 };
 
 const VERDICT = {
@@ -181,6 +202,12 @@ export default function FlagCenterModule({ onNavigate }) {
 
   const open = (it) => {
     if (!onNavigate) return;
+    // Slip: server ka link (/projects/11/material, /warehouse, /fuel, /finance/wallets …) — pehla hissa = module.
+    if (it.source === "slip") {
+      const seg = String(it.link || "").replace(/^\//, "").split(/[/?]/)[0];
+      if (seg) onNavigate(seg, it.link);
+      return;
+    }
     const pid = it.project_id;
     if (pid && ["trip", "kaanta", "progress_drop", "ai_check", "custody_task"].includes(it.source)) {
       const tab = it.source === "trip" ? "equipment" : ["kaanta", "custody_task"].includes(it.source) ? "material" : "task";
@@ -376,6 +403,7 @@ export default function FlagCenterModule({ onNavigate }) {
                     </div>
                     <div style={{ fontSize: 12.5, color: T.t1, fontWeight: 600, marginTop: 5 }}>{detailLine(it) || "—"}</div>
                     {extraLine(it) ? <div style={{ fontSize: 11.5, color: T.t3, marginTop: 2 }}>{extraLine(it)}</div> : null}
+                    {slipPhoto(it)}
                     <div style={{ fontSize: 11.5, color: T.t3, marginTop: 4 }}>{who}</div>
                     <div style={{ fontSize: 11, color: T.t4, marginTop: 2 }} title={fmtWhen(it.at)}>{fmtWhen(it.at)} · {ageText(it.age_h)}</div>
                     <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}>
@@ -395,6 +423,7 @@ export default function FlagCenterModule({ onNavigate }) {
               <span style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 12.5, color: T.t1, fontWeight: 600, overflowWrap: "anywhere" }}>{detailLine(it) || "—"}</div>
                 {extraLine(it) ? <div style={{ fontSize: 11.5, color: T.t3, marginTop: 2, overflowWrap: "anywhere" }}>{extraLine(it)}</div> : null}
+                {slipPhoto(it)}
               </span>
               <span style={{ fontSize: 12, color: T.t2, minWidth: 0, overflowWrap: "anywhere" }}>{who}</span>
               <span title={fmtWhen(it.at)} style={{ fontSize: 11.5, color: T.t3 }}>

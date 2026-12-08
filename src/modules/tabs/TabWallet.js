@@ -19,6 +19,7 @@ import { t } from "../../i18n";
 import { todayISO } from "../../utils/today";
 import { canEntry } from "../../utils/perms";
 import { cld } from "../../utils/cloudinary";
+import { slipReadOn, slipReadOff } from "../../utils/slipRead";
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const r4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
@@ -112,6 +113,9 @@ export default function TabWallet() {
   const [photoUrl, setPhotoUrl] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [slip, setSlip] = useState({ busy: false, url: null, result: null, err: null });
+  // Slip padhna (AI) premium — band company me "Slip se bharo" hi nahi; neeche ka photo picker rehta hai.
+  const [slipOffSeen, setSlipOffSeen] = useState(false);   // server ne SLIP_READ_OFF kaha
+  const slipOn = !slipOffSeen && slipReadOn();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);                // {ok, text}
   const [materials, setMaterials] = useState([]);
@@ -196,12 +200,23 @@ export default function TabWallet() {
   useEffect(() => { if (isMaterial && lines.length === 0) setLines([newLine()]); }, [isMaterial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Slip ki photo se bharo (POST /wallets/read-slip, mobile jaisa) ──
+  // Padh na paaye to bhi photo bill ki photo ban jaati hai — dobara upload na karna pade.
   const readSlip = async (file) => {
     setSlip({ busy: true, url: null, result: null, err: null });
+    let url = null;
     try {
-      const url = await uploadPhoto(file);
+      url = await uploadPhoto(file);
       const r = await api.post("/wallets/read-slip", { photo_url: url });
-      if (!r || !r.success) { setSlip({ busy: false, url, result: null, err: (r && r.message) || t("wallet_web.slip_unread") }); return; }
+      if (slipReadOff(r)) {   // company me Slip padhna (AI) band — photo lagao, lines haath se
+        setSlipOffSeen(true); setSlip({ busy: false, url: null, result: null, err: null });
+        if (!photoOff) setPhotoUrl(url);
+        return;
+      }
+      if (!r || !r.success) {
+        setSlip({ busy: false, url, result: null, err: (r && r.message) || t("wallet_web.slip_unread") });
+        if (!photoOff) setPhotoUrl(url);
+        return;
+      }
       const d = r.data || {};
       const fresh = (d.items || []).map((it) => {
         const m = it.match || {};
@@ -223,7 +238,10 @@ export default function TabWallet() {
       setSlip({ busy: false, url, result: d, err: null });
       // Slip ki photo hi entry ki bill photo (mobile jaisa)
       if (!photoOff) setPhotoUrl(url);
-    } catch (e) { setSlip({ busy: false, url: null, result: null, err: e.message || t("wallet_web.slip_unread") }); }
+    } catch (e) {
+      setSlip({ busy: false, url, result: null, err: e.message || t("wallet_web.slip_unread") });
+      if (url && !photoOff) setPhotoUrl(url);   // upload hua, padhna fail
+    }
   };
 
   const reset = () => {
@@ -275,6 +293,8 @@ export default function TabWallet() {
         photo_pending: 0, client_created_at: new Date().toISOString(), date,
       };
       if (photoUrl && !photoOff) payload.photo_url = photoUrl;
+      // "Slip se bharo" fail hua aur wahi photo bill par lagi hai → Flag Center me "Slip"
+      if (slipOn && slip.err && slip.url && photoUrl === slip.url && !photoOff) payload.slip_unread = ["parchi"];
       if (headId && (isQuick || isParty)) payload.expense_head_id = Number(headId);
       if (showCity && cityChoice && cityChoice !== "central") payload.city_id = Number(cityChoice);
       if (isMaterial) {
@@ -384,15 +404,15 @@ export default function TabWallet() {
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
                 <Label>{t("wallet_web.material_lines")}</Label>
                 <span style={{ fontSize: 10.5, color: T.t4, marginBottom: 4 }}>{t("wallet_web.keyboard_hint")}</span>
-                {!photoOff && !cameraOnly && (
+                {!photoOff && !cameraOnly && slipOn && (
                   <label style={{ marginLeft: "auto", marginBottom: 4, fontSize: 11.5, fontWeight: 700, color: T.blu, cursor: slip.busy ? "wait" : "pointer" }}>
                     {slip.busy ? t("wallet_web.slip_padh_rahe") : t("wallet_web.slip_se_bharo")}
                     <input type="file" accept="image/*" disabled={slip.busy} style={{ display: "none" }} onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) readSlip(f); }} />
                   </label>
                 )}
               </div>
-              {slip.err && <div style={{ fontSize: 11.5, color: T.red, marginBottom: 6 }}>{slip.err}</div>}
-              {slip.result && <div style={{ fontSize: 11.5, color: T.grn, marginBottom: 6 }}>{t("wallet_web.slip_read_ok", { n: (slip.result.items || []).length })}</div>}
+              {slipOn && slip.err && <div style={{ fontSize: 11.5, color: T.red, marginBottom: 6 }}>{slip.err}</div>}
+              {slipOn && slip.result && <div style={{ fontSize: 11.5, color: T.grn, marginBottom: 6 }}>{t("wallet_web.slip_read_ok", { n: (slip.result.items || []).length })}</div>}
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
                 <thead><tr style={{ background: T.surfaceB, color: T.t3, fontSize: 10.5, textTransform: "uppercase" }}>
                   <th style={{ textAlign: "left", padding: "6px 8px", width: 26 }}>#</th>

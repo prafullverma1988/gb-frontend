@@ -4,10 +4,14 @@
 // khaana bhar deta hai — dekh kar Save karo, ya haath se likho. Wahi number isi
 // store me pehle aa chuka ho to peela hint (rok nahi). App me yahi niyam:
 // sanchalan-app/src/components/IssueSlip.js.
+// Slip padhna (AI) premium (8 Dec 2026): company me band ho to padhna hi nahi —
+// number sirf haath se. Chalu ho aur photo se number na padha jaaye to `unread`
+// = true → save ke saath slip_unread: ["issue_slip"] (Flag Center me "Slip").
 import { useState, useEffect, useRef } from "react";
 import api from "../config/api";
 import { t } from "../i18n";
 import { T } from "../modules/shared/tokens";
+import { slipReadOn, slipReadOff } from "../utils/slipRead";
 
 const trim = (v) => String(v == null ? "" : v).trim();
 
@@ -19,16 +23,19 @@ export function useIssueSlip({ urls, whId, quiet = false, open = true }) {
   const [msg, setMsg] = useState(null);      // { ok, no?, text? }
   const [dup, setDup] = useState(null);
   const [reading, setReading] = useState(false);
+  const [offSeen, setOffSeen] = useState(false);     // server ne SLIP_READ_OFF kaha
+  const slipOn = !offSeen && slipReadOn();          // Slip padhna (AI) — company ka switch
+  const [outcome, setOutcome] = useState({});        // photo url → "ok" | "fail" (padhne ka nateeja)
   const tried = useRef(new Set());
   const cur = useRef({}); cur.current = { no, whId };
   const run = useRef(0);                     // modal band / component hata → purana jawab chhodo
   useEffect(() => {
     if (!open) return undefined;
-    tried.current = new Set(); setNoRaw(""); setMsg(null); setDup(null); setReading(false);
+    tried.current = new Set(); setNoRaw(""); setMsg(null); setDup(null); setReading(false); setOutcome({});
     return () => { run.current++; };
   }, [open]);
 
-  const next = open && !trim(no) && !reading ? (urls || []).find((u) => u && !tried.current.has(u)) : null;
+  const next = slipOn && open && !trim(no) && !reading ? (urls || []).find((u) => u && !tried.current.has(u)) : null;
   useEffect(() => {
     if (!next) return;
     tried.current.add(next);
@@ -39,8 +46,12 @@ export function useIssueSlip({ urls, whId, quiet = false, open = true }) {
     api.post("/warehouse/read-issue-slip", body, { timeoutMs: 120000 }).catch(() => null).then((r) => {
       if (my !== run.current) return;
       setReading(false);
+      if (slipReadOff(r)) { setOffSeen(true); setMsg(null); return; }   // band company — sirf haath se
       const d = r && r.success ? r.data || {} : null;
       const got = d && d.read ? d.read.slip_no : null;
+      // quiet (asset): usi khaane me saaman ki photo bhi — "ye slip nahi" ko na-padhi slip mat gino.
+      const fail = !got && !(quiet && r && r.not_slip);
+      if (got || fail) setOutcome((o) => ({ ...o, [next]: got ? "ok" : "fail" }));
       if (got) {
         if (trim(cur.current.no)) return;    // padhte-padhte haath se likh diya
         setNoRaw(got); setDup(d.dup || null); setMsg({ ok: true, no: got });
@@ -50,7 +61,10 @@ export function useIssueSlip({ urls, whId, quiet = false, open = true }) {
   }, [next, quiet]);
 
   const count = (urls || []).filter(Boolean).length;
-  useEffect(() => { if (!count) { tried.current = new Set(); setMsg(null); } }, [count]);
+  useEffect(() => { if (!count) { tried.current = new Set(); setMsg(null); setOutcome({}); } }, [count]);
+  // Padhne ki koshish hui aur lagi hui kisi photo se number nahi mila (padhai chal rahi ho to abhi nahi).
+  const live = (urls || []).filter(Boolean);
+  const unread = slipOn && !reading && !live.some((u) => outcome[u] === "ok") && live.some((u) => outcome[u] === "fail");
 
   const check = async () => {
     const v = trim(cur.current.no), my = run.current;
@@ -62,14 +76,14 @@ export function useIssueSlip({ urls, whId, quiet = false, open = true }) {
   // Store badla — doosre store ki book alag hai.
   useEffect(() => { if (trim(cur.current.no)) check(); }, [whId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { no, value: trim(no) || null, setNo: (v) => { setNoRaw(v); setDup(null); setMsg(null); }, msg, dup, reading, check };
+  return { no, value: trim(no) || null, setNo: (v) => { setNoRaw(v); setDup(null); setMsg(null); }, msg, dup, reading, check, unread, auto: slipOn };
 }
 
 export default function IssueSlipNo({ s, style }) {
   const line = s.reading ? { c: T.t3, x: t("warehouse.slipno_reading") }
     : s.dup ? { c: T.amb, x: t("warehouse.slipno_dup", { no: trim(s.no) || "—", ref: s.dup.no || "—" }) }
     : s.msg ? (s.msg.ok ? { c: T.t3, x: t("warehouse.slipno_read", { no: s.msg.no }) } : { c: T.amb, x: s.msg.text })
-    : { c: T.t4, x: t("warehouse.slipno_hint") };
+    : { c: T.t4, x: t(s.auto === false ? "warehouse.slipno_hint_manual" : "warehouse.slipno_hint") };
   return (
     <div style={style}>
       <div style={{ fontSize: 10.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 5 }}>{t("warehouse.slipno_label")}</div>

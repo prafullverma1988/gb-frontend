@@ -83,3 +83,31 @@ test("Zimmedari ka material: byora + zimmedar; Kholo → project ka Material tab
   await click(btn(/^Kholo$/));
   expect(nav).toHaveBeenCalledWith("projects", "/projects/11/material");
 });
+
+// Slip padhna (AI) premium (8 Dec 2026): chalu company me slip / challan / bill nahi padha → "Slip" flag.
+const SLIP = {
+  uid: "slip:7", source: "slip", ref_id: 7, severity: "amber", kinds: ["slip_unread"], groups: ["ai"], state: "open",
+  verdict: null, project_id: 11, project_name: "Site A", who: "Juned", at: "2026-12-08T05:00:00.000Z", age_h: 1, seen: [], decided: null,
+  data: { sub: "kaanta", slot: "slip", ref_type: "weighment", ref_id: 55, photo_url: "https://res.cloudinary.com/x/image/upload/v1/s.jpg", by_name: "Juned", warehouse_name: null },
+  link: "/projects/11/material",
+};
+
+test("Slip nahi padhi: AI tab me Slip tile, module · slip ka naam, photo; Kholo → server ka link", async () => {
+  const WALLET = { ...SLIP, uid: "slip:8", ref_id: 8, project_id: null, project_name: null, link: "/finance/wallets",
+    data: { ...SLIP.data, sub: "wallet", slot: "parchi", photo_url: null } };
+  api.get.mockResolvedValue({ success: true, data: { ...PAYLOAD, items: [SLIP, WALLET],
+    counts: { ...PAYLOAD.counts, by_source: { slip: { new: 2, seen: 0, done: 0 } } }, sources: [...PAYLOAD.sources, "slip"] } });
+  await click(btn(/^AI flag/));
+  expect(btn(/^Slip/)).toBeTruthy();
+  const text = host.textContent;
+  expect(text).toContain("Slip nahi padhi");
+  expect(text).toContain("Kaanta · Kaante ki slip");
+  expect(text).toContain("Wallet kharch · Pump / dukaan ki slip");
+  expect(text).toContain("Photo dekh kar entry haath se jaanch karo");
+  expect([...host.querySelectorAll("a")].filter((a) => /s\.jpg$/.test(a.getAttribute("href") || ""))).toHaveLength(1);
+  const kholo = [...host.querySelectorAll("button")].filter((b) => /^Kholo$/.test(b.textContent.trim()));
+  await click(kholo[0]);
+  expect(nav).toHaveBeenLastCalledWith("projects", "/projects/11/material");
+  await click(kholo[1]);
+  expect(nav).toHaveBeenLastCalledWith("finance", "/finance/wallets");
+});

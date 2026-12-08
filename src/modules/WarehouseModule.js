@@ -1021,7 +1021,7 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
         selected_batches:Array.isArray(it.selected_batches)&&it.selected_batches.length>0?it.selected_batches:undefined,
       }));
       const url=fromMR?`/warehouse/mr/${fromMR}/issue`:"/warehouse/issues";
-      const res=await api.post(url,{...f,driver_name:f.issued_to.trim()||null,driver_phone:drvPh||null,items:cleanItems,slip_no:slip.value,photo_urls:chPhotos.length?chPhotos:null,...(fromMR?{}:{unit_card:true})});
+      const res=await api.post(url,{...f,driver_name:f.issued_to.trim()||null,driver_phone:drvPh||null,items:cleanItems,slip_no:slip.value,photo_urls:chPhotos.length?chPhotos:null,...(slip.unread?{slip_unread:["issue_slip"]}:{}),...(fromMR?{}:{unit_card:true})});
       if(res.success){onSaved&&onSaved(res.data);onClose();}
       else alert(res.message||"Issue failed");
     }catch(e){alert(e.message);}
@@ -2008,6 +2008,7 @@ function QuickIssueModal({material,projects,users=[],onClose,onSaved}){
         remarks:f.remarks||null,
         slip_no:slip.value,
         photo_urls:chPhotos.length?chPhotos:null,
+        ...(slip.unread?{slip_unread:["issue_slip"]}:{}),   // Slip padhna (AI): number nahi padha → Flag Center
       });
       if(res.success){onSaved&&onSaved(res.data);onClose();}
       else alert(res.message||"Issue failed");

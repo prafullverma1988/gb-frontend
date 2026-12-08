@@ -5,7 +5,8 @@ import { createRoot } from "react-dom/client";
 let mockPost = [];
 let mockAns = {};
 let mockDup = null;
-jest.mock("../config/api", () => ({ __esModule: true, default: {
+let mockUser = { slip_read: true };   // Slip padhna (AI) — company ka premium switch
+jest.mock("../config/api", () => ({ __esModule: true, getUser: () => mockUser, default: {
   post: (u, b) => { mockPost.push([u, b]); return Promise.resolve(mockAns[b.photo_url] || null); },
   get: () => Promise.resolve({ success: true, data: { dup: mockDup } }),
 } }));
@@ -17,7 +18,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let out, el, root;
 function Box(p) { const s = useIssueSlip(p); out = s; return <IssueSlipNo s={s} />; }
 const show = async (node) => { await act(async () => { root.render(node); }); await act(async () => { await new Promise((r) => setTimeout(r, 5)); }); };
-beforeEach(() => { mockPost = []; mockAns = {}; mockDup = null; el = document.createElement("div"); document.body.appendChild(el); root = createRoot(el); });
+beforeEach(() => { mockPost = []; mockAns = {}; mockDup = null; mockUser = { slip_read: true }; el = document.createElement("div"); document.body.appendChild(el); root = createRoot(el); });
 afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
 
 test("photo se number, dohra ho to hint; modal dobara khule to saaf", async () => {
@@ -40,6 +41,43 @@ test("haath ka likha nahi badalta; asset me saaman ki photo par chup", async () 
   mockAns = { b: { success: false, not_slip: true, message: "slip nahi" } };
   await show(<Box urls={["b"]} quiet />);
   expect(el.textContent).not.toContain("slip nahi");
+});
+
+test("Slip padhna (AI) band: padhne ka call nahi, haath wala hint, unread kabhi nahi", async () => {
+  mockUser = { slip_read: false };
+  await show(<Box urls={["a"]} whId="3" />);
+  expect(mockPost).toHaveLength(0);
+  expect(out.unread).toBe(false);
+  expect(out.auto).toBe(false);
+  expect(el.textContent).toContain(t("warehouse.slipno_hint_manual"));
+  mockUser = {};   // switch ki khabar hi nahi = band
+  await show(<Box urls={["b"]} whId="3" />);
+  expect(mockPost).toHaveLength(0);
+});
+
+test("Chalu: number na padha → unread (flag); padha → nahi; server SLIP_READ_OFF → band, flag nahi", async () => {
+  mockAns = { a: { success: true, data: { read: { slip_no: null } } } };
+  await show(<Box urls={["a"]} />);
+  expect(out.unread).toBe(true);
+  expect(el.textContent).toContain(t("warehouse.slipno_unread"));
+  mockAns.b = { success: true, data: { read: { slip_no: "12" } } };
+  await show(<Box urls={["a", "b"]} />);
+  expect(out.value).toBe("12");
+  expect(out.unread).toBe(false);
+  await act(async () => { out.setNo(""); });
+  mockAns = { c: { success: false, code: "SLIP_READ_OFF", slip_read_off: true, message: "band" } };
+  await show(<Box urls={["c"]} />);
+  expect(mockPost.map((p) => p[1].photo_url)).toEqual(["a", "b", "c"]);
+  expect(out.unread).toBe(false);
+  expect(out.auto).toBe(false);
+  expect(el.textContent).not.toContain("band");
+});
+
+test("Asset (quiet): saaman ki photo (not_slip) ko na-padhi slip nahi ginte", async () => {
+  mockAns = { m: { success: false, not_slip: true, message: "slip nahi" } };
+  await show(<Box urls={["m"]} quiet />);
+  expect(mockPost).toHaveLength(1);
+  expect(out.unread).toBe(false);
 });
 
 test("In aur Out dono ka link; jagah na ho to likha aaye, duty chalu ho to link nahi", async () => {

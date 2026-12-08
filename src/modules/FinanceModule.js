@@ -29,6 +29,7 @@ import PartyChargeModal from "./tabs/PartyChargeModal";
 import LoanRegisterModal from "./tabs/LoanRegisterModal";
 import { cld } from "../utils/cloudinary";
 import uploadManager from "../utils/uploadManager";
+import { slipReadOn, slipReadOff } from "../utils/slipRead";
 import { billDetailText } from "../utils/billDetailText";
 import { loadPartyCategories, defaultCategories, partyCategoryKeys, catLabel, selectionToPayload } from "../utils/partyCategories";
 
@@ -1629,6 +1630,9 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
   const [peActual,setPeActual]=useState("");
   const [peSlip,setPeSlip]=useState({busy:false,msg:"",err:false});
   const peSlipRef=useRef(null);
+  // Slip padhna (AI) premium — band company me "Slip ki photo se bharo" ki poori patti hi nahi (lines haath se).
+  const [peSlipOffSeen,setPeSlipOffSeen]=useState(false);   // server ne SLIP_READ_OFF kaha
+  const peSlipOn=!peSlipOffSeen&&slipReadOn();
   const peLive=peLines.filter(l=>String(l.material||"").trim()&&Number(l.qty)>0);
   const peTotal=Math.round(peLive.reduce((a,l)=>a+(Number(l.qty)||0)*(Number(l.rate)||0),0)*100)/100;
   const peMat=type==="Petty Cash Expense"&&peTab==="material";
@@ -2938,7 +2942,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
           {peMat&&(
             <div style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,padding:"12px 14px",marginBottom:12}}>
               {/* Dukaan ki parchi ki photo → line apne aap (mobile wala hi POST /wallets/read-slip) */}
-              <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
+              {peSlipOn&&(<div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
                 <input ref={peSlipRef} type="file" accept="image/*" style={{display:"none"}} onChange={e=>{
                   const file=e.target.files&&e.target.files[0]; e.target.value=""; if(!file) return;
                   setPeSlip({busy:true,msg:t("fin_pe.slip_uploading"),err:false});
@@ -2947,6 +2951,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                     onDone:async(url)=>{
                       setPeSlip({busy:true,msg:t("fin_pe.slip_reading"),err:false});
                       const r=await api.post("/wallets/read-slip",{photo_url:url}).catch(()=>null);
+                      if(slipReadOff(r)){setPeSlipOffSeen(true);setPeSlip({busy:false,msg:"",err:false});return;}
                       if(!r||!r.success||!r.data){setPeSlip({busy:false,msg:(r&&r.message)||t("fin_pe.slip_unread"),err:true});return;}
                       const items=(r.data.items||[]).map((it,i)=>{const m=it.match||{};return {k:Date.now()+i,
                         material:m.material_id?m.material_name:(it.name||it.text||""),material_id:m.material_id||null,
@@ -2964,7 +2969,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                   {t("fin_pe.slip_btn")}
                 </button>
                 <span style={{fontSize:11.5,color:peSlip.err?T.red:T.t3,flex:1,minWidth:180}}>{peSlip.msg||t("fin_pe.slip_help")}</span>
-              </div>
+              </div>)}
               <div style={{display:"grid",gridTemplateColumns:"minmax(0,2.4fr) 80px 90px 100px 100px 28px",gap:6,alignItems:"center",fontSize:10.5,fontWeight:700,color:T.t4,textTransform:"uppercase",marginBottom:4}}>
                 <span>{t("fin_pe.c_mat")}</span><span>{t("fin_pe.c_qty")}</span><span>{t("fin_pe.c_unit")}</span><span>{t("fin_pe.c_rate")}</span><span style={{textAlign:"right"}}>{t("fin_pe.c_amt")}</span><span/>
               </div>

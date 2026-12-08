@@ -23,6 +23,7 @@ import { cld } from "../utils/cloudinary";
 import { loadPhotoPolicy, policyFor, fileInputProps } from "../utils/photoPolicy";
 import { darjRowSuffix, darjWhen } from "../utils/darjTime";
 import { fetchEditMode, editUi, saveWithEditRule } from "../utils/entryEdit";
+import { slipReadOn, slipReadOff } from "../utils/slipRead";
 
 // ── ICONS ─────────────────────────────────────────────────────────
 const Ic = ({ d, size = 18, color = "currentColor", sw = 1.8, fill = "none" }) => (
@@ -866,6 +867,10 @@ export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors,
   const [slipBusy, setSlipBusy] = useState(false);
   const [slipMsg, setSlipMsg] = useState(null);
   const [slipRead, setSlipRead] = useState(null);   // AI ne parchi se kya padha
+  // Slip padhna (AI) premium — band company me "Padho" button hi nahi, photo sirf judti hai.
+  const [slipOffSeen, setSlipOffSeen] = useState(false);   // server ne SLIP_READ_OFF kaha
+  const slipOn = !slipOffSeen && slipReadOn();
+  const [slipUnreadUrl, setSlipUnreadUrl] = useState("");  // is photo ko padhne dabaya aur nahi padhi
 
   const upd = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
@@ -875,7 +880,7 @@ export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors,
     // Office se cash entry aksar company ke paise ki hoti hai — default "company";
     // apne wallet se diya ho to wahi select karo (MCH-13).
     setF({ filled_at: nowLocal(), payment_mode: "credit", cash_source: "company", fuel_type: "diesel" });
-    setError("");
+    setError(""); setSlipUnreadUrl("");
   }, [open]);
 
   const pickPhoto = async (e) => {
@@ -932,11 +937,15 @@ export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors,
   // "sach" ban jaata. Yahan jo dikhta hai wo bas ek jhalak hai.
   const readSlip = async () => {
     if (!f.photo_url) return;
-    setSlipBusy(true); setSlipMsg(null);
+    const url = f.photo_url;
+    setSlipBusy(true); setSlipMsg(null); setSlipUnreadUrl("");
     try {
-      const r = await api.post("/fuel/parse-slip", { photo_url: f.photo_url });
-      if (!r || !r.success) {
+      const r = await api.post("/fuel/parse-slip", { photo_url: url });
+      if (slipReadOff(r)) {
+        setSlipOffSeen(true);   // company me Slip padhna (AI) band — haath se bharo, flag nahi
+      } else if (!r || !r.success) {
         setSlipMsg({ bad: true, title: (r && r.message) || "Parchi padhi nahi ja saki" });
+        setSlipUnreadUrl(url);
       } else {
         const d = r.data.read || {};
         setSlipRead(d);
@@ -961,6 +970,7 @@ export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors,
       }
     } catch (e) {
       setSlipMsg({ bad: true, title: (e && e.message) || "Network error" });
+      setSlipUnreadUrl(url);
     }
     setSlipBusy(false);
   };
@@ -1026,6 +1036,8 @@ export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors,
           slip_no: f.slip_no || null,
           slip_photo_url: f.photo_url || null,
           slip_read: slipRead || null,
+          // Padho dabaya, parchi nahi padhi (aur photo wahi hai) → Flag Center me "Slip"
+          ...(slipOn && slipUnreadUrl && slipUnreadUrl === f.photo_url ? { slip_unread: ["parchi"] } : {}),
           meter_reading: f.meter_reading ? parseFloat(f.meter_reading) : null,
           meter_missing_reason: f.meter_missing ? (f.meter_missing_reason || null) : null,
           payment_mode: f.payment_mode || "credit",
@@ -1270,7 +1282,7 @@ export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors,
           {/* Parchi ab sirf ek file nahi rahegi — usme se litre, rate aur total
               padh kar aapke type kiye hue se milaya jaata hai. Button ke peeche
               hai kyunki har baar padhne ka paisa lagta hai. */}
-          {!isIssue && f.photo_url && (
+          {!isIssue && f.photo_url && slipOn && (
             <div style={{ marginTop: 9 }}>
               <button type="button" onClick={readSlip} disabled={slipBusy}
                 style={{ padding: "7px 13px", borderRadius: 7, cursor: slipBusy ? "default" : "pointer",
@@ -1284,7 +1296,7 @@ export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors,
             </div>
           )}
 
-          {slipMsg && (
+          {slipOn && slipMsg && (
             <div style={{ marginTop: 9, padding: "9px 12px", borderRadius: 7, fontSize: 11.5,
               background: slipMsg.bad ? T.redL : slipMsg.warn ? T.ambL : T.grnL,
               border: "1px solid " + (slipMsg.bad ? T.red : slipMsg.warn ? T.amb : T.grn) }}>

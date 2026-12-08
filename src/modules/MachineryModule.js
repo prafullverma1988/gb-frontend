@@ -27,6 +27,7 @@ import { can, canAny, canEntry, currentUser } from "../utils/perms";
 import { canApproveAction } from "../utils/approvalAuthority";
 import { cld } from "../utils/cloudinary";
 import { darjRowSuffix, darjDetailLine } from "../utils/darjTime";
+import { slipReadOn, slipReadOff } from "../utils/slipRead";
 // Server samay UTC me deta hai (9 Oct 2026 se fuel / sensor bhi) — dikhao
 // phone/browser ki apni ghadi me. Kachcha string kaatne se UTC dikhta tha.
 const localDT = (v) => {
@@ -1261,6 +1262,9 @@ function ServiceForm({ open, onClose, onSaved, machine, parties, existing, templ
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);   // M4 — bill padha ja raha hai
   const [bill, setBill] = useState(null);          // padhne ka natija + warnings
+  // Slip padhna (AI) premium — band company me "bill se bharo" button hi nahi, photo sirf judti hai.
+  const [billOffSeen, setBillOffSeen] = useState(false);   // server ne SLIP_READ_OFF kaha
+  const billReadOn = !billOffSeen && slipReadOn();
   const upd = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const updItem = (i, k, v) => setItems((p) => p.map((it, n) => (n === i ? { ...it, [k]: v } : it)));
 
@@ -1273,7 +1277,8 @@ function ServiceForm({ open, onClose, onSaved, machine, parties, existing, templ
     try {
       const r = await api.post("/machinery/service/parse-bill",
         { photo_url: f.photo_url, equipment_id: machine && machine.id });
-      if (!r || !r.success) { setBill({ failed: true, message: (r && r.message) || "Bill padha nahi ja saka" }); }
+      if (slipReadOff(r)) setBillOffSeen(true);   // company me Slip padhna (AI) band — haath se bharo
+      else if (!r || !r.success) { setBill({ failed: true, message: (r && r.message) || "Bill padha nahi ja saka" }); }
       else {
         const d = r.data.draft || {};
         // Jo aadmi ne khud likh diya hai use mat chheddo — sirf khaali khaane
@@ -1348,6 +1353,8 @@ function ServiceForm({ open, onClose, onSaved, machine, parties, existing, templ
       invoice_no: f.invoice_no || null, note: f.note || null,
       photo_url: f.photo_url || null,
       items: liveItems,
+      // Bill padhne dabaya aur nahi padha (photo badli to bill null) → Flag Center me "Slip"
+      ...(billReadOn && bill && bill.failed && f.photo_url ? { slip_unread: ["bill"] } : {}),
     };
     setBusy(true);
     try {
@@ -1444,7 +1451,7 @@ function ServiceForm({ open, onClose, onSaved, machine, parties, existing, templ
 
           {/* M4 — bill se bharo. Button photo lagne ke BAAD hi aata hai, aur
               apne aap nahi chalta: har baar padhne ka paisa lagta hai. */}
-          {f.photo_url && (
+          {f.photo_url && billReadOn && (
             <div style={{ marginTop: 10 }}>
               <button type="button" onClick={readBill} disabled={reading}
                 style={{ padding: "8px 14px", borderRadius: 8, border: "1.5px solid " + T.ind,
@@ -1458,7 +1465,7 @@ function ServiceForm({ open, onClose, onSaved, machine, parties, existing, templ
             </div>
           )}
 
-          {bill && (
+          {bill && billReadOn && (
             <div style={{ marginTop: 10, padding: "10px 13px", borderRadius: 8, fontSize: 11.5,
                           background: bill.failed ? T.redL : bill.confidence === "high" ? T.grnL : T.ambL,
                           border: "1px solid " + (bill.failed ? T.red : bill.confidence === "high" ? T.grn : T.amb),

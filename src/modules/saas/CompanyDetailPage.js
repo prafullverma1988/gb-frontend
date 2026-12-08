@@ -303,7 +303,8 @@ function ModAccessRow({ m, saving, onToggle, last }) {
       <div style={{ flex:1 }}>
         <div style={{ display:"flex", alignItems:"center", gap:7 }}>
           <span style={{ fontSize:13, fontWeight:600, color: m.is_enabled ? T.t1 : T.t3 }}>{m.label}</span>
-          <Badge text={m.tier} color={isCore ? T.grn : T.amb}/>
+          {/* Premium (jaise Slip padhna (AI)) = alag se bikne wala — neela, Standard ke amber se alag */}
+          <Badge text={m.tier} tone={m.tier === "Premium" ? "info" : undefined} color={isCore ? T.grn : T.amb}/>
           {isCore && <span style={{ fontSize:11, color:T.t4 }}>-- locked</span>}
         </div>
       </div>
