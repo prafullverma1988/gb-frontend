@@ -6,6 +6,7 @@ import { t } from "../../i18n";
 import { canSeeFinancials, can, canAny, canEntry } from "../../utils/perms";
 import { todayISO } from "../../utils/today";
 import { cld } from "../../utils/cloudinary";
+import ProjectDashboard from "./ProjectDashboard";
 
 /* ────────────────────────────────────────────────────────────────────
    Project Overview — mirrors the company dashboard's depth at the
@@ -14,10 +15,8 @@ import { cld } from "../../utils/cloudinary";
    the individual tabs use, so the numbers stay in sync.
    ──────────────────────────────────────────────────────────────────── */
 
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 // Canonical money direction (matches FinanceModule TYPE_META).
 const IN_TYPES  = ["receipt","sales_invoice","material_return"];
-const OUT_TYPES = ["payment","material_purchase","site_expense","party_payment","subcon_expense","wallet_payment"];
 const num = (v)=>Number(v)||0;
 // Site photo ke dabbe — pehchaan sthir id, t() sirf button ke label par.
 // Pehle t() ka jawab hi object ki key thi: Hindi me "पिछले हफ़्ते" wali key thi
@@ -36,70 +35,6 @@ const MR_STAGE_RULES = [
   ["Approved",  (ms,rs)=>rs.includes("approve")],
   ["Requested", ()=>true],
 ];
-
-/* ── Self-contained charts (no shared chart deps — keeps the tab portable) ── */
-function DonutChart({slices, size=118, r=40, inner=24}){
-  const cx=size/2, cy=size/2;
-  const valid=(slices||[]).filter(s=>s.value>0);
-  if(!valid.length) return (
-    <div style={{width:size,height:size,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",color:T.t4,fontSize:10.5,border:`1.5px dashed ${T.b2}`,borderRadius:"50%",gap:4}}>
-      <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={T.t4} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 11-9-9v9z"/><path d="M21 12a9 9 0 00-9-9v9h9z"/></svg>
-      <span style={{fontWeight:600}}>{t("overview.no_spend_yet")}</span>
-    </div>
-  );
-  const total=valid.reduce((s,sl)=>s+sl.value,0)||1;
-  const toRad=d=>d*Math.PI/180;
-  const arc=(a,b,oR,iR)=>{
-    const s={x:cx+oR*Math.cos(toRad(a)),y:cy+oR*Math.sin(toRad(a))};
-    const e={x:cx+oR*Math.cos(toRad(b)),y:cy+oR*Math.sin(toRad(b))};
-    const si={x:cx+iR*Math.cos(toRad(b)),y:cy+iR*Math.sin(toRad(b))};
-    const ei={x:cx+iR*Math.cos(toRad(a)),y:cy+iR*Math.sin(toRad(a))};
-    const lg=(b-a)>180?1:0;
-    return `M ${s.x} ${s.y} A ${oR} ${oR} 0 ${lg} 1 ${e.x} ${e.y} L ${si.x} ${si.y} A ${iR} ${iR} 0 ${lg} 0 ${ei.x} ${ei.y} Z`;
-  };
-  let cum=-90;
-  return(
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      {valid.map((sl,i)=>{const deg=(sl.value/total)*360;const a=cum;cum+=deg;return <path key={i} d={arc(a,cum-0.6,r,inner)} fill={sl.color} opacity={0.92}/>;})}
-      <circle cx={cx} cy={cy} r={inner-1} fill={T.surface}/>
-    </svg>
-  );
-}
-
-function CashBars({data, height=160}){
-  if(!data||!data.length) return (
-    <div style={{padding:"40px 16px",textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:8}}>
-      <div style={{width:38,height:38,borderRadius:"50%",border:`1.5px dashed ${T.b2}`,display:"flex",alignItems:"center",justifyContent:"center"}}>
-        <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={T.t4} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V10M18 20V4M6 20v-6"/></svg>
-      </div>
-      <div style={{fontSize:11.5,color:T.t3,fontWeight:600}}>{t("app.no_transactions_yet")}</div>
-      <div style={{fontSize:10.5,color:T.t4}}>{t("overview.money_in_out_will_chart_here")}</div>
-    </div>
-  );
-  const n=data.length;
-  const maxV=Math.max(...data.map(d=>Math.max(d.sales,d.expense)),1);
-  // Widen bars + gaps when there are few months so the chart fills the panel
-  // instead of rendering as a thin sliver (and so it never over-stretches).
-  const bW = n<=2?40 : n<=4?28 : 20; const gap=8; const groupGap = n<=2?70 : n<=4?44 : 28;
-  const W=n*(bW*2+gap+groupGap)+20;
-  const pad={top:16,bottom:22,left:8,right:8}; const cH=height-pad.top-pad.bottom;
-  const sy=v=>pad.top+cH-(v/maxV)*cH; const bH=v=>(v/maxV)*cH;
-  let x=pad.left+6;
-  return(
-    // Explicit height + preserveAspectRatio so the SVG can never balloon vertically.
-    <svg viewBox={`0 0 ${W} ${height}`} width="100%" height={height} preserveAspectRatio="xMidYMid meet" style={{overflow:"visible", display:"block"}}>
-      {[0,0.5,1].map((p,i)=>(<line key={i} x1={pad.left} y1={pad.top+cH*p} x2={W-pad.right} y2={pad.top+cH*p} stroke={T.b1} strokeWidth={0.8} strokeDasharray={p===0?"0":"3,3"}/>))}
-      {data.map((d,i)=>{
-        const x1=x, x2=x+bW+gap; const cxL=x+bW+gap/2; x+=bW*2+gap+groupGap;
-        return(<g key={i}>
-          {d.sales>0   && <rect x={x1} y={sy(d.sales)}   width={bW} height={bH(d.sales)}   rx={3} fill={T.grn} opacity={0.85}/>}
-          {d.expense>0 && <rect x={x2} y={sy(d.expense)} width={bW} height={bH(d.expense)} rx={3} fill={T.red} opacity={0.8}/>}
-          <text x={cxL} y={height-5} textAnchor="middle" fontSize={9} fill={T.t4} fontFamily="'Segoe UI',sans-serif">{d.month}</text>
-        </g>);
-      })}
-    </svg>
-  );
-}
 
 /* ── Main task ka haal (A5, 16 Oct 2026) — Site Pulse ki patti wale hi task
    (server apne aap sahi level par utarta hai; prefix = upar ki chhoti line).
@@ -186,7 +121,6 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
   // Client sirf button chhupata hai — asli rok backend par hai.
   const [mCan, setMCan] = useState(false);
   const canRemove = (m) => mCan || !!m?.can_remove;
-  const [pnl, setPnl]     = useState(null); // accrual P&L for this project (shared /finance/project-pnl formula)
   const [pipe, setPipe]   = useState(null); // tender site: is site ki pipeline ka MB-progress
   const [loading, setLoading] = useState(true);
 
@@ -216,9 +150,7 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
       canMat ? api.get(`/procurement/mrs?project_id=${pid}`).catch(()=>null) : skip,
       canTeam ? api.get(`/projects/${pid}/workforce`).catch(()=>null) : skip,
       canFin ? api.get(`/finance/payment-requests?project_id=${pid}`).catch(()=>null) : skip,
-      // "Financial Reports" ke bina ye 403 dega — maangte hi nahi.
-      canPnl ? api.get(`/finance/project-pnl?project_id=${pid}`).catch(()=>null) : skip,
-    ]).then(([t,tk,m,wf,pr,pl])=>{
+    ]).then(([t,tk,m,wf,pr])=>{
       if(!alive) return;
       if(t?.success)  setTxns(t.data||[]);
       if(tk?.success) setTasks((tk.data||[]).filter(x=>!String(x.task_no||"").startsWith("TODO-")));
@@ -228,7 +160,6 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
         setTeam(Array.isArray(d)?d:[...(d?.company||[]),...(d?.subcon||[]),...(d?.vendor||[])]);
       }
       if(pr?.success) setPayReqs(pr.data||[]);
-      if(pl?.success) setPnl(pl.data?.items?.[0]||null);
     }).finally(()=>{ if(alive) setLoading(false); });
     // Separate from the Promise.all above so a slow media list never holds up
     // the KPI row.
@@ -267,29 +198,11 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
   const mediaShown = mediaBuckets[mBucket]||[];
 
   /* ── FINANCE derivations ── */
+  // Finance view ka paisa ab ProjectDashboard (server) se — yahan sirf neeche ki do list.
   const fin = useMemo(()=>{
-    const isIn=t=>IN_TYPES.includes(t.type), isOut=t=>OUT_TYPES.includes(t.type);
-    const received=txns.filter(isIn).reduce((s,t)=>s+num(t.amount),0);
-    const spent=txns.filter(isOut).reduce((s,t)=>s+num(t.amount),0);
-    const bm={};
-    txns.forEach(t=>{
-      const k=String(t.date||"").slice(0,7); if(!k) return;
-      if(!bm[k]) bm[k]={in:0,out:0};
-      if(isIn(t)) bm[k].in+=num(t.amount); else if(isOut(t)) bm[k].out+=num(t.amount);
-    });
-    const bars=Object.keys(bm).sort().slice(-6).map(k=>({month:MONTHS[Number(k.split("-")[1])-1]||k, sales:bm[k].in, expense:bm[k].out}));
-    const cat=(keys)=>txns.filter(t=>keys.includes(t.type)).reduce((s,t)=>s+num(t.amount),0);
-    const slices=[
-      {label:t("common.material_purchase"), value:cat(["material_purchase"]),       color:T.blu},
-      {label:t("app.sub_contractor"),    value:cat(["subcon_expense"]),          color:T.pur},
-      {label:t("overview.labour_payments"), value:cat(["payment","party_payment"]), color:T.grn},
-      {label:t("common.site_expense"),      value:cat(["site_expense"]),            color:T.amb},
-      {label:t("overview.other_wallet"),    value:cat(["wallet_payment"]),          color:T.slt},
-    ].filter(s=>s.value>0);
     const recent=[...txns].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,6);
     const pendingPay=payReqs.filter(p=>["pending","approved"].includes(String(p.status||"").toLowerCase()));
-    const payable=pendingPay.reduce((s,p)=>s+num(p.amount),0);
-    return {received, spent, bars, slices, recent, pendingPay, payable};
+    return {recent, pendingPay};
   },[txns, payReqs]);
 
   /* ── OPERATIONS derivations ── */
@@ -327,17 +240,6 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
   const stageLabel = { Requested:t("overview.requested"), Approved:t("common.approved"), Ordered:t("common.ordered"),
     Received:t("common.received"), Used:t("common.used"), Rejected:t("common.rejected"), Closed:t("common.closed") };
 
-  // Spent = project ki laagat (projectPnl ka cost) — Projects list/card aur
-  // Dashboard wala hi aankda (PRJ-14). pnl sabse taaza; list se aaya
-  // proj.expense bhi wahi hai, aur 0 ho to 0 hi dikhe (pehle `||` se txn ka
-  // jod aa jaata tha). Pulse/Approvals se khule project me expense hota hi
-  // nahi — sirf tab txn ka jod.
-  const spentAmt = pnl ? num(pnl.cost) : (proj?.expense != null ? num(proj.expense) : fin.spent);
-  const margin = num(proj?.boq) - spentAmt;
-  // Server ne BOQ (Budget VIEW nahi) ya laagat (Financial Reports VIEW nahi) null bheji — "—".
-  const boqHidden = !!proj?._raw && proj._raw.boq_value === null;
-  const spentHidden = !pnl && !!proj?._raw && proj._raw.spent === null;
-  const signed = (n)=>`${n<0?"−":""}₹${fmt(Math.abs(n))}`; // clean ±₹ display
   // Asli end_date ("YYYY-MM-DD") se — pehle card ka "May 2027" (proj.end) padha
   // jaata tha, jo Chrome me 1 May ban jaata (KEWAL SAHU 254 ki jagah 230 din,
   // Safari me NaN). Din = aaj ki local aadhi-raat se end_date ki aadhi-raat tak
@@ -351,7 +253,6 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
     daysLeft = dl<0 ? t("overview.days_over", { n: Math.abs(dl) }) : String(dl);
     daysNote = t("overview.till_date", { date: end.toLocaleDateString("en-IN",{month:"short",year:"numeric"}) });
   }
-  const expTotal = fin.slices.reduce((s,e)=>s+e.value,0);
 
   /* ── Toggle switch ── */
   const Switch=(
@@ -569,85 +470,12 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
 
       {/* ══════════════════ FINANCE ══════════════════ */}
       {view==="finance" && showFinance && (<>
-        {/* KPI row — Fin Activity / Finance VIEW. BOQ = Budget VIEW, laagat = Financial
-            Reports VIEW (server null bhejta hai to "—"). */}
-        {canFin && <div style={{display:"grid", gridTemplateColumns:"repeat(6,1fr)", gap:10}}>
-          <Stat label={t("app.boq_value")}   value={boqHidden?"—":`₹${fmt(num(proj?.boq))}`}        note="Total contract"      color={T.slt}/>
-          <Stat label={t("common.received")}    value={`₹${fmt(fin.received)}`}          note={num(proj?.boq)?`${Math.round(fin.received/num(proj.boq)*100)}% of BOQ`:"Money in"} color={T.grn}/>
-          <Stat label={t("app.spent")}       value={spentHidden?"—":signed(spentAmt)} note={!spentHidden&&num(proj?.boq)?`${Math.round(spentAmt/num(proj.boq)*100)}% utilised`:"Money out"} color={T.amb}/>
-          <Stat label={t("common.margin")}      value={(boqHidden||spentHidden)?"—":signed(margin)}                  note={!(boqHidden||spentHidden)&&num(proj?.boq)?`${Math.round(margin/num(proj.boq)*100)}% buffer`:""} color={margin>=0?T.grn:T.red}/>
-          <Stat label={t("overview.receivable")}  value={boqHidden?"—":`₹${fmt(Math.max(0,num(proj?.boq)-fin.received))}`} note="Yet to collect" color={T.blu}/>
-          <Stat label={t("payroll.payable")}     value={`₹${fmt(fin.payable)}`}           note={`${fin.pendingPay.length} request${fin.pendingPay.length===1?"":"s"}`} color={fin.payable?T.red:T.grn}/>
-        </div>}
-
-        {/* Project P&L (invoice-basis) — actual profit/loss, distinct from BOQ "Margin" above.
-            Numbers come from /finance/project-pnl (same shared formula as the Sahayak bot). */}
-        {pnl && (
-          <Panel>
-            <PHead title={t("overview.project_p_l_invoice_basis")} action={
-              <Pill label={pnl.pnl>=0?t("overview.profit_labh"):t("overview.loss_haani")} c={pnl.pnl>=0?T.grn:T.red} bg={pnl.pnl>=0?T.grnL:T.redL}/>
-            }/>
-            <div style={{display:"flex",alignItems:"center",padding:"14px 16px",gap:16,flexWrap:"wrap"}}>
-              <div style={{minWidth:120}}>
-                <div style={{fontSize:10.5,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",fontWeight:600}}>{t("overview.revenue_invoiced")}</div>
-                <div style={{fontSize:18,fontWeight:800,color:T.grn,marginTop:3}}>₹{fmt(num(pnl.revenue))}</div>
-              </div>
-              <div style={{fontSize:18,color:T.t4,fontWeight:600}}>−</div>
-              <div style={{minWidth:120}}>
-                <div style={{fontSize:10.5,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",fontWeight:600}}>{t("finance.cost")}</div>
-                <div style={{fontSize:18,fontWeight:800,color:T.amb,marginTop:3}}>₹{fmt(num(pnl.cost))}</div>
-              </div>
-              <div style={{fontSize:18,color:T.t4,fontWeight:600}}>=</div>
-              <div style={{minWidth:130,background:pnl.pnl>=0?T.grnL:T.redL,borderRadius:8,padding:"7px 13px"}}>
-                <div style={{fontSize:10.5,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",fontWeight:600}}>{t("finance.net_p_l")}</div>
-                <div style={{fontSize:20,fontWeight:800,color:pnl.pnl>=0?T.grn:T.red,marginTop:2}}>{signed(num(pnl.pnl))}</div>
-              </div>
-              <div style={{flex:1,minWidth:200,fontSize:11,color:T.t4,lineHeight:1.55,alignSelf:"center"}}>
-               {t("overview.revenue_is_project_ki")} <b>invoice</b> {t("overview.kaam_ka_bill_cost_material_sub")} <b>{t("overview.isme_nahi")}</b> {t("overview.wo_cash_flow_hai_upar_wala")} <b>{t("overview.margin")}</b> {t("overview.alag_hai_wo_boq_spent")}
-              </div>
-            </div>
-          </Panel>
-        )}
-
-        {/* Cashflow + Expense breakdown — Fin Activity / Finance VIEW */}
-        {canFin && <div style={{display:"grid", gridTemplateColumns:"1.7fr 1fr", gap:14}}>
-          <Panel>
-            <PHead title={t("overview.cash_flow_monthly")} action={
-              <div style={{display:"flex", gap:12}}>
-                <span style={{fontSize:10.5}}><span style={{display:"inline-block",width:8,height:8,borderRadius:2,background:T.grn,marginRight:4}}/><span style={{color:T.t4}}>{t("overview.in")}</span></span>
-                <span style={{fontSize:10.5}}><span style={{display:"inline-block",width:8,height:8,borderRadius:2,background:T.red,marginRight:4}}/><span style={{color:T.t4}}>{t("overview.out")}</span></span>
-              </div>
-            }/>
-            <div style={{padding:"12px 15px"}}>
-              <CashBars data={fin.bars}/>
-              <div style={{display:"flex", justifyContent:"space-around", marginTop:10, paddingTop:10, borderTop:`1px solid ${T.b1}`}}>
-                <div style={{textAlign:"center"}}><div style={{fontSize:10, color:T.t4, textTransform:"uppercase", letterSpacing:".4px"}}>{t("common.received")}</div><div style={{fontSize:15, fontWeight:700, color:T.grn}}>₹{fmt(fin.received)}</div></div>
-                <div style={{textAlign:"center"}}><div style={{fontSize:10, color:T.t4, textTransform:"uppercase", letterSpacing:".4px"}}>{t("app.spent")}</div><div style={{fontSize:15, fontWeight:700, color:T.red}}>{spentHidden?"—":signed(spentAmt)}</div></div>
-                <div style={{textAlign:"center"}}><div style={{fontSize:10, color:T.t4, textTransform:"uppercase", letterSpacing:".4px"}}>{t("common.net")}</div><div style={{fontSize:15, fontWeight:700, color:fin.received-spentAmt>=0?T.blu:T.red}}>{spentHidden?"—":signed(fin.received-spentAmt)}</div></div>
-              </div>
-            </div>
-          </Panel>
-
-          <Panel>
-            <PHead title={t("app.expense_breakdown")} action={<span style={{fontSize:11, color:T.t4}}>{t("common.total_2")} <strong style={{color:T.t1}}>₹{fmt(expTotal)}</strong></span>}/>
-            <div style={{padding:"14px 15px", display:"flex", gap:14, alignItems:"center"}}>
-              <DonutChart slices={fin.slices}/>
-              <div style={{flex:1, minWidth:0}}>
-                {fin.slices.length===0
-                  ? <div style={{fontSize:12, color:T.t4}}>{loading?t("common.loading_2"):t("overview.no_expenses_recorded")}</div>
-                  : fin.slices.map((s,i)=>(
-                    <div key={i} style={{display:"flex", alignItems:"center", gap:7, marginBottom:7}}>
-                      <div style={{width:9, height:9, borderRadius:3, background:s.color, flexShrink:0}}/>
-                      <span style={{flex:1, fontSize:11.5, color:T.t2, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{s.label}</span>
-                      <span style={{fontSize:11.5, fontWeight:700, color:T.t1}}>₹{fmt(s.value)}</span>
-                      <span style={{fontSize:10, color:T.t4, width:30, textAlign:"right"}}>{Math.round(s.value/(expTotal||1)*100)}%</span>
-                    </div>
-                  ))
-                }
-              </div>
-            </div>
-          </Panel>
-        </div>}
+        {/* Project Dashboard (8 Dec 2026, Prafull) — contract, budget, kaam hua, invoice,
+            kharch ka bantwara, munafa, budget se upar. Server ka ek hisaab (utils/projectDashboard).
+            Purane tile browser me 1000 entry tak jodte the aur "Received" me invoice bhi gin lete the. */}
+        {canPnl
+          ? <ProjectDashboard projectId={proj?.id}/>
+          : <div style={{padding:"12px 14px", border:`1px dashed ${T.b1}`, borderRadius:10, fontSize:12.5, color:T.t3}}>{t("pdash.need_fin_reports")}</div>}
 
         {/* Recent transactions + payment requests — Fin Activity / Finance VIEW */}
         {canFin && <div style={{display:"grid", gridTemplateColumns:"1.3fr 1fr", gap:14}}>
