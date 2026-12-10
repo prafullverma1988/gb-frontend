@@ -47,6 +47,7 @@ const PREF_WORDS = {
   site_stock_block: "restrict usage transfer minus negative stock mark used rok limit मटेरियल स्टॉक रोक",
   po_mr_limit:      "restrict po limit purchase order mr se zyada rok पीओ रोक",
   low_stock_alert:  "low stock alert minimum min qty khatam notification स्टॉक अलर्ट",
+  site_low_stock_mr: "site low stock min stock library reorder mr link material used kam स्टॉक कम MR",
   budget_alert_pct: "budget overrun warning alert over budget project tender kharch zyada बजट अलर्ट",
   mr_estimate_limit: "material request restriction mr boq estimate quantity se zyada rok limit एस्टीमेट रोक",
   default_gst_pct:  "gst enabled default gst tax percent bill estimate 18 जीएसटी",
