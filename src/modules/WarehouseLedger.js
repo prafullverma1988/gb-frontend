@@ -61,7 +61,10 @@ const kindMeta = (k) => ({
   // Job Work (11 Oct 2026) — vendor ko bheja / wapas aaya (bana ya raw); naam server deta hai ("→ Job Work JW-001 (vendor)").
   jobwork_in:     { c: T.grn, label: t("jobwork.ledger_k_in") },
   jobwork_out:    { c: T.amb, label: t("jobwork.ledger_k_out") },
-  before:       { c: T.t3,  label: t("warehouse.ledger_k_before") },
+  // Type badla (TASK-29) — Asset se material bana (aaya) / material Asset me badla (gaya); naam server deta hai.
+  asset_in:       { c: T.grn, label: t("itc.ledger_k_in") },
+  asset_out:      { c: T.amb, label: t("itc.ledger_k_out") },
+  before:      { c: T.t3,  label: t("warehouse.ledger_k_before") },
 }[k] || { c: T.t3, label: k });
 
 // Ginti ki line ka poora haal: "Kharab 2 · Kabad 1 · Gum 1 · Nasht 0 · Zyada 0".

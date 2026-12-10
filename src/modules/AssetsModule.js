@@ -204,6 +204,8 @@ const sideText = (v, side) => {
   // Gum / kabad register se bahar jaate hain (kahin "pahunchte" nahi); mil gaya kahin se "aata" nahi.
   if (side === "to" && (v.type === "lost" || v.type === "scrap")) return { main: typeLabel(v.type), sub: "" };
   if (side === "from" && v.type === "found") return { main: typeLabel(v.type), sub: "" };
+  // Type badla (TASK-29): asset Store material se aaya / Store material me gaya — dusra sira Store ka register.
+  if (v.type === "converted") return { main: t(side === "from" ? "itc.side_from_material" : "itc.side_to_material"), sub: typeLabel(v.type) };
   return { main: "—", sub: "" };
 };
 // Ginti ki jagah — list aur drawer dono me ek hi shakl.
@@ -1309,8 +1311,122 @@ function ItemLog({ id, unit, version, onOpenVoucher }) {
   );
 }
 
-function ItemDrawer({ item, cats, canEdit, canDelete, onClose, onChanged, onOpenVoucher }) {
+// ════════════════════════════════════════════════════════════════
+// "Material me badlo" (TASK-29, 10 Dec 2026) — galti se material Asset ban kar
+// chadha. Store me naam / unit / Rack + wajah → request; Admin manzoori par
+// server (utils/itemTypeChange.js) store me pada poora qty Store material bana
+// deta hai aur asset hat jaata hai. Ulta ("Asset me badlo") WarehouseModule ke
+// material drawer me — apna alag code. zIndex Drawer (9998) ke upar.
+// ════════════════════════════════════════════════════════════════
+const ITC_REASON_MIN = 5;
+// Item ki khuli request + pichhla faisla; ver badle to dobara.
+function useAssetTypeChange(id, ver) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    if (!id) return undefined;
+    let alive = true;
+    api.get(`/assets/items/${id}/type-change`).catch(() => null).then((r) => { if (alive) setData(r && r.success ? r.data : null); });
+    return () => { alive = false; };
+  }, [id, ver]);
+  return data;
+}
+// Khuli request ya taaza faisla (ruka / namanzoor) — patti; kuch na ho to null.
+const hasAssetTypeChangeNote = (data) => !!data && (!!data.pending || ["failed", "rejected"].includes(((data.history || [])[0] || {}).status));
+export function AssetTypeChangeNote({ data }) {
+  if (!hasAssetTypeChangeNote(data)) return null;
+  const box = (bg, c, b, children) => (
+    <div style={{ fontSize: 11.5, lineHeight: 1.5, color: c, background: bg, border: `1px solid ${b}`, borderRadius: 8, padding: "7px 10px", margin: "8px 0" }}>{children}</div>
+  );
+  const p = data.pending;
+  if (p) {
+    return box(T.ambL, "#92400E", T.b1, <>
+      <div style={{ fontWeight: 700 }}>{t("itc.pending", { no: "ITC-" + p.id, by: p.requested_by_name || "—" })}</div>
+      {p.reason ? <div>{t("itc.pending_reason", { reason: p.reason })}</div> : null}
+    </>);
+  }
+  const last = data.history[0];
+  if (last.status === "failed") return box(T.redL, T.red, T.redL, t("itc.last_failed", { note: last.result_note || "—" }));
+  return box(T.surfaceB, T.t3, T.b1, t("itc.last_rejected", { note: last.result_note || "—" }));
+}
+// item = { id, name, spec, unit, in_store_qty }
+export function AssetTypeChangeModal({ item, onClose, onDone }) {
+  const [name, setName] = useState([item.name, item.spec].filter(Boolean).join(" "));
+  const [unit, setUnit] = useState(item.unit || "");
+  const [loc, setLoc] = useState("");
+  const qty = item.in_store_qty, label = [item.name, item.spec].filter(Boolean).join(" ");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
+
+  const send = async () => {
+    if (busy) return;
+    setErr("");
+    if (!name.trim()) { setErr(t("itc.err_name")); return; }
+    if (reason.trim().length < ITC_REASON_MIN) { setErr(t("itc.err_reason", { n: ITC_REASON_MIN })); return; }
+    setBusy(true);
+    const r = await api.post(`/assets/items/${item.id}/type-change`, { name: name.trim(), unit: unit.trim() || undefined, location: loc.trim() || undefined, reason: reason.trim() }).catch(() => null);
+    setBusy(false);
+    if (r && r.success) setDone(r.message || t("itc.sent"));
+    else setErr((r && r.message) || t("itc.fail"));
+  };
+  const close = () => { if (busy) return; if (done && onDone) onDone(); if (onClose) onClose(); };
+  const inp = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 7, border: `1.5px solid ${T.b1}`, fontSize: 12.5, outline: "none", fontFamily: "inherit" };
+  const lbl = { fontSize: 10.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", margin: "10px 0 4px" };
+  const btnS = (bg, c, b) => ({ padding: "8px 16px", borderRadius: 7, border: b ? `1px solid ${b}` : "none", background: bg, color: c, fontSize: 12.5, fontWeight: 700, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 });
+  return (
+    <>
+      <div onClick={close} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", zIndex: 10000 }}/>
+      <div role="dialog" aria-label={t("itc.title_a2m")} style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: "min(460px,94vw)", maxHeight: "90vh", overflowY: "auto",
+        background: T.surface, borderRadius: 12, zIndex: 10001, boxShadow: "0 20px 50px rgba(0,0,0,0.25)", fontFamily: "'Segoe UI',system-ui,sans-serif" }}>
+        <div style={{ padding: "14px 18px", borderBottom: `1px solid ${T.b1}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 14.5, fontWeight: 700, color: T.t1 }}>{t("itc.title_a2m")}</div>
+            <div style={{ fontSize: 11, color: T.t3, marginTop: 2 }}>{label}</div>
+          </div>
+          <button onClick={close} aria-label={t("itc.close")} style={{ border: "none", background: "none", fontSize: 18, color: T.t3, cursor: "pointer" }}>×</button>
+        </div>
+        <div style={{ padding: "12px 18px 16px" }}>
+          {done ? (
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: T.grn, padding: "10px 0", lineHeight: 1.5 }}>{done}</div>
+          ) : (<>
+            <div style={{ fontSize: 11.5, color: T.t3, lineHeight: 1.5 }}>{t("itc.what_a2m")}</div>
+            <div style={lbl}>{t("itc.moves_label")}</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: T.t1 }}>{Number(qty || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 })} <span style={{ fontSize: 11, fontWeight: 500, color: T.t3 }}>{item.unit || ""}</span></div>
+            <div style={lbl}>{t("itc.mat_name")}</div>
+            <input value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} maxLength={200} style={inp}/>
+            <div style={{ fontSize: 10.5, color: T.t4, marginTop: 3 }}>{t("itc.mat_name_hint")}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div><div style={lbl}>{t("itc.unit")}</div>
+                <input value={unit} onChange={(e) => { setUnit(e.target.value); setErr(""); }} maxLength={30} style={inp}/></div>
+              <div><div style={lbl}>{t("itc.location")}</div>
+                <input value={loc} onChange={(e) => setLoc(e.target.value)} maxLength={100} style={inp}/></div>
+            </div>
+            <div style={lbl}>{t("itc.reason")}</div>
+            <textarea value={reason} onChange={(e) => { setReason(e.target.value); setErr(""); }} maxLength={500}
+              placeholder={t("itc.reason_ph_a2m")} style={{ ...inp, minHeight: 64, resize: "vertical" }}/>
+            <div style={{ fontSize: 11.5, color: "#92400E", background: T.ambL, borderRadius: 7, padding: "7px 10px", marginTop: 10, lineHeight: 1.45 }}>{t("itc.note_approval")}</div>
+            {err ? <div role="alert" style={{ fontSize: 11.5, color: T.red, background: T.redL, borderRadius: 7, padding: "7px 10px", marginTop: 8, lineHeight: 1.45 }}>{err}</div> : null}
+          </>)}
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+            {done ? <button onClick={close} style={btnS(T.blu, "white")}>{t("itc.close")}</button> : (<>
+              <button onClick={close} style={btnS("white", T.t2, T.b2)}>{t("itc.cancel")}</button>
+              <button onClick={send} disabled={busy} style={btnS(T.blu, "white")}>{busy ? t("itc.sending") : t("itc.send")}</button>
+            </>)}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ItemDrawer({ item, cats, canEdit, canDelete, canTypeChange, onClose, onChanged, onOpenVoucher }) {
   const toast = useToast();
+  // "Material me badlo" (TASK-29) — galti se material asset ban kar chadha; request + Admin manzoori.
+  const [tcOpen, setTcOpen] = useState(false);
+  const [tcVer, setTcVer] = useState(0);
+  const tcOk = !!canTypeChange && !!item && item.tracking_mode !== "serialized" && !(item.is_active != null && !Number(item.is_active));
+  const tc = useAssetTypeChange(tcOk ? item.id : null, tcVer);
   const [tab, setTab] = useState("details");
   const [editing, setEditing] = useState(false);
   // Hatana (soft delete, 9 Oct 2026): sirf Assets ke Delete tick wale ko, wajah
@@ -1423,6 +1539,7 @@ function ItemDrawer({ item, cats, canEdit, canDelete, onClose, onChanged, onOpen
         : tab === "details" && (canEdit || canDelete)
           ? <><Btn ghost onClick={onClose}>{t("assets.close")}</Btn>
               {canDelete && <Btn ghost onClick={startDelete} style={{ color: T.red }}>{t("assets.item_del_btn")}</Btn>}
+              {tcOk && !(tc && tc.pending) && <Btn ghost onClick={() => setTcOpen(true)}>{t("itc.btn_a2m")}</Btn>}
               {canEdit && <Btn onClick={startEdit}>{t("assets.edit_item")}</Btn>}</>
           : <Btn ghost onClick={onClose}>{t("assets.close")}</Btn>}>
       {removed && (
@@ -1430,6 +1547,7 @@ function ItemDrawer({ item, cats, canEdit, canDelete, onClose, onChanged, onOpen
           by: item.deleted_by_name || "—", date: item.deleted_at ? fmtD(item.deleted_at) : "—", reason: item.delete_reason || "—" })}</Notice>
       )}
       {removed && error && <ErrBox>{error}</ErrBox>}
+      {tcOk && <AssetTypeChangeNote data={tc} />}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, padding: "10px 12px", background: T.surfaceB, border: `1px solid ${T.b1}`, borderRadius: 10, marginBottom: 14 }}>
         <KV k={t("assets.total")} v={fmtN(item.total_qty)} />
         <KV k={t("assets.in_store")} v={fmtN(item.in_store_qty)} />
@@ -1535,6 +1653,9 @@ function ItemDrawer({ item, cats, canEdit, canDelete, onClose, onChanged, onOpen
 
       {/* Poora log — kab kiske paas tha + har ghatna, tareekh ke filter ke saath (17 Oct 2026). */}
       {tab === "history" && <ItemLog id={id} unit={item.unit} version={logVersion} onOpenVoucher={onOpenVoucher} />}
+      {/* Drawer (zIndex 9998) ke upar; request gayi to drawer me "pending" — asset Admin manzoori par hi badlega */}
+      {tcOpen && <AssetTypeChangeModal item={{ id: item.id, name: item.name, spec: item.spec, unit: item.unit, in_store_qty: item.in_store_qty }}
+        onClose={() => setTcOpen(false)} onDone={() => setTcVer((v) => v + 1)} />}
     </Drawer>
   );
 }
@@ -2646,6 +2767,14 @@ function VoucherDrawer({ id, me, onClose, onChanged }) {
     try { saveBlob(await fetchBlob(`/assets/vouchers/${v.id}/challan`, t("assets.challan_failed")), `${v.voucher_no}.pdf`); }
     catch (e) { toast.error(e.message || t("assets.challan_failed")); }
   };
+  // Yaad dilao (TASK-30) — lene wale ko dobara ghanti; server 4 ghante me ek baar.
+  const doRemind = async () => {
+    setBusy(true);
+    const r = await api.post(`/assets/vouchers/${v.id}/remind`, {}).catch(() => null);
+    setBusy(false);
+    if (r && r.success) { toast.success(r.message || t("assets.remind_done")); load(); }
+    else toast.error((r && r.message) || t("assets.action_failed"));
+  };
 
   const f = sideText(v, "from"), to = sideText(v, "to");
   const showAccepted = v && v.status === "accepted";
@@ -2661,6 +2790,7 @@ function VoucherDrawer({ id, me, onClose, onChanged }) {
         <Btn ghost icon={IcDoc} onClick={doChallan}>{t("assets.challan")}</Btn>
         {vEditable && eeUi.show && <Btn ghost onClick={startEdit} disabled={eeUi.disabled || busy} title={eeUi.hint || undefined}>{eeUi.label}</Btn>}
         {v.can_cancel && <Btn ghost onClick={doCancel} disabled={busy} style={{ color: T.red }}>{t("assets.cancel_voucher")}</Btn>}
+        {v.can_remind && <Btn ghost onClick={doRemind} disabled={busy} style={{ color: T.ind }} title={t("assets.remind_hint", { h: v.remind_hours || 4 })}>{t("assets.remind_btn")}</Btn>}
         {v.can_accept && <Btn c={T.red} ghost onClick={() => { setMode("reject"); setError(""); }} style={{ color: T.red, borderColor: "#F1C2C6" }}>{t("assets.reject")}</Btn>}
         {v.can_accept && <Btn c={T.grn} icon={IcChk} onClick={startAccept}>{t("assets.accept")}</Btn>}
       </>;
@@ -2676,7 +2806,12 @@ function VoucherDrawer({ id, me, onClose, onChanged }) {
       {v && (
         <>
           {v.status === "pending" && (
-            <Notice tone="warn">{v.can_accept ? t("assets.pending_you_accept") : t("assets.pending_note", { name: v.to_warehouse_id ? (v.to_warehouse_name || t("assets.warehouse")) : (v.to_custodian_name || "—") })}</Notice>
+            <Notice tone="warn">
+              {v.can_accept ? t("assets.pending_you_accept") : t("assets.pending_note", { name: v.to_warehouse_id ? (v.to_warehouse_name || t("assets.warehouse")) : (v.to_custodian_name || "—") })}
+              {/* Kitne din se, aur aakhri yaad kab (TASK-30) */}
+              {pendingDaysOf(v) != null && <span data-testid="voucher-pending-age"> · {pendingAge(pendingDaysOf(v))}</span>}
+              {v.last_reminded_at && <span> · {t("assets.last_reminded", { time: darjWhen(v.last_reminded_at) })}</span>}
+            </Notice>
           )}
           {v.status === "rejected" && <Notice tone="warn">{t("assets.rejected_note", { reason: v.reject_reason || "—" })}</Notice>}
           {v.status === "cancelled" && <Notice>{t("assets.cancelled_note")}</Notice>}
@@ -3629,25 +3764,63 @@ function RepairForm({ open, kind, meta, pickers, me, canAll, onClose, onSaved })
 // ══════════════════════════════════════════════════════════════════
 // MOVEMENTS — voucher log
 // ══════════════════════════════════════════════════════════════════
-function MovementsTab({ refreshKey, meta, pickers, canCreate, onIssue, onTransfer, onReturn, onRepairOut, onRepairIn, onOpenVoucher }) {
-  const [fl, setFl] = useState({ type: "", status: "", project_id: "", warehouse_id: "", from: "", to: "", for_me: "" });
+// Issue History (TASK-30, 10 Dec 2026): itne din se zyada pending = der ho rahi
+// hai (server ka STALE_DAYS bhi 2; summary.stale_days se aata hai).
+const STALE_DAYS = 2;
+// "3 din se pending" / "Aaj se pending" — list me server ka days_pending.
+const pendingAge = (days) => (N(days) ? t("assets.pending_age", { n: N(days) }) : t("assets.pending_today"));
+// Drawer me: bhejne ke din (IST) se aaj tak.
+const pendingDaysOf = (v) => {
+  const ms = v && v.created_at ? new Date(v.created_at).getTime() : NaN;
+  if (!Number.isFinite(ms)) return null;
+  const ist = (x) => { const d = new Date(x + 330 * 60000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
+  return Math.max(0, Math.round((ist(Date.now()) - ist(ms)) / 864e5));
+};
+const MOVE_FL = { type: "", status: "", project_id: "", warehouse_id: "", from: "", to: "", for_me: "", by_me: "", stale: "" };
+
+export function MovementsTab({ refreshKey, meta, pickers, canCreate, onIssue, onTransfer, onReturn, onRepairOut, onRepairIn, onOpenVoucher }) {
+  // Clear sab hataata hai — for_me / by_me / stale bhi (pehle for_me reh jaata tha).
+  const [fl, setFl] = useState(MOVE_FL);
   const [rows, setRows] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [next, setNext] = useState(null);          // page.next_before
+  const [more, setMore] = useState(false);
   const upd = (k, v) => setFl((p) => ({ ...p, [k]: v }));
+  // Bina type ke GRN Movements me nahi (apna tab hai) — server ko bhi yahi
+  // batao, taaki ginti (summary) aur page list se mile.
+  const query = (extra) => `/assets/vouchers?${qs({ ...fl, no_grn: fl.type ? "" : 1, limit: 300, ...extra })}`;
+  const dropGrn = (list) => (fl.type ? list : list.filter((v) => v.type !== "grn"));
 
   useEffect(() => {
     let alive = true;
-    setRows(null);
-    api.get(`/assets/vouchers?${qs({ ...fl, limit: 300 })}`).then((r) => {
+    setRows(null); setNext(null);
+    api.get(query({ summary: 1 })).then((r) => {
       if (!alive) return;
       const list = r && r.success ? r.data || [] : [];
-      setRows(fl.type ? list : list.filter((v) => v.type !== "grn"));
+      setRows(dropGrn(list));
+      setSummary(r && r.success ? r.summary || null : null);
+      setNext(r && r.page && r.page.has_more ? r.page.next_before : null);
     }).catch(() => { if (alive) setRows([]); });
     return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fl, refreshKey]);
+  const loadMore = async () => {
+    if (!next || more) return;
+    setMore(true);
+    const r = await api.get(query({ before: next })).catch(() => null);
+    setMore(false);
+    if (!r || !r.success) return;
+    setRows((old) => [...(old || []), ...dropGrn(r.data || [])]);
+    setNext(r.page && r.page.has_more ? r.page.next_before : null);
+  };
+  const box = fl.for_me ? "for_me" : fl.by_me ? "by_me" : "";
+  const anyFilter = Object.keys(MOVE_FL).some((k) => fl[k]);
+  const sm = summary || {};
+  const staleN = N(sm.stale_pending);
 
   // Voucher number se kisi ko kuch pata nahi chalta — "kya bheja hai" ka
   // apna column (Prafull, 29 Sep 2026).
-  const cols = "118px 76px 84px 1.1fr 1.1fr 0.9fr 1.5fr 88px 0.9fr";
+  const cols = "118px 76px 84px 1.1fr 1.1fr 0.9fr 1.5fr 112px 0.9fr";
   return (
     <Panel title={t("assets.movements_title")}
       action={canCreate && (
@@ -3661,8 +3834,9 @@ function MovementsTab({ refreshKey, meta, pickers, canCreate, onIssue, onTransfe
       <div style={{ display: "flex", gap: 8, padding: "10px 14px", borderBottom: `1px solid ${T.b1}`, flexWrap: "wrap", alignItems: "center" }}>
         {/* Accept sirf jiske naam voucher hai uska haq hai — wo yahan se apne
             voucher seedha dhoondh leta hai (phone na chale to web par). */}
-        <Seg value={fl.for_me} onChange={(k) => upd("for_me", k)}
-          options={[{ k: "", l: t("assets.all") }, { k: "1", l: t("assets.for_me_accept") }]} />
+        {/* "Maine bheja" (TASK-30) — sirf jo maine banaya, kiska accept baaki. */}
+        <Seg value={box} onChange={(k) => setFl((p) => ({ ...p, for_me: k === "for_me" ? "1" : "", by_me: k === "by_me" ? "1" : "" }))}
+          options={[{ k: "", l: t("assets.all") }, { k: "for_me", l: t("assets.for_me_accept") }, { k: "by_me", l: t("assets.by_me") }]} />
         <PickSelect value={fl.type} onChange={(e) => upd("type", e.target.value)} style={{ ...inp, width: 130 }}>
           <option value="">{t("assets.all_types")}</option>
           <option value="issue">{t("assets.type_issue")}</option>
@@ -3672,12 +3846,13 @@ function MovementsTab({ refreshKey, meta, pickers, canCreate, onIssue, onTransfe
           <option value="repair_in">{t("assets.type_repair_in")}</option>
           <option value="adjust">{t("assets.type_adjust")}</option>
           <option value="opening">{t("assets.type_opening")}</option>
+          <option value="converted">{t("assets.type_converted")}</option>
           <option value="lost">{t("assets.type_lost")}</option>
           <option value="damage">{t("assets.type_damage")}</option>
           <option value="scrap">{t("assets.type_scrap")}</option>
           <option value="found">{t("assets.type_found")}</option>
         </PickSelect>
-        <PickSelect value={fl.status} onChange={(e) => upd("status", e.target.value)} style={{ ...inp, width: 130 }}>
+        <PickSelect value={fl.status} onChange={(e) => setFl((p) => ({ ...p, status: e.target.value, stale: "" }))} style={{ ...inp, width: 130 }}>
           <option value="">{t("assets.all_status")}</option>
           <option value="pending">{t("assets.status_pending")}</option>
           <option value="accepted">{t("assets.status_accepted")}</option>
@@ -3694,10 +3869,32 @@ function MovementsTab({ refreshKey, meta, pickers, canCreate, onIssue, onTransfe
         </PickSelect>
         <input type="date" value={fl.from} onChange={(e) => upd("from", e.target.value)} style={{ ...inp, width: 140 }} title={t("assets.from_date")} />
         <input type="date" value={fl.to} onChange={(e) => upd("to", e.target.value)} style={{ ...inp, width: 140 }} title={t("assets.to_date")} />
-        {(fl.type || fl.status || fl.project_id || fl.warehouse_id || fl.from || fl.to) && (
-          <Btn size="sm" ghost onClick={() => setFl({ type: "", status: "", project_id: "", warehouse_id: "", from: "", to: "" })}>{t("assets.clear")}</Btn>
+        {anyFilter && (
+          <Btn size="sm" ghost onClick={() => setFl(MOVE_FL)}>{t("assets.clear")}</Btn>
         )}
       </div>
+      {/* Ginti — status chhod kar wahi filter. Tap = us status ki list. */}
+      {summary && (
+        <div data-testid="move-summary" style={{ display: "flex", gap: 8, padding: "10px 14px", borderBottom: `1px solid ${T.b1}`, flexWrap: "wrap", alignItems: "center" }}>
+          {[["pending", T.amb], ["accepted", T.grn], ["rejected", T.red], ["cancelled", T.slt]].map(([k, c]) => {
+            const on = fl.status === k && !fl.stale;
+            return (
+              <button key={k} type="button" onClick={() => setFl((p) => ({ ...p, status: on ? "" : k, stale: "" }))}
+                style={{ display: "flex", alignItems: "baseline", gap: 6, padding: "5px 11px", borderRadius: 8, cursor: "pointer", fontFamily: "inherit",
+                  border: `1px solid ${on ? c : T.b1}`, background: T.surface }}>
+                <span style={{ fontSize: 15, fontWeight: 800, color: N(sm[k]) ? c : T.t4 }}>{fmtN(N(sm[k]))}</span>
+                <span style={{ fontSize: 11.5, color: T.t3 }}>{t("assets.status_" + k)}</span>
+              </button>
+            );
+          })}
+          <button type="button" data-testid="move-stale" disabled={!staleN && !fl.stale}
+            onClick={() => setFl((p) => ({ ...p, status: "", stale: p.stale ? "" : "1" }))}
+            style={{ padding: "6px 11px", borderRadius: 8, fontFamily: "inherit", fontSize: 11.5, fontWeight: 700, cursor: staleN || fl.stale ? "pointer" : "default",
+              border: `1px solid ${staleN || fl.stale ? T.amb : T.b1}`, background: fl.stale ? T.ambL : T.surface, color: staleN ? T.amb : T.t4 }}>
+            {t("assets.stale_pending", { n: N(sm.stale_days) || STALE_DAYS, count: staleN })}
+          </button>
+        </div>
+      )}
       {rows == null && <Spinner />}
       {rows && rows.length === 0 && <Empty>{t("assets.movements_empty")}</Empty>}
       {rows && rows.length > 0 && (
@@ -3714,15 +3911,29 @@ function MovementsTab({ refreshKey, meta, pickers, canCreate, onIssue, onTransfe
                 <div style={{ minWidth: 0 }}><div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{to.main}</div><div style={{ fontSize: 10.5, color: T.t4 }}>{to.sub}</div></div>
                 <span style={{ fontSize: 11.5 }}>{v.to_custodian_name || v.to_warehouse_name || "—"}</span>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: T.t2 }}>{v.item_names || "—"}</div>
+                  <div title={v.item_summary || v.item_names || ""} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: T.t2 }}>{v.item_summary || v.item_names || "—"}</div>
                   <div style={{ fontSize: 10.5, color: T.t4 }}>{t("assets.req_n_cheez", { n: N(v.line_count) })} · {fmtN(v.total_qty)}</div>
                 </div>
-                <span><StatusPill s={v.status} /></span>
+                <div>
+                  <StatusPill s={v.status} />
+                  {/* Kitne din se accept baaki — 2 din se zyada ho to amber. Aadha accept bhi. */}
+                  {v.status === "pending" && v.days_pending != null && (
+                    <div style={{ fontSize: 10.5, marginTop: 3, color: N(v.days_pending) > STALE_DAYS ? T.amb : T.t4, fontWeight: N(v.days_pending) > STALE_DAYS ? 700 : 400 }}>{pendingAge(v.days_pending)}</div>
+                  )}
+                  {v.status === "accepted" && v.accepted_qty_total != null && N(v.accepted_qty_total) < N(v.total_qty) && (
+                    <div style={{ fontSize: 10.5, marginTop: 3, color: T.amb, fontWeight: 700 }}>{t("assets.accepted_part", { a: fmtN(v.accepted_qty_total), b: fmtN(v.total_qty) })}</div>
+                  )}
+                </div>
                 <span style={{ fontSize: 11.5, color: T.t3 }}>{v.created_by_name || "—"}</span>
               </Row>
             );
           })}
         </Scroll>
+      )}
+      {rows && rows.length > 0 && next && (
+        <div style={{ padding: "10px 14px", textAlign: "center" }}>
+          <Btn size="sm" ghost onClick={loadMore} disabled={more}>{more ? t("assets.working") : t("assets.show_more")}</Btn>
+        </div>
       )}
     </Panel>
   );
@@ -5572,7 +5783,7 @@ function AssetsModule({ deepLink, onDeepLinkDone }) {
       )}
       <NewRequestModal open={newRequest} meta={meta} pickers={pickers} items={items} me={me}
         onClose={() => setNewRequest(false)} onCreated={(d) => { refresh(); if (d && d.id) setRequestId(d.id); }} />
-      {itemFull && <ItemDrawer item={itemFull} cats={cats} canEdit={canEdit} canDelete={canDelete} onClose={() => setOpenItem(null)} onChanged={refresh} onOpenVoucher={setVoucherId} />}
+      {itemFull && <ItemDrawer item={itemFull} cats={cats} canEdit={canEdit} canDelete={canDelete} canTypeChange={canEdit && can("Warehouse", "create", me)} onClose={() => setOpenItem(null)} onChanged={refresh} onOpenVoucher={setVoucherId} />}
 
       <GrnForm open={grnOpen} meta={meta} pickers={pickers} cats={cats} canAll={isAdmin || canApprove} onClose={() => setGrnOpen(false)} onSaved={refresh} />
       <OrderReceiveModal order={recvOrder} onClose={() => setRecvOrder(null)} onSaved={refresh} />

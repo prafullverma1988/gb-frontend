@@ -6,7 +6,7 @@ import SearchSelect from "../../components/SearchSelect";
 import { T, fmtN, localYMD } from "../shared/tokens";
 import { Pill, THead } from "../shared/ui";
 import { t, Rich } from "../../i18n";
-import { can, canEntry } from "../../utils/perms";
+import { can, canAny, canEntry } from "../../utils/perms";
 
 // Name-wise entry ka rate. Web `dailyRate` likhta hai, mobile app `rate` —
 // sirf dailyRate padhne se app se bhari hazri web history me ₹0 dikhti thi.
@@ -22,6 +22,21 @@ function TabAttendance({ project, onRequestPayment }) {
   const canMark = canEntry("Attendance");
   const canSaveRec = (rec) => canMark && (!rec || rec.can_change !== false);
   const canAddWf = can("Attendance", "create");
+  // 10 Dec 2026 (Ratna Khanij): "Is site se hatao" / "Wapas lao" = Attendance
+  // Create ya Edit. Skill jodna + pehle se bane subcon/vendor ko site se link =
+  // Subcon/Library/Team & HR ki Create YA Attendance ki Create (server ka niyam).
+  const canHideWf = canAddWf || can("Attendance", "edit");
+  const canFirmAtt = canAny(["Subcon", "Library", "Team & HR", "Attendance"], "create");
+  // Settings → Hazri aur Salary → "Hazri me kaun se mazdoor" (att_show_*)
+  const [shownTypes, setShownTypes] = useState(["company", "subcon", "vendor"]);
+  useEffect(() => {
+    api.get("/settings/prefs").then(r => {
+      const rows = r?.success && Array.isArray(r.data) ? r.data : [];
+      const v = (k) => (rows.find(x => x.key === k) || {}).value;
+      const on = ["company", "subcon", "vendor"].filter(ty => v("att_show_" + ty) !== "off");
+      setShownTypes(on.length ? on : ["company"]);
+    }).catch(() => {});
+  }, []);
 
   // ── Settings from localStorage ──────────────────────────────────
   const [attSett] = useState(() => {
@@ -77,9 +92,10 @@ function TabAttendance({ project, onRequestPayment }) {
   // ── Libraries ───────────────────────────────────────────────────
   const [workerLib, setWorkerLib] = useState([]);
   const [subconLib, setSubconLib] = useState([]);
-  // false = the project has no work order, so we are showing every subcon in
-  // the company. Worth saying out loud, otherwise the wider list looks like a bug.
-  const [subconScoped, setSubconScoped] = useState(true);
+  // Company ke wo subcon jo abhi is site par nahi — "+ Is site par subcon add karo"
+  const [companySubcons, setCompanySubcons] = useState([]);
+  // "Is site se hatao" kiye company workers (is_active=0) — panel me neeche
+  const [hiddenWf, setHiddenWf] = useState([]);
   const [vendorLib, setVendorLib] = useState([]);          // vendors ON THIS PROJECT (selector + daily)
   const [companyVendorLib, setCompanyVendorLib] = useState([]); // full company master (the picker)
   const [rateCard,  setRateCard]  = useState([]);
@@ -122,6 +138,34 @@ function TabAttendance({ project, onRequestPayment }) {
   const TYPE_BG     = { company:T.bluL, subcon:T.grnL, vendor:T.ambL };
   const TYPE_BM     = { company:T.bluM, subcon:T.grnM, vendor:T.ambM };
 
+  // Sirf IS site ke subcon (10 Dec 2026): Work Order ∪ site se link kiye ∪ jinki
+  // yahan hazri lagi. Pehle WO na ho to poori company aati thi — wo band. Jo
+  // company ke subcon yahan nahi, wo "+ Is site par subcon add karo" me.
+  const loadSubcons = async () => {
+    try {
+      const r = await api.get(`/subcon/project-subcons?project_id=${projectId}`);
+      if (r?.success) setSubconLib((r.data||[]).map(s=>({ ...s, id: s.subcon_id, name: s.subcon_name })));
+      if (canFirmAtt) {
+        const c = await api.get(`/subcon/project-subcons?project_id=${projectId}&scope=company`);
+        if (c?.success) setCompanySubcons((c.data||[]).filter(s=>!s.on_project).map(s=>({ ...s, id: s.subcon_id, name: s.subcon_name })));
+      }
+    } catch(_) {}
+  };
+  const linkSubcon = async (sid) => {
+    if (!sid) return;
+    const r = await api.post("/subcon/project-subcons", { project_id: projectId, subcon_id: Number(sid) }).catch(e=>({ message: e.message }));
+    if (!r?.success) { alert(r?.message || t("common.save_nahi_hua")); return; }
+    await loadSubcons();
+    setSelSubconId(String(sid));
+  };
+  const unlinkSubcon = async (sc) => {
+    if (!sc || !window.confirm(t("attendance.confirm_remove_subcon", { name: sc.name }))) return;
+    const r = await api.del(`/subcon/project-subcons/${projectId}/${sc.id}`).catch(e=>({ message: e.message }));
+    if (!r?.success) { alert(r?.message || t("common.save_nahi_hua")); return; }
+    setSelSubconId("");
+    await loadSubcons();
+  };
+
   // Load vendors: project-scoped list (selector/daily) + company master (picker)
   const loadVendors = async () => {
     try {
@@ -137,36 +181,43 @@ function TabAttendance({ project, onRequestPayment }) {
   // ── Load libraries + rate card on mount ─────────────────────────
   useEffect(() => {
     api.get("/library/workers").then(r=>{ if(r.success) setWorkerLib(r.data||[]); }).catch(()=>{});
-    // Only the subcons appointed to THIS project — a company-wide list makes
-    // the marker hunt through firms who have never worked here. The endpoint
-    // falls back to the full list when the project has no work order, and says
-    // so via derived_from, so attendance is never blocked by an empty picker.
-    api.get(`/subcon/project-subcons?project_id=${projectId}`)
-      .then(r=>{
-        if(!r?.success) return;
-        setSubconLib((r.data||[]).map(s=>({ ...s, id: s.subcon_id, name: s.subcon_name })));
-        setSubconScoped(r.derived_from === "work_orders");
-      })
-      .catch(()=>{});
+    loadSubcons();
     loadVendors();
     api.get("/library/labour-rates").then(r=>{ if(r.success) setRateCard(r.data||[]); }).catch(()=>{});
     /* eslint-disable-next-line */
   }, [projectId]);
 
   // ── Load workforce + attendance for project ──────────────────────
+  // include_hidden=1: "Is site se hatao" kiye log (is_active=0) alag — roster
+  // me nahi, panel me neeche "Hataye gaye (n)".
+  const loadWorkforce = () => api.get(`/projects/${projectId}/workforce?include_hidden=1`).then(r => {
+      if(r.success && r.data) {
+        const all = Array.isArray(r.data) ? r.data : [];
+        const d = all.filter(w=>Number(w.is_active)!==0);
+        setHiddenWf(all.filter(w=>Number(w.is_active)===0));
+        setWorkforce({
+          company: d.filter(w=>w.type==="company"),
+          subcon:  d.filter(w=>w.type==="subcon"),
+          vendor:  d.filter(w=>w.type==="vendor"),
+        });
+      }
+    }).catch(()=>{});
+  const hideWorker = async (w) => {
+    if (!window.confirm(t("attendance.confirm_hide_worker", { name: w.name }))) return;
+    const r = await api.post(`/projects/${projectId}/workforce/${w.id}/hide`, {}).catch(e=>({ message: e.message }));
+    if (!r?.success) { alert(r?.message || t("common.save_nahi_hua")); return; }
+    loadWorkforce();
+  };
+  const restoreWorker = async (w) => {
+    const r = await api.post(`/projects/${projectId}/workforce/${w.id}/restore`, {}).catch(e=>({ message: e.message }));
+    if (!r?.success) { alert(r?.message || t("common.save_nahi_hua")); return; }
+    loadWorkforce();
+  };
+  const [showHiddenWf, setShowHiddenWf] = useState(false);
   useEffect(() => {
     if(!projectId) return;
     setWfLoading(true);
-    api.get(`/projects/${projectId}/workforce`).then(r => {
-      if(r.success && r.data) {
-        const d = r.data;
-        setWorkforce({
-          company: Array.isArray(d) ? d.filter(w=>w.type==="company") : (d.company||[]),
-          subcon:  Array.isArray(d) ? d.filter(w=>w.type==="subcon")  : (d.subcon||[]),
-          vendor:  Array.isArray(d) ? d.filter(w=>w.type==="vendor")  : (d.vendor||[]),
-        });
-      }
-    }).catch(()=>{}).finally(()=>setWfLoading(false));
+    loadWorkforce().finally(()=>setWfLoading(false));
     api.get(`/projects/${projectId}/attendance`).then(r => {
       if(r.success) setAttRecs(r.data||[]);
     }).catch(()=>{});
@@ -256,13 +307,19 @@ function TabAttendance({ project, onRequestPayment }) {
     setEditingAtt(false);
     // Fetch subcon's skills catalog
     if(selSubconId) {
-      api.get("/labour-vendors/subcon-skills/"+selSubconId)
+      api.get("/labour-vendors/subcon-skills/"+selSubconId+"?project_id="+projectId)
         .then(r=>{ if(r.success) setSubconSkills(r.data||[]); })
         .catch(()=>setSubconSkills([]));
     } else {
       setSubconSkills([]);
     }
+    /* eslint-disable-next-line */
   }, [selSubconId, labType]);
+
+  // Setting se band type khula ho to pehla chalu type
+  useEffect(() => {
+    if (!shownTypes.includes(labType)) setLabType(shownTypes[0]);
+  }, [shownTypes, labType]);
 
   // ── Clear selSubconId / selVendorId when switching tabs ────────
   useEffect(() => {
@@ -466,8 +523,9 @@ function TabAttendance({ project, onRequestPayment }) {
 
       {/* ── TYPE TABS + ACTIONS ──────────────────────────────────────── */}
       <div style={{display:"flex",gap:8,marginBottom:14,alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"}}>
+        {/* Sirf Settings me chalu type; ek hi ho to switch nahi */}
         <div style={{display:"flex",gap:6}}>
-          {["company","subcon","vendor"].map(t=>(
+          {shownTypes.length>1 && shownTypes.map(t=>(
             <button key={t} onClick={()=>setLabType(t)}
               style={{padding:"7px 15px",borderRadius:20,border:`1.5px solid ${labType===t?TYPE_COLORS[t]:T.b1}`,background:labType===t?TYPE_BG[t]:T.surface,color:labType===t?TYPE_COLORS[t]:T.t3,fontSize:12,fontWeight:labType===t?700:500,cursor:"pointer",transition:"all .15s"}}>
               {TYPE_LABELS[t]}
@@ -497,13 +555,8 @@ function TabAttendance({ project, onRequestPayment }) {
       {labType==="subcon"&&(
         <div style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:9,marginBottom:14,padding:"8px 12px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
           <span style={{fontSize:10.5,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:".5px",flexShrink:0}}>{t("common.subcontractor")}</span>
-          {!subconScoped && subconLib.length>0 && (
-            <span style={{fontSize:10,color:T.amb,background:T.ambL,border:`1px solid ${T.amb}33`,padding:"2px 8px",borderRadius:10,flexShrink:0}}>
-             {t("attendance.is_project_ka_koi_work_order")}
-            </span>
-          )}
           {subconLib.length===0
-            ?<span style={{fontSize:12,color:T.t4}}>{t("attendance.no_subcontractors_in_library_add_via")} <b>{t("attendance.master_library_subcontractors")}</b>.</span>
+            ?<span style={{fontSize:12,color:T.t4,flex:1}}>{t("attendance.site_par_koi_subcon_nahi")}</span>
             :<div style={{display:"flex",gap:6,flexWrap:"wrap",flex:1}}>
               {subconLib.map(s=>{
                 const sid = s.id||s.name;
@@ -521,6 +574,22 @@ function TabAttendance({ project, onRequestPayment }) {
               })}
             </div>
           }
+          {/* Company ke baaki subcon me se khoj kar is site par link (Attendance ki Create kaafi) */}
+          {canFirmAtt && companySubcons.length>0 && (
+            <SearchSelect value="" options={companySubcons.map(s=>({ key: String(s.id), label: s.name }))}
+              onChange={v=>linkSubcon(v)} placeholder={t("attendance.add_subcon_to_site")} compact
+              style={{minWidth:200,flexShrink:0}} />
+          )}
+          {/* WO wala nahi hatta; link / purani hazri wala hat sakta hai */}
+          {canFirmAtt && selSubconId && (()=>{
+            const sc = subconLib.find(x=>String(x.id)===String(selSubconId));
+            return sc && sc.can_unlink ? (
+              <button onClick={()=>unlinkSubcon(sc)}
+                style={{background:"none",border:"none",padding:"2px 4px",color:T.t4,fontSize:11,cursor:"pointer",fontFamily:"inherit",flexShrink:0,textDecoration:"underline"}}>
+                {t("attendance.remove_from_site")}
+              </button>
+            ) : null;
+          })()}
           {/* Request Payment — auto-fills selected subcon if any */}
           {selSubconId&&(()=>{
             const sc = subconLib.find(x=>String(x.id||x.name)===String(selSubconId));
@@ -623,14 +692,48 @@ function TabAttendance({ project, onRequestPayment }) {
                       <span style={{color:T.t2,fontSize:12,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{w.role||"—"}</span>
                       <span style={{fontWeight:600,color:T.t1,fontVariantNumeric:"tabular-nums"}}>₹{w.dailyRate||w.daily_rate||0}</span>
                       <RateBadge worker={w}/>
+                      <div style={{display:"flex",flexDirection:"column",gap:3}}>
                       <button onClick={()=>{setRateReqWorker(w);setNewRateVal("");setRateReason("");setShowRateModal(true);}}
                         style={{padding:"3px 9px",borderRadius:5,border:`1px solid ${T.b2}`,background:T.surface,color:T.t3,fontSize:11,cursor:"pointer",width:"max-content",fontFamily:"inherit"}}>
                        {t("attendance.change_rate")}
                       </button>
+                      {/* Doosri site par shift hua — is site ke roster se hatao (purani hazri rahegi) */}
+                      {canHideWf && (
+                        <button onClick={()=>hideWorker(w)}
+                          style={{padding:0,border:"none",background:"none",color:T.t4,fontSize:10.5,cursor:"pointer",width:"max-content",fontFamily:"inherit",textDecoration:"underline"}}>
+                          {t("attendance.remove_from_site")}
+                        </button>
+                      )}
+                      </div>
                     </div>
                   ))}
                  </>
             }
+            {/* "Hataye gaye (n)" — band, click par khulta hai; "Wapas lao" */}
+            {(()=>{
+              const hid = hiddenWf.filter(w=>w.type===labType);
+              if (!hid.length) return null;
+              return (
+                <div style={{padding:"8px 15px 14px"}}>
+                  <button onClick={()=>setShowHiddenWf(s=>!s)}
+                    style={{background:"none",border:"none",padding:"4px 0",color:T.t3,fontSize:11.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>
+                    {t("attendance.hidden_workers_n", { n: hid.length })} {showHiddenWf?"▴":"▾"}
+                  </button>
+                  {showHiddenWf && hid.map(w=>(
+                    <div key={w.id} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 0",borderTop:`1px solid ${T.b1}`,fontSize:12}}>
+                      <span style={{flex:1,color:T.t3,fontWeight:600}}>{w.name}</span>
+                      <span style={{color:T.t4,fontSize:11}}>{w.role||"—"}</span>
+                      {canHideWf && (
+                        <button onClick={()=>restoreWorker(w)}
+                          style={{padding:"3px 9px",borderRadius:5,border:`1px solid ${T.b2}`,background:T.surface,color:T.t2,fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>
+                          {t("attendance.wapas_lao")}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
         </div>
       </>)}
@@ -980,7 +1083,7 @@ function TabAttendance({ project, onRequestPayment }) {
                 {/* Manage Skills — top right (label removed, count inline) */}
                 <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",marginBottom:8,gap:10}}>
                   <span style={{fontSize:11,color:T.t4,fontWeight:500}}>{subconSkills.length} skill{subconSkills.length!==1?"s":""}</span>
-                  <button onClick={()=>{
+                  {canFirmAtt && <button onClick={()=>{
                       setDrawerSelected(new Set(subconSkills.map(s=>s.skill)));
                       setDrawerSearch("");
                       setDrawerNewSkill("");
@@ -991,7 +1094,7 @@ function TabAttendance({ project, onRequestPayment }) {
                     onMouseLeave={el=>{el.currentTarget.style.background=T.surface; el.currentTarget.style.borderColor=T.b1; el.currentTarget.style.color=T.t2;}}>
                     <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M12 5v14M5 12h14"/></svg>
                    {t("attendance.manage_skills")}
-                  </button>
+                  </button>}
                 </div>
 
                 {subconSkills.length===0 ? (
@@ -1081,10 +1184,10 @@ function TabAttendance({ project, onRequestPayment }) {
               <>
                 {/* Skill count + Add Skill (add a skill this vendor newly supplies) */}
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8,gap:10}}>
-                  <button onClick={()=>{ const rc=rateCard.find(r=>{const n=r.role||r.name||r.skill; return n && !(vd?.skills||[]).some(s=>s.skill===n);}); const sk=rc?(rc.role||rc.name||rc.skill):""; setSkillForm({skill:sk,rate:getRateForRole(sk)||""}); setShowAddSkill(v=>!v); }}
+                  {canFirmAtt ? <button onClick={()=>{ const rc=rateCard.find(r=>{const n=r.role||r.name||r.skill; return n && !(vd?.skills||[]).some(s=>s.skill===n);}); const sk=rc?(rc.role||rc.name||rc.skill):""; setSkillForm({skill:sk,rate:getRateForRole(sk)||""}); setShowAddSkill(v=>!v); }}
                     style={{padding:"4px 11px",borderRadius:6,border:`1px solid ${T.amb}`,background:showAddSkill?T.amb:T.ambL,color:showAddSkill?"white":T.amb,fontSize:11,fontWeight:700,cursor:"pointer"}}>
                     {showAddSkill?t("attendance.cancel"):t("attendance.add_skill")}
-                  </button>
+                  </button> : <span/>}
                   <span style={{fontSize:11,color:T.t4,fontWeight:500}}>{t("attendance.vskillscount_skillvskillscount2_rates_locked_at_onboarding", { vSkillsCount, vSkillsCount2: vSkillsCount!==1?"s":"" })}</span>
                 </div>
                 {showAddSkill&&(()=>{
@@ -1485,7 +1588,7 @@ function TabAttendance({ project, onRequestPayment }) {
                 const toRemove = subconSkills.filter(s=>!drawerSelected.has(s.skill));
                 for (const sk of toAdd) {
                   try {
-                    const r = await api.post("/labour-vendors/subcon-skills/"+selSubconId,{skill:sk});
+                    const r = await api.post("/labour-vendors/subcon-skills/"+selSubconId,{skill:sk, project_id:projectId});
                     if(r.success) setSubconSkills(p=>[...p,r.data]);
                   } catch(_){}
                 }

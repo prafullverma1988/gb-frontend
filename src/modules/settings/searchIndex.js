@@ -209,11 +209,11 @@ export function buildIndex({ tabs = [], srv = {}, approvals = [], approvalGroup 
     const at = tab === "roles" ? (o.at ? [txt(o.at)] : null) : [n, txt(o.at), txt(o.g)].filter(Boolean);
     add({ tab, name: n, group: txt(o.g), kw: o.kw, sub: o.sub, at });
   }
-  // Server ki pasand apne ghar ke page par (menu.js prefHome). Hazri ke mode (att_*) aur
-  // MR ka raasta apne card ke naam se ITEMS me hain.
+  // Server ki pasand apne ghar ke page par (menu.js prefHome). Hazri ke mode (att_*_mode) aur
+  // MR ka raasta apne card ke naam se ITEMS me hain; "Hazri me kaun se mazdoor" (att_show_*) yahin se.
   for (const p of srv.prefs || []) {
     const home = prefHome(p.key);
-    if (home === "attendance" || p.key === "mr_dest_choice") continue;
+    if ((home === "attendance" && OWN_CARD.has(p.key)) || p.key === "mr_dest_choice") continue;
     add({ tab: home, name: p.label, group: OWN_CARD.has(p.key) ? "" : p.group, kw: PREF_WORDS[p.key],
       hint: [p.hint, ...(p.options || []).map((o) => o.l)].filter(Boolean).join(" "), at: [p.label, p.group].filter(Boolean) });
   }
