@@ -359,6 +359,7 @@ const ROUTE_LABEL = {
   pump_subcon: () => t("fuel.pump_subcon"),
   store_machine: () => t("fuel.barrel_machine"),
   store_subcon: () => t("fuel.barrel_subcon"),
+  machine_store: () => t("fuel.ret_route"),   // machine se wapas (RKU-036)
 };
 const PAYABLE_PILL = {
   unbilled: () => ({ l: t("fuel.payable_unbilled"), c: T.amb, bg: T.ambL }),
@@ -438,6 +439,8 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [], equipment = 
     meter_reading: d.meter_reading != null ? String(Number(d.meter_reading)) : "", note: d.note || "",
   } : !isPump ? { ...subOrig(), note: d.note || "" } : {
     ...(isSub ? subOrig() : {}),
+    // Pump → machine: machine badal sakti hai (TASK-28)
+    ...(d.route === "pump_machine" ? { equipment_id: d.equipment_id ? String(d.equipment_id) : "" } : {}),
     litres: d.litres != null ? String(Number(d.litres)) : "", rate: d.rate != null ? String(Number(d.rate)) : "",
     fuel_type: d.fuel_type || "diesel", slip_no: d.slip_no || "",
     meter_reading: d.meter_reading != null ? String(Number(d.meter_reading)) : "",
@@ -450,7 +453,7 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [], equipment = 
     if (isPump && (!(L > 0) || !(R > 0))) { setEfErr(t("entry_edit.litres_rate_required")); return; }
     if (isSub && !ef.subcon_party_id) { setEfErr(t("entry_edit.subcon_required")); return; }
     if (isOwn && !(L > 0)) { setEfErr(t("fuel.litres_bharein")); return; }
-    if (isOwn && !ef.equipment_id) { setEfErr(t("fuel.machine_chunein")); return; }
+    if ((isOwn || (d.route === "pump_machine" && d.equipment_id)) && !ef.equipment_id) { setEfErr(t("fuel.machine_chunein")); return; }
     const o = efOrig(), body = {};
     for (const k of Object.keys(o)) {
       const v = String(ef[k] ?? "").trim();
@@ -493,6 +496,7 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [], equipment = 
     }
     if (d.route === "pump_store") L.push(t("fuel.d_del_imp_drum_kam", { l: fmtL(d.litres), drum: d.store_name || "" }));
     if (d.route.startsWith("store")) L.push(t("fuel.d_del_imp_drum_wapas", { l: fmtL(d.litres), drum: d.store_name || "" }));
+    if (d.route === "machine_store") L.push(t("fuel.d_del_imp_ret", { l: fmtL(Math.abs(Number(d.litres) || 0)), drum: d.store_name || "" }));
     if (d.expense) L.push(t("fuel.d_del_imp_kharcha", { amt: rsx(d.expense.amount), where: d.expense.project_name || t("fuel.company_level_koi_project_nahi") }));
     if (d.recovery) L.push(t("fuel.d_del_imp_katauti", { name: d.subcon_name || "", amt: rsx(d.recovery.amount) }));
     const why = await window.promptAsync(t("fuel.d_del_confirm", { lines: L.map((x) => "• " + x).join("\n") }), "");
@@ -524,13 +528,16 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [], equipment = 
       <span style={{ color: T.t1, fontWeight: strong ? 700 : 500, wordBreak: "break-word" }}>{v}</span>
     </div>
   );
-  const fromLabel = d ? (d.route.startsWith("pump") ? t("fuel.d_pump") : t("fuel.d_drum")) : "";
-  const fromName = d ? (d.route.startsWith("pump") ? d.vendor_name : d.store_name) : "";
-  const toName = d ? (d.route.endsWith("subcon")
+  // Machine se wapas (RKU-036): ulta raasta — machine se nikla, drum me gaya.
+  const isRet = !!(d && d.route === "machine_store");
+  const machineName = d ? [d.equipment_name, d.equipment_code ? `(${d.equipment_code})` : null].filter(Boolean).join(" ") : "";
+  const fromLabel = d ? (isRet ? t("fuel.d_machine") : d.route.startsWith("pump") ? t("fuel.d_pump") : t("fuel.d_drum")) : "";
+  const fromName = d ? (isRet ? machineName : d.route.startsWith("pump") ? d.vendor_name : d.store_name) : "";
+  const toName = d ? (isRet ? d.store_name : d.route.endsWith("subcon")
     ? [d.subcon_name, d.equipment_text].filter(Boolean).join(" — ")
     : d.route === "pump_store" ? d.store_name
     : [d.equipment_name, d.equipment_code ? `(${d.equipment_code})` : null].filter(Boolean).join(" ")) : "";
-  const toLabel = d ? (d.route.endsWith("subcon") ? t("fuel.d_subcon")
+  const toLabel = d ? (isRet ? t("fuel.d_drum") : d.route.endsWith("subcon") ? t("fuel.d_subcon")
     : d.route === "pump_store" ? t("fuel.d_drum") : t("fuel.d_machine")) : "";
 
   return (
@@ -618,6 +625,21 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [], equipment = 
                       onChange={(e) => { const v = e.target.value.replace(/[^0-9.]/g, ""); setEf((p) => ({ ...p, meter_reading: v })); }} />
                   </Field>
                 )}
+                {/* Galat machine chuni thi (TASK-28) — barrel wale form jaisa picker.
+                    Meter wahi rehta hai; server use nayi machine ki history se jaanchta hai. */}
+                {d.route === "pump_machine" && (
+                  <Field label={t("entry_edit.f_machine")} span={2}
+                    hint={ef.equipment_id !== String(d.equipment_id || "") ? t("entry_edit.fuel_machine_hint") : undefined}>
+                    <PickSelect aria-label={t("entry_edit.f_machine")} value={ef.equipment_id} style={inp}
+                      onChange={(e) => { const v = e.target.value; setEf((p) => ({ ...p, equipment_id: v })); }}>
+                      {d.equipment_id && !equipment.some((m) => String(m.id) === String(d.equipment_id))
+                        && <option value={String(d.equipment_id)}>{d.equipment_code || d.equipment_name || "#" + d.equipment_id}</option>}
+                      {equipment.filter((m) => String(m.ownership || "").toLowerCase() === "owned" || String(m.fuel_responsibility || "rent_included") === "company"
+                        || String(m.id) === String(d.equipment_id))
+                        .map((m) => <option key={m.id} value={String(m.id)}>{[m.code, m.name].filter(Boolean).join(" · ")}</option>)}
+                    </PickSelect>
+                  </Field>
+                )}
                 </>)}
                 {isOwn && (<>
                 <Field label={t("entry_edit.f_litres")} hint={t("entry_edit.fuel_own_litres_hint", { drum: d.store_name || "" })}>
@@ -668,6 +690,7 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [], equipment = 
               <Sec title={t("fuel.d_kahan_se_kahan")}>
                 <KV k={fromLabel} v={fromName || "—"} strong />
                 <KV k={toLabel} v={toName || "—"} strong />
+                {isRet && <KV k={t("fuel.ret_wajah")} v={retReasonLabel(d.return_reason)} strong />}
                 <KV k={t("common.project")} v={d.project_name || t("fuel.company_level_koi_project_nahi")} />
                 <KV k={t("fuel.kis_kaam_ke_liye")} v={d.purpose} />
                 <KV k={t("fuel.d_sector")} v={d.sector} />
@@ -741,7 +764,7 @@ function FuelEntryDrawer({ entry, onClose, onChanged, subcons = [], equipment = 
                 )}
               </Sec>
 
-              {(d.route === "pump_machine" || d.route === "store_machine") && (
+              {(d.route === "pump_machine" || d.route === "store_machine" || (isRet && d.meter_reading != null)) && (
                 <Sec title={t("fuel.d_meter")}>
                   {d.meter_reading != null
                     ? <KV k={t("fuel.d_reading")} v={`${fmtN(d.meter_reading)} ${d.meter_unit === "km" ? "km" : t("fuel.d_ghante")}`} strong />
@@ -1337,6 +1360,155 @@ export function RefuelForm({ open, onClose, onSaved, stores, equipment, vendors,
 }
 
 // ══════════════════════════════════════════════════════════════════
+// MACHINE SE BARREL — machine se nikala diesel wapas drum me (RKU-036)
+// ------------------------------------------------------------------
+// Breakdown, service, machine doosri site, galat machine me daala — kabhi
+// kabhi hota hai, isliye bada raasta nahi: Refuelling toolbar me chhota text
+// button aur drum ke Ledger me "Machine se wapas". Server (POST /fuel/returns)
+// fuel_issue ki MINUS row banata hai — drum ka stock badhta hai, machine ka
+// diesel kharcha ghatta hai. Rate drum ka average (khaali ho to machine ki
+// aakhri bharai ka). Wapas wali entry badalti nahi — hata kar dobara.
+// ══════════════════════════════════════════════════════════════════
+const RETURN_REASONS = [
+  { k: "breakdown", get l() { return t("fuel.ret_r_breakdown"); } },
+  { k: "service", get l() { return t("fuel.ret_r_service"); } },
+  { k: "machine_shift", get l() { return t("fuel.ret_r_machine_shift"); } },
+  { k: "wrong_fill", get l() { return t("fuel.ret_r_wrong_fill"); } },
+  { k: "other", get l() { return t("fuel.ret_r_other"); } },
+];
+const retReasonLabel = (k) => (RETURN_REASONS.find((r) => r.k === k) || { l: k || "" }).l;
+// Nikasi ki row "machine se wapas" hai? (purana server entry_kind na de to minus litre se)
+const isReturnRow = (r) => !!r && (r.entry_kind === "return" || r.route === "machine_store" || Number(r.litres) < 0);
+// "−40 L" — asli minus chinh, amber me (sirf signal).
+const fmtRetL = (n) => "−" + fmtL(Math.abs(Number(n) || 0));
+
+export function ReturnForm({ open, onClose, onSaved, stores = [], equipment = [], storeId = "" }) {
+  const [f, setF] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [photoPol, setPhotoPol] = useState(null);
+  useEffect(() => { if (open) loadPhotoPolicy().then(setPhotoPol); }, [open]);
+  const fuelPol = policyFor(photoPol, "fuel_entry");
+  const upd = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  useEffect(() => {
+    if (!open) return;
+    setF({ store_id: storeId ? String(storeId) : "", at: nowLocal() });
+    setError("");
+  }, [open, storeId]);
+
+  // Wahi machine jinka diesel hamara kharcha hai (server bhi yahi rokta hai).
+  const eligible = equipment.filter((e) => {
+    const owned = String(e.ownership || "").toLowerCase() === "owned";
+    return owned || String(e.fuel_responsibility || "rent_included") === "company";
+  });
+  const litres = parseFloat(f.litres) || 0;
+  const store = stores.find((s) => String(s.id) === String(f.store_id));
+
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true); setError("");
+    try { upd("photo_url", await uploadToCloudinary(file)); }
+    catch (ex) { setError(t("fuel.ret_photo_fail", { msg: ex.message })); }
+    setUploading(false);
+  };
+
+  const save = async () => {
+    setError("");
+    if (!f.equipment_id) { setError(t("fuel.machine_chunein")); return; }
+    if (!f.store_id) { setError(t("fuel.barrel_chunein")); return; }
+    if (!(litres > 0)) { setError(t("fuel.litres_bharein")); return; }
+    if (!f.reason) { setError(t("fuel.ret_err_reason")); return; }
+    if (f.reason === "other" && String(f.note || "").trim().length < 3) { setError(t("fuel.ret_err_note")); return; }
+    setBusy(true);
+    try {
+      const res = await api.post("/fuel/returns", {
+        store_id: parseInt(f.store_id, 10),
+        equipment_id: parseInt(f.equipment_id, 10),
+        litres,
+        issued_at: toSqlDateTime(f.at),
+        reason: f.reason,
+        note: String(f.note || "").trim() || null,
+        meter_reading: f.meter_reading ? parseFloat(f.meter_reading) : null,
+        photo_url: f.photo_url || null,
+      });
+      if (res && res.success) { onSaved && onSaved(); onClose(); }
+      else setError((res && res.message) || t("fuel.ret_save_fail"));
+    } catch (e) { setError(e?.message || "Network error"); }
+    setBusy(false);
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} width={560} title={t("fuel.ret_title")} sub={t("fuel.ret_sub")}
+      footer={<>
+        <Btn ghost onClick={onClose}>{t("common.cancel")}</Btn>
+        <Btn onClick={save} disabled={busy || uploading}>{busy ? t("common.saving") : t("fuel.ret_save")}</Btn>
+      </>}>
+      <div data-testid="fuel-return-form" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <Field label={t("fuel.ret_machine")}>
+          <PickSelect aria-label={t("fuel.ret_machine")} value={f.equipment_id || ""} onChange={(e) => upd("equipment_id", e.target.value)} style={inp}>
+            <option value="">{t("fuel.chunein")}</option>
+            {eligible.map((e) => <option key={e.id} value={e.id}>{e.name}{e.code ? ` (${e.code})` : ""}</option>)}
+          </PickSelect>
+        </Field>
+        <Field label={t("fuel.ret_barrel")}>
+          <PickSelect aria-label={t("fuel.ret_barrel")} value={f.store_id || ""} onChange={(e) => upd("store_id", e.target.value)} style={inp}>
+            <option value="">{t("fuel.chunein")}</option>
+            {stores.map((s) => <option key={s.id} value={s.id}>{s.name} — {placeOf(s)} · {fmtL(s.litres)}</option>)}
+          </PickSelect>
+        </Field>
+        <Field label={t("fuel.litres")}>
+          <input aria-label={t("fuel.litres")} value={f.litres || ""} inputMode="decimal" placeholder="0"
+            onChange={(e) => upd("litres", e.target.value.replace(/[^0-9.]/g, ""))} style={inp} />
+        </Field>
+        <Field label={t("fuel.ret_kab")}>
+          <input type="datetime-local" value={f.at || ""} onChange={(e) => upd("at", e.target.value)} style={inp} />
+        </Field>
+        <Field label={t("fuel.ret_wajah")} span={2}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {RETURN_REASONS.map((o) => {
+              const on = f.reason === o.k;
+              return (
+                <button key={o.k} type="button" aria-pressed={on} onClick={() => upd("reason", o.k)}
+                  style={{ padding: "7px 12px", borderRadius: 16, border: `1.5px solid ${on ? T.ind : T.b1}`, background: on ? T.indL : T.surface,
+                    color: on ? T.ind : T.t2, fontSize: 12, fontWeight: on ? 700 : 500, cursor: "pointer", fontFamily: "inherit" }}>{o.l}</button>
+              );
+            })}
+          </div>
+        </Field>
+        <Field label={f.reason === "other" ? t("fuel.ret_note_req") : t("common.note_optional")} span={2}>
+          <input aria-label={t("common.note")} value={f.note || ""} maxLength={300} onChange={(e) => upd("note", e.target.value)} style={inp} />
+        </Field>
+        <Field label={t("fuel.ret_meter_opt")}>
+          <input value={f.meter_reading || ""} inputMode="decimal"
+            onChange={(e) => upd("meter_reading", e.target.value.replace(/[^0-9.]/g, ""))} style={inp} />
+        </Field>
+        <Field label={t("fuel.photo_optional")}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <label style={{ ...inp, width: "auto", cursor: uploading ? "wait" : "pointer", display: "inline-flex", alignItems: "center", gap: 7, color: T.t2, fontWeight: 600 }}>
+              <IcCamera size={14} color={T.t3} />
+              {uploading ? t("fuel.upload_ho_raha_hai") : f.photo_url ? t("fuel.photo_badlein") : t("fuel.photo_chunein")}
+              <input {...fileInputProps(fuelPol)} onChange={pickPhoto} disabled={uploading} style={{ display: "none" }} />
+            </label>
+            {f.photo_url && <img src={cld(f.photo_url, "thumb")} alt="" style={{ height: 34, width: 34, objectFit: "cover", borderRadius: 6, border: `1px solid ${T.b1}` }} />}
+          </div>
+        </Field>
+      </div>
+      {store && litres > 0 && (
+        <div style={{ marginTop: 14, padding: "10px 14px", background: T.surfaceB, border: `1px solid ${T.b1}`, borderRadius: 8, fontSize: 11.5, color: T.t3 }}>
+          {t("fuel.ret_preview", { drum: store.name, l: fmtL(Number(store.litres) + litres) })}
+        </div>
+      )}
+      <div style={{ marginTop: 8, fontSize: 10.5, color: T.t4 }}>{t("fuel.ret_rate_hint")}</div>
+      {error && (
+        <div style={{ marginTop: 12, padding: "9px 12px", background: T.redL, border: `1px solid ${T.redM}`, color: T.red, fontSize: 12, borderRadius: 7, fontWeight: 600 }}>{error}</div>
+      )}
+    </Modal>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════
 // TABS
 // ══════════════════════════════════════════════════════════════════
 // Subcon ko diya diesel: "naam — machine / kaam" (drawer jaisa); warna khaali.
@@ -1349,7 +1521,10 @@ function OverviewTab({ stores, purchases, issues, byEquipment, normMissing, onRe
 
   const recent = useMemo(() => {
     const p = purchases.map((x) => ({ id: x.id, kind: "purchase", at: x.filled_at, litres: x.litres, amount: x.amount, who: x.vendor_party_name || x.vendor_name, where: subconTo(x) || x.store_name || x.equipment_name, mode: x.payment_mode }));
-    const i = issues.map((x) => ({ id: x.id, kind: "issue", at: x.issued_at, litres: x.litres, amount: x.amount, who: x.store_name, where: subconTo(x) || x.equipment_name }));
+    const i = issues.map((x) => (isReturnRow(x)
+      // Machine se wapas (RKU-036): machine → drum
+      ? { id: x.id, kind: "issue", ret: true, at: x.issued_at, litres: x.litres, amount: x.amount, who: x.equipment_name, where: x.store_name }
+      : { id: x.id, kind: "issue", at: x.issued_at, litres: x.litres, amount: x.amount, who: x.store_name, where: subconTo(x) || x.equipment_name }));
     return [...p, ...i].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 12);
   }, [purchases, issues]);
 
@@ -1399,11 +1574,12 @@ function OverviewTab({ stores, purchases, issues, byEquipment, normMissing, onRe
                   <span style={{ fontSize: 11, color: T.t3 }}>{fmtDT(r.at)}</span>
                   <span>{r.kind === "purchase"
                     ? <Pill label={t("fuel.kharida")} c={T.blu} bg={T.bluL} />
+                    : r.ret ? <Pill label={t("fuel.ret_short")} c={T.amb} bg={T.ambL} />
                     : <Pill label={t("fuel.nikala")} c={T.slt} bg={T.sltL} />}</span>
                   <span style={{ fontSize: 11.5, color: T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {r.who || "—"} <span style={{ color: T.t4 }}>→</span> {r.where || "—"}
                   </span>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: T.t1 }}>{fmtL(r.litres)}</span>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: r.ret ? T.amb : T.t1 }}>{r.ret ? fmtRetL(r.litres) : fmtL(r.litres)}</span>
                   <span style={{ fontSize: 12, textAlign: "right", color: r.kind === "purchase" ? T.t1 : T.t3, fontWeight: r.kind === "purchase" ? 700 : 400 }}>{fmtC(r.amount)}</span>
                 </Row>
               ))}
@@ -1469,27 +1645,62 @@ const equipHay = (x) => hayOf(x.equipment_name, x.name, x.code, x.equipment_code
 const projHay = (x) => hayOf(x.project_name, x.name, x.kind);
 const keep = (q, hay) => !q || hay.includes(q);
 
-export function RefuelingTab({ purchases, issues, onRefuel }) {
+// Refuelling tab ka jod (RKU-037) — dikh rahi rows ka:
+//   machine   = jo machine me gaya: pump → machine + barrel → machine + subcon ka
+//               diesel (pump / barrel se), "machine se wapas" minus (net)
+//   barrel    = pump → barrel ki bharai
+export function refuelTotals(rows) {
+  let machine = 0, barrel = 0;
+  for (const r of rows) {
+    const L = Number(r.litres) || 0;
+    if (r._k === "purchase") { if (r.destination === "store") barrel += L; else machine += L; }
+    else machine += L;   // nikasi; wapas wali minus hai — apne aap ghatti hai
+  }
+  return { machine: Math.round(machine * 100) / 100, barrel: Math.round(barrel * 100) / 100, n: rows.length };
+}
+
+export function RefuelingTab({ purchases, issues, onRefuel, onReturn }) {
   const openEntry = useOpenEntry();
   const [kind, setKind] = useState("all");
+  // Tareekh (RKU-037): default is mahine ki 1 se aaj tak. Din = browser ka (IST) din.
+  const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toLocaleDateString("en-CA"); });
+  const [to, setTo] = useState(todayStr());
   const rows = useMemo(() => {
     const p = purchases.map((x) => ({ ...x, _k: "purchase", _at: x.filled_at }));
     const i = issues.map((x) => ({ ...x, _k: "issue", _at: x.issued_at }));
-    const all = [...p, ...i].sort((a, b) => new Date(b._at) - new Date(a._at));
+    const all = [...p, ...i]
+      .filter((x) => { const d = localYmd(x._at); return (!from || d >= from) && (!to || d <= to); })
+      .sort((a, b) => new Date(b._at) - new Date(a._at));
     return kind === "all" ? all : all.filter((x) => x._k === kind);
-  }, [purchases, issues, kind]);
+  }, [purchases, issues, kind, from, to]);
+  const tot = useMemo(() => refuelTotals(rows), [rows]);
 
   return (
     <Panel title={t("fuel.refuelling")}
-      action={<div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      action={<div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+        <DateRange from={from} to={to} onRange={(f2, t2) => { setFrom(f2); setTo(t2); }} />
         <div style={{ display: "flex", gap: 4, background: T.sltL, padding: 3, borderRadius: 7 }}>
           {[{ k: "all", l: t("fuel.sab") }, { k: "purchase", l: t("fuel.kharida") }, { k: "issue", l: t("fuel.barrel_se") }].map((o) => (
             <button key={o.k} type="button" onClick={() => setKind(o.k)}
               style={{ padding: "5px 11px", borderRadius: 5, border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 11.5, fontWeight: kind === o.k ? 700 : 500, background: kind === o.k ? T.surface : "transparent", color: kind === o.k ? T.ind : T.t3 }}>{o.l}</button>
           ))}
         </div>
+        {/* Kabhi kabhi ka kaam — chhota text button, bada nahi (RKU-036) */}
+        {canFuelEntry() && onReturn && (
+          <button type="button" onClick={() => onReturn()} title={t("fuel.ret_title")}
+            style={{ background: "none", border: "none", padding: "4px 2px", cursor: "pointer", fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, color: T.t3 }}>
+            {t("fuel.ret_btn")}
+          </button>
+        )}
         {canFuelEntry() && <Btn size="sm" icon={IcAdd} onClick={onRefuel}>{t("fuel.refuelling_entry")}</Btn>}
       </div>}>
+      {/* Jod — sirf dikh rahi rows ka (tareekh + Sab/Kharida/Barrel se + search) */}
+      <div data-testid="refuel-totals" style={{ display: "flex", gap: 14, alignItems: "baseline", flexWrap: "wrap", padding: "8px 12px", marginBottom: 8,
+        background: T.surfaceB, border: `1px solid ${T.b1}`, borderRadius: 8 }}>
+        <span style={{ fontSize: 13.5, fontWeight: 800, color: T.t1 }}>{t("fuel.tot_machine", { l: fmtL(tot.machine) })}</span>
+        <span style={{ fontSize: 11.5, color: T.t3 }}>{t("fuel.tot_barrel", { l: fmtL(tot.barrel) })}</span>
+        <span style={{ fontSize: 11.5, color: T.t4 }}>{t("fuel.tot_entries", { n: tot.n.toLocaleString("en-IN") })}</span>
+      </div>
       {rows.length === 0 && <Empty>{t("fuel.koi_entry_nahi_mili")}</Empty>}
       {rows.length > 0 && (
         <>
@@ -1497,28 +1708,33 @@ export function RefuelingTab({ purchases, issues, onRefuel }) {
             <span>{t("fuel.kab")}</span><span>{t("fuel.kya")}</span><span>{t("fuel.vendor_barrel")}</span><span>{t("fuel.machine_barrel")}</span>
             <span>{t("fuel.litres")}</span><span>{t("common.rate")}</span><span style={{ textAlign: "right" }}>{t("common.amount_2")}</span><span>{t("common.status")}</span><span />
           </Row>
-          {rows.map((r) => (
+          {rows.map((r) => {
+            const ret = r._k === "issue" && isReturnRow(r);
+            return (
             <Row key={r._k + r.id} cols="105px 104px 1.3fr 1.2fr 80px 80px 95px 90px" onClick={() => openEntry({ kind: r._k, id: r.id })}>
               <span style={{ fontSize: 11, color: T.t3 }}>{fmtDT(r._at)}<DarjTag at={r.created_at} biz={r._at} /></span>
               <span>{r._k === "purchase"
                 ? <Pill label={r.destination === "store" ? t("fuel.barrel") : r.destination === "subcon" ? t("fuel.subcon") : t("fuel.machine_2")} c={T.blu} bg={T.bluL} />
+                : ret ? <Pill label={t("fuel.ret_route")} c={T.amb} bg={T.ambL} />
                 : <Pill label={t("fuel.barrel_se")} c={T.slt} bg={T.sltL} />}</span>
               <span style={{ fontSize: 11.5, color: T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {r._k === "purchase" ? (r.vendor_party_name || r.vendor_name || "—") : (r.store_name || "—")}
+                {r._k === "purchase" ? (r.vendor_party_name || r.vendor_name || "—") : ret ? (r.equipment_name || "—") : (r.store_name || "—")}
               </span>
               <span style={{ fontSize: 11.5, color: T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {subconTo(r) || (r._k === "purchase" ? r.store_name || r.equipment_name : r.equipment_name) || "—"}
+                {ret ? (r.store_name || "—") : (subconTo(r) || (r._k === "purchase" ? r.store_name || r.equipment_name : r.equipment_name) || "—")}
                 {r._k === "purchase" && r.fuel_type === "petrol" && <b style={{ color: T.amb }}>{" · " + t("fuel.petrol")}</b>}
                 {r.meter_flag && <b title={r.meter_note || ""} style={{ color: T.amb }}>{" · " + t("fuel.meter_shak_chhota")}</b>}
               </span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: T.t1 }}>{fmtL(r.litres)}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: ret ? T.amb : T.t1 }}>{ret ? fmtRetL(r.litres) : fmtL(r.litres)}</span>
               <span style={{ fontSize: 11.5, color: T.t3 }}>₹{fmtN(r._k === "purchase" ? r.rate : r.rate_used)}</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: T.t1, textAlign: "right" }}>{fmtC(r.amount)}</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: ret ? T.amb : T.t1, textAlign: "right" }}>{fmtC(r.amount)}</span>
               <span>
                 {/* Paid/Baaki server ke EK niyam se (payable_status — bill, purana
                     settlement, ya bill bana hi nahi). Pehle sirf settlement dekhte the:
                     naye raaste ka pay ho chuka bill bhi "Baaki" dikhta tha. */}
-                {r._k === "issue"
+                {ret
+                  ? <span title={r.note || ""} style={{ fontSize: 11, color: T.t3 }}>{retReasonLabel(r.return_reason)}</span>
+                  : r._k === "issue"
                   ? <Pill label={t("fuel.stock_se")} c={T.slt} bg={T.sltL} />
                   : r.payment_mode === "cash"
                     ? <Pill label={t("common.cash")} c={T.grn} bg={T.grnL} />
@@ -1529,7 +1745,8 @@ export function RefuelingTab({ purchases, issues, onRefuel }) {
                         : <Pill label={r.payable_status === "partial" ? t("fuel.payable_partial") : t("fuel.payable_unpaid")} c={T.amb} bg={T.ambL} />}
               </span>
             </Row>
-          ))}
+            );
+          })}
         </>
       )}
     </Panel>
@@ -2798,6 +3015,7 @@ const KIND_STYLE = {
   pump_to_machine: { get l() { return t("fuel.pump_machine"); }, c: T.blu, bg: T.bluL },
   pump_to_barrel: { get l() { return t("fuel.pump_barrel"); }, c: T.slt, bg: T.sltL },
   barrel_to_machine: { get l() { return t("fuel.barrel_machine"); }, c: T.ind, bg: T.indL },
+  machine_to_barrel: { get l() { return t("fuel.ret_route"); }, c: T.amb, bg: T.ambL },   // machine se wapas (RKU-036)
 };
 const EMPTY_REG_F = { project_id: "", equipment_id: "", vendor_id: "", store_id: "", sector: "", flow: "", flagged: "" };
 
@@ -2891,7 +3109,7 @@ function DieselRegister({ projects, equipment, vendors, stores, from, to, onRang
                   const k = KIND_STYLE[r.kind] || {};
                   return (
                     <Row key={r.kind + r.source_id} cols={cols}
-                      onClick={() => openEntry({ kind: r.kind === "barrel_to_machine" ? "issue" : "purchase", id: r.source_id })}>
+                      onClick={() => openEntry({ kind: r.kind === "barrel_to_machine" || r.kind === "machine_to_barrel" ? "issue" : "purchase", id: r.source_id })}>
                       <span style={{ fontSize: 11.5, color: T.t2 }}>{r.date}</span>
                       <span><Pill label={k.l} c={k.c} bg={k.bg} /></span>
                       <span style={{ fontSize: 12, fontWeight: 600, color: T.t1 }}>
@@ -3280,7 +3498,7 @@ function BarrelLedgerPanel({ storeId, onClose }) {
   ];
   const cols = "78px 78px 1.4fr 72px 72px 62px 92px 78px 1fr";
   const KC = { purchase: { c: T.grn, bg: T.grnL }, issue: { c: T.blu, bg: T.bluL }, check: { c: T.slt, bg: T.sltL },
-    adjust: { c: T.ind, bg: T.indL } };
+    adjust: { c: T.ind, bg: T.indL }, return: { c: T.amb, bg: T.ambL } };
 
   return (
     <Panel
@@ -3316,7 +3534,8 @@ function BarrelLedgerPanel({ storeId, onClose }) {
                 return (
                   <div key={i}>
                   <Row cols={cols}
-                    onClick={(r.kind === "purchase" || r.kind === "issue") && r.id ? () => openEntry({ kind: r.kind, id: r.id }) : undefined}>
+                    onClick={(r.kind === "purchase" || r.kind === "issue" || r.kind === "return") && r.id
+                      ? () => openEntry({ kind: r.kind === "return" ? "issue" : r.kind, id: r.id }) : undefined}>
                     <span style={{ fontSize: 11.5, color: T.t2 }}>{r.date}</span>
                     <span><Pill label={r.kind_label} c={k.c} bg={k.bg} /></span>
                     <span style={{ fontSize: 11.5, color: T.t2 }}>{r.party}</span>
@@ -4212,7 +4431,7 @@ const DateRange = ({ from, to, onRange }) => (
 // Server har row par balance_value / avg_rate deta hai; purana server ho to
 // yahin wahi jod (fill +rakam, issue −rakam, adjust +rakam).
 const LED_COLS = "88px minmax(0,1fr) 96px 96px 74px 112px";
-function LedgerModal({ store, onClose, onChanged }) {
+function LedgerModal({ store, onClose, onChanged, onReturn }) {
   const openEntry = useOpenEntry();
   const [data, setData] = useState(null);
   // Dipstick reading par request ka modal + bhejne ke baad ledger dobara.
@@ -4241,7 +4460,8 @@ function LedgerModal({ store, onClose, onChanged }) {
     return data.rows.map((r) => {
       const L = Number(r.litres) || 0, A = Math.abs(Number(r.amount) || 0);
       let inL = null, inA = null, outL = null, outA = null;
-      if (r.kind === "purchase") { inL = L; inA = A; val += A; }
+      // "return" = machine se wapas (RKU-036) — drum me AAYA, server litre plus deta hai.
+      if (r.kind === "purchase" || r.kind === "return") { inL = Math.abs(L); inA = A; val += A; }
       else if (r.kind === "issue") { outL = L; outA = A; val -= A; }
       else if (r.kind === "adjust") { if (L >= 0) { inL = L; inA = A; val += A; } else { outL = -L; outA = A; val -= A; } }
       else if (r.kind === "opening") val = Number(r.balance_value) || 0;
@@ -4272,6 +4492,7 @@ function LedgerModal({ store, onClose, onChanged }) {
     purchase: { c: T.grn, l: t("fuel_led.k_in") }, issue: { c: T.red, l: t("fuel_led.k_out") },
     adjust: { c: T.ind, l: t("fuel.dip_adjust_row") }, check: { c: T.amb, l: t("fuel.dipstick") },
     shift: { c: T.ind, l: t("fuel.shift") }, opening: { c: T.slt, l: t("fuel_led.k_opening") },
+    return: { c: T.amb, l: t("fuel.ledger_machine_se_wapas") },
   };
   const Num = ({ l, a, c }) => (l == null ? <span style={{ color: T.b2, textAlign: "right" }}>—</span> : (
     <span style={{ textAlign: "right", minWidth: 0 }}>
@@ -4335,6 +4556,13 @@ function LedgerModal({ store, onClose, onChanged }) {
                 </button>
               ))}
               <div style={{ flex: 1 }}/>
+              {/* Machine se nikala diesel isi drum me (RKU-036) — chhota, doosre darje ka button */}
+              {onReturn && canFuelEntry() && (
+                <button type="button" onClick={() => onReturn(store)}
+                  style={{ padding: "5px 10px", borderRadius: 6, border: `1px solid ${T.b1}`, background: T.surface, color: T.ind, fontSize: 10.5, fontWeight: 700, cursor: "pointer" }}>
+                  {t("fuel.ret_btn_ledger")}
+                </button>
+              )}
               <button type="button" onClick={() => setSortNew((s) => !s)}
                 style={{ padding: "5px 10px", borderRadius: 6, border: `1px solid ${T.b1}`, background: T.surfaceB, color: T.t2, fontSize: 10.5, fontWeight: 600, cursor: "pointer" }}>
                 {sortNew ? t("fuel_led.newest") : t("fuel_led.oldest")}
@@ -4357,7 +4585,8 @@ function LedgerModal({ store, onClose, onChanged }) {
                   const k = KIND[r.kind] || KIND.check;
                   const measured = r.kind === "check" || r.kind === "shift";
                   const adjust = r.kind === "adjust";
-                  const click = (r.kind === "purchase" || r.kind === "issue") ? () => openEntry({ kind: r.kind, id: r.id }) : undefined;
+                  const click = (r.kind === "purchase" || r.kind === "issue" || r.kind === "return")
+                    ? () => openEntry({ kind: r.kind === "return" ? "issue" : r.kind, id: r.id }) : undefined;
                   const fromTo = r.kind === "shift"
                     ? `${r.from_project_name || r.from_warehouse_name || (r.from_project_id ? t("fuel.project_delete_ho_chuka") : t("fuel.warehouse_set_nahi"))} → ${r.to_project_name || r.to_warehouse_name || "—"}`
                     : "";
@@ -4366,7 +4595,8 @@ function LedgerModal({ store, onClose, onChanged }) {
                     : adjust ? t("fuel.dip_adjust_kaun", { physical: fmtL(r.physical_l), name: r.by_name || "—" })
                     : r.kind === "opening" ? t("fuel_led.opening_main")
                     : (r.party_name || "—");
-                  const sub = [k.l, r.slip_no ? t("fuel_led.slip", { no: r.slip_no }) : "", measured && Number(r.litres) ? t("fuel_led.farq", { l: signedL(r.litres) }) : "",
+                  const sub = [k.l, r.kind === "return" ? retReasonLabel(r.return_reason) : "",
+                    r.slip_no ? t("fuel_led.slip", { no: r.slip_no }) : "", measured && Number(r.litres) ? t("fuel_led.farq", { l: signedL(r.litres) }) : "",
                     r.kind !== "opening" && !adjust ? r.by_name : ""].filter(Boolean).join(" · ");
                   return (
                     <div key={r.kind + ":" + (r.id || i)}>
@@ -4448,6 +4678,8 @@ function FuelModule() {
   const [dipPending, setDipPending] = useState([]);
 
   const [refuelOpen, setRefuelOpen] = useState(false);
+  // Machine se wapas (RKU-036): null = band; { storeId } = khula (ledger se aaye to drum pehle se)
+  const [returnOpen, setReturnOpen] = useState(null);
   const [ledgerStore, setLedgerStore] = useState(null);
   // Upar ki search patti — sab tab par lagti hai (dekho: UNIVERSAL SEARCH).
   const [q, setQ] = useState("");
@@ -4643,7 +4875,7 @@ function FuelModule() {
         )}
         {tab === "refueling" && (
           <RefuelingTab purchases={fPurchases} issues={fIssues}
-            onRefuel={() => setRefuelOpen(true)} />
+            onRefuel={() => setRefuelOpen(true)} onReturn={() => setReturnOpen({ storeId: "" })} />
         )}
         {tab === "barrel" && (
           <BarrelTab stores={fStores} projects={projects} onReload={reloadAll} dipPending={dipPending}
@@ -4672,7 +4904,11 @@ function FuelModule() {
 
       <RefuelForm open={refuelOpen} onClose={() => setRefuelOpen(false)} onSaved={reloadAll}
         stores={stores} equipment={equipment} vendors={vendors} projects={projects} />
-      <LedgerModal store={ledgerStore} onClose={() => setLedgerStore(null)} onChanged={reloadAll} />
+      <LedgerModal store={ledgerStore} onClose={() => setLedgerStore(null)} onChanged={reloadAll}
+        onReturn={(s) => setReturnOpen({ storeId: s ? s.id : "" })} />
+      <ReturnForm open={!!returnOpen} storeId={returnOpen ? returnOpen.storeId : ""} onClose={() => setReturnOpen(null)}
+        onSaved={() => { reloadAll(); if (ledgerStore) setLedgerStore({ ...ledgerStore }); }}
+        stores={stores} equipment={equipment} />
       <FuelEntryDrawer entry={openEntry} onClose={closeEntry} onChanged={reloadAll} subcons={subcons} equipment={equipment} projects={projects} />
     </div>
     </OpenEntryCtx.Provider>

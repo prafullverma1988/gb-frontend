@@ -218,3 +218,40 @@ test("Fuel: Barrel → Subcon me Edit — subcon, machine, note; litre / rate na
   await click(btn("Save karo"));
   expect(api.put.mock.calls).toEqual([["/fuel/subcon-issues/8", { subcon_party_id: 71 }]]);
 });
+
+// TASK-28 (10 Dec 2026): Pump → Machine me machine badal sakti hai — barrel wale form jaisa picker
+test("Fuel: Pump → Machine me machine badli → sirf equipment_id; kiraye wali (rent me diesel) list me nahi", async () => {
+  api.get.mockImplementation(async (url) => {
+    if (url === "/fuel/entries/purchase/5") return { success: true, data: { ...PUMP, equipment_id: 21, equipment_code: "JCB-21" } };
+    if (url.startsWith("/entry-edit/mode")) return { success: true, data: { mode: "direct", why: "admin", window: "2", lock: null, pending: null } };
+    return { success: true, data: [] };
+  });
+  api.put.mockResolvedValue({ success: true, data: { id: 5 } });
+  const EQ = [{ id: 21, code: "JCB-21", name: "JCB", ownership: "Owned" }, { id: 22, code: "RL-22", name: "Roller", ownership: "Owned" },
+    { id: 23, code: "KR-23", name: "Kiraye", ownership: "Rented", fuel_responsibility: "rent_included" }];
+  await mount(<FuelEntryDrawer entry={{ kind: "purchase", id: 5 }} onClose={() => {}} equipment={EQ} />);
+  await click(btn("Edit karo"));
+  const form = document.querySelector("[data-testid='fuel-edit-form']");
+  const sel = [...form.querySelectorAll("select")].find((x) => x.value === "21");
+  expect([...sel.options].map((o) => o.value)).toEqual(["21", "22"]);
+  await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value").set.call(sel, "22");
+    sel.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(form.textContent).toContain("nayi machine ki pichhli reading");
+  await click(btn("Save karo"));
+  expect(api.put.mock.calls).toEqual([["/fuel/purchases/5", { equipment_id: 22 }]]);
+});
+
+// RKU-036: machine se wapas wali entry — ulta raasta, wajah, Edit nahi
+test("Fuel: Machine → Barrel (wapas) drawer — machine se drum, wajah dikhe, Edit button nahi", async () => {
+  api.get.mockImplementation(async (url) => {
+    if (url === "/fuel/entries/issue/9") return { success: true, data: { ...OWN, id: 9, route: "machine_store", litres: -40, amount: -3600,
+      store_name: "Drum A", entry_kind: "return", return_reason: "wrong_fill" } };
+    if (url.startsWith("/entry-edit/mode")) return { success: true, data: { mode: "direct", why: "admin", window: "2", lock: null, pending: null } };
+    return { success: true, data: [] };
+  });
+  await mount(<FuelEntryDrawer entry={{ kind: "issue", id: 9 }} onClose={() => {}} />);
+  expect(text()).toContain("Machine → Barrel (wapas)");
+  expect(text()).toContain("Galat machine me dala");
+  expect(text()).toContain("Drum A");
+  expect(btn("Edit karo")).toBeUndefined();
+});

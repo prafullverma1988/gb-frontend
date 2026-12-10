@@ -2819,6 +2819,9 @@ const APPROVAL_DEFAULTS = [
   { id: 0,  module: "GRN (Goods Received)",   cat: "PROCUREMENT",  enabled: true,  levels: [{ role: "Site Supervisor", limit: null }] },
   { id: 0,  module: "Material Site Transfer", cat: "WAREHOUSE",    enabled: true,  levels: [{ role: "Project Manager", limit: null }] },
   { id: 0,  module: "Material Issue",         cat: "WAREHOUSE",    enabled: true,  levels: [{ role: "Project Manager", limit: null }] },
+  // Item ka type badalna (TASK-29): Store material <-> Asset. HAMESHA approval se —
+  // band karne par bhi server chalu kar deta hai, aur maangne wala admin ho tab bhi pending.
+  { id: 0,  module: "Item Type Change",       cat: "WAREHOUSE",    enabled: true,  levels: [{ role: "Admin", limit: null }] },
   { id: 0,  module: "Site Expense",           cat: "FINANCE",      enabled: true,  levels: [{ role: "Site Supervisor", limit: 25000 }, { role: "Project Manager", limit: 100000 }, { role: "Admin", limit: null }] },
   { id: 0,  module: "Subcontractor Bill",     cat: "FINANCE",      enabled: true,  levels: [{ role: "Project Manager", limit: 300000 }, { role: "Admin", limit: null }] },
   { id: 0,  module: "Subcon WO Amendment",    cat: "FINANCE",      enabled: true,  levels: [{ role: "Project Manager", limit: null }, { role: "Admin", limit: null }] },
@@ -5968,7 +5971,7 @@ function PageBody({ id, isAdmin, focus, goPage, onOpenModule }) {
     case "photo":         return <><PhotoSettings /><PrefCards home="photo" /></>;
     case "task":          return <><PrefCards home="task" />
       <LinkCard T={T} title={t("settings.lk_taskphoto")} desc={t("settings.lk_taskphoto_d")} onOpen={() => goPage("photo")} /></>;
-    case "attendance":    return <><AttendanceSettings />{links("payroll", "daily")}</>;
+    case "attendance":    return <><PrefCards home="attendance" /><AttendanceSettings />{links("payroll", "daily")}</>;
     case "material":      return <><WarehouseSettings onGoto={goPage} /><PrefCards home="material" /><NotLiveCard id="material" /></>;
     case "weighbridge":   return <WeighbridgeSettings />;
     case "machine":       return <>{isAdmin && <TripMaterialSettings />}{(isAdmin || canAny("Machinery", "create", { strict: true })) && <GpsIntegrations />}{links("machinery")}</>;

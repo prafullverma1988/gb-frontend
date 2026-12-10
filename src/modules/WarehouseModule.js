@@ -2068,9 +2068,125 @@ function QuickIssueModal({material,projects,users=[],onClose,onSaved}){
 // Movement History = store ka poora khaata (13 Oct 2026 — alag Ledger tab hata):
 // chalta balance, Sab / Aaya / Gaya, line par click → detail (GRN hatao, Admin qty
 // theek …). WarehouseLedger.js MaterialLedgerHistory. focusGrnId = ghanti se aaye.
-function MaterialDetailDrawer({material,onClose,onEdit,onDelete,onIssue,onAddStock,isAdmin,focusGrnId,onChanged}){
+// ════════════════════════════════════════════════════════════════
+// "Asset me badlo" (TASK-29, 10 Dec 2026) — galti se asset Store material ban
+// kar chadha. Asset category + wajah → request; Admin manzoori par server
+// (utils/itemTypeChange.js) poora store stock ek bulk asset bana deta hai.
+// Ulta ("Material me badlo") AssetsModule ke ItemDrawer me — apna alag code.
+// ════════════════════════════════════════════════════════════════
+const ITC_REASON_MIN = 5;
+// Item ki khuli request + pichhla faisla; ver badle to dobara.
+function useMatTypeChange(id, ver) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    if (!id) return undefined;
+    let alive = true;
+    api.get(`/warehouse/materials/${id}/type-change`).catch(() => null).then((r) => { if (alive) setData(r && r.success ? r.data : null); });
+    return () => { alive = false; };
+  }, [id, ver]);
+  return data;
+}
+// Khuli request ya taaza faisla (ruka / namanzoor) — patti; kuch na ho to null.
+const hasMatTypeChangeNote = (data) => !!data && (!!data.pending || ["failed", "rejected"].includes(((data.history || [])[0] || {}).status));
+export function MatTypeChangeNote({ data }) {
+  if (!hasMatTypeChangeNote(data)) return null;
+  const box = (bg, c, b, children) => (
+    <div style={{ fontSize: 11.5, lineHeight: 1.5, color: c, background: bg, border: `1px solid ${b}`, borderRadius: 8, padding: "7px 10px", margin: "8px 0" }}>{children}</div>
+  );
+  const p = data.pending;
+  if (p) {
+    return box(T.ambL, "#92400E", T.ambM, <>
+      <div style={{ fontWeight: 700 }}>{t("itc.pending", { no: "ITC-" + p.id, by: p.requested_by_name || "—" })}</div>
+      {p.reason ? <div>{t("itc.pending_reason", { reason: p.reason })}</div> : null}
+    </>);
+  }
+  const last = data.history[0];
+  if (last.status === "failed") return box(T.redL, T.red, T.redM, t("itc.last_failed", { note: last.result_note || "—" }));
+  return box(T.surfaceB, T.t3, T.b1, t("itc.last_rejected", { note: last.result_note || "—" }));
+}
+// item = { id, name, unit, qty } (qty = abhi ka theek stock)
+export function MatTypeChangeModal({ item, onClose, onDone }) {
+  const [cats, setCats] = useState([]);
+  const [catId, setCatId] = useState("");
+  const qty = item.qty, label = item.name;
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
+  useEffect(() => {
+    let alive = true;
+    api.get("/assets/meta").catch(() => null).then((r) => {
+      if (!alive) return;
+      // Serial wali category me bulk item nahi banta — sirf bulk / bina tracking wali.
+      const list = (r && r.success && r.data && r.data.categories) || [];
+      setCats(list.filter((c) => c.tracking_mode !== "serialized"));
+    });
+    return () => { alive = false; };
+  }, []);
+  const send = async () => {
+    if (busy) return;
+    setErr("");
+    if (!catId) { setErr(t("itc.err_category")); return; }
+    if (reason.trim().length < ITC_REASON_MIN) { setErr(t("itc.err_reason", { n: ITC_REASON_MIN })); return; }
+    setBusy(true);
+    const r = await api.post(`/warehouse/materials/${item.id}/type-change`, { category_id: Number(catId), reason: reason.trim() }).catch(() => null);
+    setBusy(false);
+    if (r && r.success) setDone(r.message || t("itc.sent"));
+    else setErr((r && r.message) || t("itc.fail"));
+  };
+  const close = () => { if (busy) return; if (done && onDone) onDone(); if (onClose) onClose(); };
+  const inp = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 7, border: `1.5px solid ${T.b1}`, fontSize: 12.5, outline: "none", fontFamily: "inherit" };
+  const lbl = { fontSize: 10.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", margin: "10px 0 4px" };
+  const btnS = (bg, c, b) => ({ padding: "8px 16px", borderRadius: 7, border: b ? `1px solid ${b}` : "none", background: bg, color: c, fontSize: 12.5, fontWeight: 700, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 });
+  return (
+    <>
+      <div onClick={close} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", zIndex: 1500 }}/>
+      <div role="dialog" aria-label={t("itc.title_m2a")} style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: "min(460px,94vw)", maxHeight: "90vh", overflowY: "auto",
+        background: T.surface, borderRadius: 12, zIndex: 1501, boxShadow: "0 20px 50px rgba(0,0,0,0.25)", fontFamily: "'Segoe UI',system-ui,sans-serif" }}>
+        <div style={{ padding: "14px 18px", borderBottom: `1px solid ${T.b1}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 14.5, fontWeight: 700, color: T.t1 }}>{t("itc.title_m2a")}</div>
+            <div style={{ fontSize: 11, color: T.t3, marginTop: 2 }}>{label}</div>
+          </div>
+          <button onClick={close} aria-label={t("itc.close")} style={{ border: "none", background: "none", fontSize: 18, color: T.t3, cursor: "pointer" }}>×</button>
+        </div>
+        <div style={{ padding: "12px 18px 16px" }}>
+          {done ? (
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: T.grn, padding: "10px 0", lineHeight: 1.5 }}>{done}</div>
+          ) : (<>
+            <div style={{ fontSize: 11.5, color: T.t3, lineHeight: 1.5 }}>{t("itc.what_m2a")}</div>
+            <div style={lbl}>{t("itc.moves_label")}</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: T.t1 }}>{Number(qty || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 })} <span style={{ fontSize: 11, fontWeight: 500, color: T.t3 }}>{item.unit || ""}</span></div>
+            <div style={lbl}>{t("itc.category")}</div>
+            <PickSelect value={catId} onChange={(e) => { setCatId(e.target.value); setErr(""); }} style={inp}>
+              <option value="">{t("itc.category_ph")}</option>
+              {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </PickSelect>
+            <div style={lbl}>{t("itc.reason")}</div>
+            <textarea value={reason} onChange={(e) => { setReason(e.target.value); setErr(""); }} maxLength={500}
+              placeholder={t("itc.reason_ph_m2a")} style={{ ...inp, minHeight: 64, resize: "vertical" }}/>
+            <div style={{ fontSize: 11.5, color: "#92400E", background: T.ambL, borderRadius: 7, padding: "7px 10px", marginTop: 10, lineHeight: 1.45 }}>{t("itc.note_approval")}</div>
+            {err ? <div role="alert" style={{ fontSize: 11.5, color: T.red, background: T.redL, borderRadius: 7, padding: "7px 10px", marginTop: 8, lineHeight: 1.45 }}>{err}</div> : null}
+          </>)}
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+            {done ? <button onClick={close} style={btnS(T.blu, "white")}>{t("itc.close")}</button> : (<>
+              <button onClick={close} style={btnS("white", T.t2, T.b2)}>{t("itc.cancel")}</button>
+              <button onClick={send} disabled={busy} style={btnS(T.blu, "white")}>{busy ? t("itc.sending") : t("itc.send")}</button>
+            </>)}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function MaterialDetailDrawer({material,onClose,onEdit,onDelete,onIssue,onAddStock,isAdmin,focusGrnId,onChanged,canTypeChange}){
   const [led,setLed]=useState(null);   // khaate ka jawab — Aaya / Gaya / entry ki ginti
   const [unitFix,setUnitFix]=useState(false);   // "Stock ki unit theek karo" (Admin, 13 Oct 2026)
+  // "Asset me badlo" (TASK-29) — galti se asset material ban kar chadha; request + Admin manzoori.
+  const [tcOpen,setTcOpen]=useState(false);
+  const [tcVer,setTcVer]=useState(0);
+  const tc=useMatTypeChange(canTypeChange?material.id:null,tcVer);
   const totalIn=led?Number(led.total_in)||0:0;
   const totalOut=led?Number(led.total_out)||0:0;
   // Qty theek / GRN hatane ke baad stock khaate se taaza (list wala object purana rehta).
@@ -2118,7 +2234,9 @@ function MaterialDetailDrawer({material,onClose,onEdit,onDelete,onIssue,onAddSto
           {onAddStock&&!material.has_opening&&<Btn onClick={()=>onAddStock(material)} c={T.grn} icon={IcIn} size="sm">{t("warehouse.add_stock")}</Btn>}
           {onEdit&&<GhostBtn onClick={()=>onEdit(material)} icon={IcEdit} c={T.blu}>{t("common.edit_2")}</GhostBtn>}
           {onDelete&&<GhostBtn onClick={()=>onDelete(material)} icon={IcTrash} c={T.red}>{t("warehouse.hatao")}</GhostBtn>}
+          {canTypeChange&&stockNow>0&&!(tc&&tc.pending)&&<GhostBtn onClick={()=>setTcOpen(true)} c={T.t2}>{t("itc.btn_m2a")}</GhostBtn>}
           {isAdmin&&<GhostBtn onClick={()=>setUnitFix(true)} icon={IcEdit} c={T.pur}>{t("unit_fix.btn")}</GhostBtn>}
+          {canTypeChange&&hasMatTypeChangeNote(tc)&&<div style={{flexBasis:"100%"}}><MatTypeChangeNote data={tc}/></div>}
         </div>
 
         <div style={{flex:1,overflowY:"auto",padding:"12px 18px"}}>
@@ -2131,6 +2249,9 @@ function MaterialDetailDrawer({material,onClose,onEdit,onDelete,onIssue,onAddSto
       {/* Unit badli to drawer ka material (unit, qty) purana — band karke list taaza */}
       {unitFix&&<StockUnitFixModal material={{id:material.id,name:material.name,unit:material.unit}}
         onClose={()=>setUnitFix(false)} onDone={()=>{onChanged&&onChanged();onClose&&onClose();}}/>}
+      {/* Request gayi — drawer khula rahe, upar "pending" dikhe; stock Admin manzoori par hi badlega */}
+      {tcOpen&&<MatTypeChangeModal item={{id:material.id,name:material.name,unit:material.unit,qty:stockNow}}
+        onClose={()=>setTcOpen(false)} onDone={()=>setTcVer(v=>v+1)}/>}
     </>
   );
 }
@@ -4846,6 +4967,7 @@ function WarehouseModule({deepLink,onDeepLinkDone}={}){
           onClose={()=>setMatDetail(null)}
           onEdit={whEdit?(m)=>{setMatDetail(null);setMatModalOpen({material:m});}:undefined}
           onDelete={whDelete?handleDeleteMaterial:undefined}
+          canTypeChange={whEdit&&can("Assets","create",meUser)}
           onIssue={whEntry?(m)=>{setMatDetail(null);setIssueTarget(m);}:undefined}
           onAddStock={whCreate?(m)=>{setMatDetail(null);setAddStockTarget(m);}:undefined}
           isAdmin={isAdmin} focusGrnId={matDetail._focusGrn||null} onChanged={()=>loadAll()}/>
