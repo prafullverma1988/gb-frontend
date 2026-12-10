@@ -3675,19 +3675,8 @@ function TemplateBuilderModal({onClose}){
             <input value={form.name} onChange={upd("name")} placeholder={t("crm.e_g_standard_residential_quotation")}
               style={{width:"100%",padding:"8px 10px",borderRadius:7,border:`1.5px solid ${T.b1}`,fontSize:13,fontWeight:600,color:T.t1,background:T.surface,outline:"none",boxSizing:"border-box",fontFamily:"inherit"}}/>
           </div>
-          {/* Company info */}
-          <div style={{padding:"12px 14px",background:T.surfaceB,border:`1px solid ${T.b1}`,borderRadius:9,marginBottom:14}}>
-            <div style={{fontSize:11,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:".4px",marginBottom:8}}>{t("crm.company_details")}</div>
-            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-              {[{l:t("crm.company_name"),k:"company_name",ph:"Your Company Name"},{l:t("common.phone"),k:"company_phone",ph:"+91-XXXXX"},{l:t("common.email"),k:"company_email",ph:"info@company.com"},{l:t("crm.address"),k:"company_address",ph:"Raipur, CG"}].map(f=>(
-                <div key={f.k}>
-                  <label style={{fontSize:9.5,color:T.t4,textTransform:"uppercase",letterSpacing:".3px",display:"block",marginBottom:2}}>{f.l}</label>
-                  <input value={form[f.k]} onChange={upd(f.k)} placeholder={f.ph}
-                    style={{width:"100%",padding:"6px 9px",borderRadius:6,border:`1px solid ${T.b1}`,fontSize:12,color:T.t1,background:T.surface,outline:"none",boxSizing:"border-box",fontFamily:"inherit"}}/>
-                </div>
-              ))}
-            </div>
-          </div>
+          {/* Letterhead ab sirf Settings › Company Profile se (11 Dec 2026) — template me company khaane nahi */}
+          <div data-testid="tpl-letterhead-note" style={{padding:"10px 12px",background:T.surfaceB,border:`1px solid ${T.b1}`,borderRadius:9,marginBottom:14,fontSize:12,color:T.t3,lineHeight:1.5}}>{t("crm.tpl_letterhead_note")}</div>
 
           {/* Line Items */}
           <div style={{marginBottom:14}}>
@@ -4647,7 +4636,7 @@ Total: ${amt} (incl. GST + 5yr maintenance)`;
 
 
 // ── MAIN CRM MODULE ──────────────────────────────────────────────
-function CRMModule({onOpenProject,openAt}={}){
+function CRMModule({onOpenProject}={}){
   const [leads,setLeads]=useState([]);
   const [solarLeads,setSolarLeads]=useState([]);
   const [selLead,setSelLead]=useState(null);
@@ -4661,7 +4650,7 @@ function CRMModule({onOpenProject,openAt}={}){
   const [showAddSolar,setShowAddSolar]=useState(false);
   const [addStage,setAddStage]=useState("lead");
   // CRM ke do hisse: Leads (kanban) · Packages (package sheet). Chuna hua yaad (sirf is browser me).
-  const [crmView,setCrmView]=useState(()=>{if(openAt==="letterhead") return "packages"; try{return localStorage.getItem("gb_crm_view")==="packages"?"packages":"leads";}catch(_){return "leads";}});
+  const [crmView,setCrmView]=useState(()=>{try{return localStorage.getItem("gb_crm_view")==="packages"?"packages":"leads";}catch(_){return "leads";}});
   const pickCrmView=(v)=>{setCrmView(v);try{localStorage.setItem("gb_crm_view",v);}catch(_){/* private window */}};
 
   // Company module type — derived from stored user domain (never stale)
@@ -4909,7 +4898,7 @@ function CRMModule({onOpenProject,openAt}={}){
       {crmView==="packages"?(
         <div style={{flex:1,minHeight:0}}>
           <Suspense fallback={<div style={{padding:30,textAlign:"center",color:T.t3,fontSize:13}}>{t("sales_pkg_ui.loading")}</div>}>
-            <PackagesTab openAt={openAt}/>
+            <PackagesTab/>
           </Suspense>
         </div>
       ):(<>

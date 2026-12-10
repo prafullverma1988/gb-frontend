@@ -10,7 +10,6 @@ import { canAny } from "../../utils/perms";
 const ok = (r) => (r && r.success ? r.data : null);
 // nav / to: App.js openModuleAt; module apne openAt prop se padhta hai.
 export const LINKS = {
-  letterhead: { k: "settings.lk_letterhead", nav: "crm", to: "letterhead", inK: "settings.lk_in_crm" },
   geofence:   { k: "settings.lk_geofence", nav: "payroll", to: "sites", inK: "settings.lk_in_hr" },
   payroll:    { k: "settings.lk_payroll", nav: "payroll", to: "config", inK: "settings.lk_in_hr",
     load: () => api.get("/payroll/settings").then(ok),
