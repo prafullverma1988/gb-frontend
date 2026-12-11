@@ -1256,7 +1256,7 @@ function BatchPickerPanel({data,onClose,onApply,requestedQty,materialName}){
           :batches.length===0?<div style={{textAlign:"center",padding:30,color:T.t4,fontSize:12.5}}>{t("warehouse.koi_batch_nahi_mila_material_legacy")}</div>
           :(
             <>
-              <div style={{display:"grid",gridTemplateColumns:"30px 90px 100px 1fr 70px 75px 75px 100px",gap:6,padding:"6px 10px",background:T.surfaceB,borderRadius:6,border:`1px solid ${T.b1}`,marginBottom:6}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"30px 90px 100px 1fr 70px 75px 75px 100px",gap:6,padding:"6px 10px",background:T.surfaceB,borderRadius:6,border:`1px solid ${T.b1}`,marginBottom:6}}>
                 {["#","GRN","Date","Vendor / Source","Avail","Rate","Order","FIFO Take"].map((h,i)=><span key={i} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>)}
               </div>
               {batches.map(b=>{
@@ -1555,7 +1555,7 @@ function OrderModal({mr,onClose,onSaved}){
         </Field>
       </div>
       <div style={{fontSize:10.5,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:".4px",marginBottom:7}}>{t("warehouse.item_rates")}</div>
-      <div style={{display:"grid",gridTemplateColumns:"2fr 60px 80px 100px 100px",gap:6,marginBottom:5,fontSize:9,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".3px",padding:"0 4px"}}>
+      <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 60px 80px 100px 100px",gap:6,marginBottom:5,fontSize:9,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".3px",padding:"0 4px",background:T.surface}}>
         <span>{t("common.material")}</span><span>{t("unit.mr_unit")}</span><span style={{textAlign:"right"}}>{t("common.qty")}</span><span style={{textAlign:"right"}}>{t("warehouse.rate_u")}</span><span style={{textAlign:"right"}}>{t("fuel.value")}</span>
       </div>
       {items.map((it,i)=>(
@@ -1649,7 +1649,8 @@ function ReceiveGRNModal({mr,onClose,onSaved}){
       <div style={{fontSize:10.5,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:".4px",marginBottom:7}}>
        {t("material.items_received")}
       </div>
-      <div style={{display:"grid",gridTemplateColumns:"2fr 60px 70px 70px 90px 90px 100px",gap:6,marginBottom:5,fontSize:9,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".3px",padding:"0 4px"}}>
+      <div>
+      <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 60px 70px 70px 90px 90px 100px",gap:6,marginBottom:5,fontSize:9,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".3px",padding:"0 4px",background:T.surface}}>
         <span>{t("common.material")}</span><span>{t("common.unit")}</span><span style={{textAlign:"right"}}>{t("warehouse.ord_2")}</span><span style={{textAlign:"right"}}>{t("warehouse.already")}</span><span style={{textAlign:"right"}}>{t("tenders.receive")}</span><span style={{textAlign:"right"}}>{t("warehouse.rate")}</span><span style={{textAlign:"right"}}>{t("fuel.value")}</span>
       </div>
       {items.map((it,i)=>{
@@ -1673,6 +1674,7 @@ function ReceiveGRNModal({mr,onClose,onSaved}){
           </div>
         );
       })}
+      </div>
       <GrnPhotoTiles ref={phRef} dest={{warehouseId:mr?.warehouse_id||getWarehouseId()}} vendor={vendor} challan={challan}/>
       <div style={{marginTop:10,padding:"9px 11px",background:T.bluL,border:`1px solid ${T.bluM}`,borderRadius:7,fontSize:11,color:T.blu}}>
        {t("warehouse.grn_record_karne_par_warehouse_stock")}
@@ -2745,8 +2747,8 @@ function StockTab({stock,grns,issues,onSelect,onAddMaterial,onAddStock,onIssue,o
           LIST VIEW — compact table
           ══════════════════════════════════════════ */}
       {view==="list"&&filtered.length>0&&(
-        <div style={{background:T.surface,borderRadius:10,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-          <div style={{display:"grid",gridTemplateColumns:"4px 50px 1fr 130px 120px 100px 100px 90px",padding:"8px 14px",background:T.sb,gap:8,alignItems:"center"}}>
+        <div className="gbf-box" style={{background:T.surface,borderRadius:10,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"4px 50px 1fr 130px 120px 100px 100px 90px",padding:"8px 14px",background:T.sb,gap:8,alignItems:"center"}}>
             {["","Code","Material",t("warehouse.location"),"Category","Stock","Value","Status"].map((h,i)=>(
               <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
             ))}
@@ -2801,8 +2803,8 @@ function GrnTab({grns,onNew,onVerify,onChanged}){
         {onNew&&<Btn onClick={onNew} c={T.blu} icon={IcAdd} size="sm">{t("warehouse.new_grn")}</Btn>}
       </div>
       {grns.length===0?<Empty label={t("warehouse.koi_grn_nahi")} sub={t("warehouse.naya_grn_bana_ke_material_receive")}/>:(
-        <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-          <div style={{display:"grid",gridTemplateColumns:"100px 90px 1fr 110px 100px 90px",padding:"7px 14px",background:T.sb,gap:8}}>
+        <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"100px 90px 1fr 110px 100px 90px",padding:"7px 14px",background:T.sb,gap:8}}>
             {["GRN No","Date","Vendor","PO No","Total","Status"].map((h,i)=>(
               <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
             ))}
@@ -3159,8 +3161,8 @@ function GRNDetailDrawer({grn:grnIn,onClose,onVerify,onChanged}){
             <span>{t("warehouse.items_received_grn", { grn: (grn.items||[]).length })}</span>
             <span style={{textTransform:"none",letterSpacing:0,color:T.t1,fontWeight:700}}>{t("warehouse.totalordrecv_fmtn", { totalOrd: totalOrd>0?`Ord: ${fmtN(totalOrd)} · `:"", fmtN: fmtN(totalRecv) })}</span>
           </div>
-          <div style={{background:T.surfaceB,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:12}}>
-            <div style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 80px 90px",padding:"7px 11px",background:T.sb,gap:8}}>
+          <div className="gbf-box" style={{background:T.surfaceB,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:12}}>
+            <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 80px 90px",padding:"7px 11px",background:T.sb,gap:8}}>
               {["Material","Unit",isReturn?"Qty":"Ordered",isReturn?"Rate":"Received","Amount"].map((h,i)=>(
                 <span key={i} style={{fontSize:9,fontWeight:700,color:"rgba(255,255,255,.5)",textTransform:"uppercase",letterSpacing:".3px",textAlign:i>=2?"right":"left"}}>{h}</span>
               ))}
@@ -3305,9 +3307,9 @@ function IssueTab({issues,projects,onNew,onSelect}){
       {filtered.length===0?(anyFilter
         ?<Empty label={t("warehouse.out_no_match")} sub={t("warehouse.out_no_match_sub")}/>
         :<Empty label={t("warehouse.koi_issue_nahi")} sub={t("warehouse.stock_se_material_project_ko_bhejne")}/>):(
-        <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflowX:"auto"}}>
+        <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflowX:"auto"}}>
           <div style={{minWidth:1040}}>
-          <div style={{display:"grid",gridTemplateColumns:COLS,padding:"7px 14px",background:T.sb,gap:8}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:COLS,padding:"7px 14px",background:T.sb,gap:8}}>
             {[t("warehouse.out_col_issue_no"),t("common.date"),t("warehouse.out_col_to_project"),t("common.material"),t("warehouse.issued_to"),t("custody.zimmedar"),t("warehouse.out_col_value"),t("warehouse.out_col_by"),t("common.status")].map((h,i)=>(
               <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px",textAlign:i===6?"right":"left",paddingRight:i===6?10:0}}>{h}</span>
             ))}
@@ -3603,8 +3605,8 @@ function IssueDetailDrawer({issue,onClose,canCancel,canReceive,onDeleted,onRecei
               <span>{t("warehouse.items_items", { items: items.length })}</span>
               <span style={{textTransform:"none",letterSpacing:0,color:T.t1,fontWeight:700}}>{t("warehouse.qty_fmtn_value_fmtn2", { fmtN: fmtN(totalQty), fmtN2: fmtN(totalValue) })}</span>
             </div>
-            <div style={{background:T.surfaceB,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:12}}>
-              <div style={{display:"grid",gridTemplateColumns:"1fr 50px 70px 70px 80px 80px",padding:"7px 11px",background:T.sb,gap:8}}>
+            <div className="gbf-box" style={{background:T.surfaceB,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:12}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 50px 70px 70px 80px 80px",padding:"7px 11px",background:T.sb,gap:8}}>
                 {["Material","Unit","Qty","Rate","Value","Received"].map((h,i)=>(
                   <span key={i} style={{fontSize:9,fontWeight:700,color:"rgba(255,255,255,.5)",textTransform:"uppercase",letterSpacing:".3px",textAlign:i>=2?"right":"left"}}>{h}</span>
                 ))}
@@ -3793,9 +3795,9 @@ function MRTab({mrs,onNew,onIssue,onApprove,onReject,onClose,onOrder,onGrn,onSen
           sub={mode==="warehouse"
             ?t("warehouse.apne_stock_ko_replenish_karne_ke")
             :t("warehouse.procurement_team_issue_from_warehouse_choose")}/>:(
-      <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+      <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
         {/* Column header */}
-        <div style={{display:"grid",gridTemplateColumns:GRID,padding:"8px 14px",background:T.sb,gap:10,alignItems:"center"}}>
+        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:GRID,padding:"8px 14px",background:T.sb,gap:10,alignItems:"center"}}>
           {[["MR No","left"],["Date","left"],[mode==="warehouse"?"Source / By":"Project / By","left"],["Material","left"],["Qty","right"],["Value","right"],["Status","left"],["Action","right"]].map(([h,al],i)=>(
             <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px",textAlign:al}}>{h}</span>
           ))}
@@ -4154,8 +4156,8 @@ export function TransfersTab({transfers,onNew,onSelect}){
         {onNew&&<Btn onClick={onNew} c={T.cyn} icon={IcTrns} size="sm">{t("warehouse.new_transfer")}</Btn>}
       </div>
       {filtered.length===0?<Empty label={t("warehouse.koi_transfer_nahi")} sub={t("warehouse.ek_project_se_dusre_project_me")}/>:(
-        <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-          <div style={{display:"grid",gridTemplateColumns:"100px 80px 1fr 1fr 100px 95px 100px",padding:"7px 14px",background:T.sb,gap:8}}>
+        <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"100px 80px 1fr 1fr 100px 95px 100px",padding:"7px 14px",background:T.sb,gap:8}}>
             {["Transfer No","Date","From Project","To Project","Value","By","Status"].map((h,i)=>(
               <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px",textAlign:i===4?"right":"left"}}>{h}</span>
             ))}
@@ -4368,8 +4370,8 @@ export function TransferDetailDrawer({transfer,onClose,canDelete,canReceive,onDe
               <span>{t("warehouse.items_items", { items: items.length })}</span>
               <span style={{textTransform:"none",letterSpacing:0,color:T.t1,fontWeight:700}}>{t("warehouse.qty_fmtn_value_fmtn2", { fmtN: fmtN(totalQty), fmtN2: fmtN(totalValue) })}</span>
             </div>
-            <div style={{background:T.surfaceB,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:14}}>
-              <div style={{display:"grid",gridTemplateColumns:"1fr 50px 70px 70px 80px 80px",padding:"7px 11px",background:T.sb,gap:8}}>
+            <div className="gbf-box" style={{background:T.surfaceB,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:14}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 50px 70px 70px 80px 80px",padding:"7px 11px",background:T.sb,gap:8}}>
                 {["Material","Unit","Qty","Rate","Value","Received"].map((h,i)=>(
                   <span key={i} style={{fontSize:9,fontWeight:700,color:"rgba(255,255,255,.5)",textTransform:"uppercase",letterSpacing:".3px",textAlign:i>=2?"right":"left"}}>{h}</span>
                 ))}

@@ -80,9 +80,9 @@ export default function CashLimitReport({ startMonth }) {
           {stat(t("cashr.st_times"), days.length, t("cashr.st_times_sub"))}
           {stat(t("cashr.st_party"), data.parties, t("cashr.st_party_sub"))}
         </div>
-        <div style={{ ...card, padding: 0, overflow: "auto" }}>
+        <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
           {!days.length ? <div style={{ padding: "22px 14px", fontSize: 12.5, color: T.t4, textAlign: "center" }}>{t("cashr.empty")}</div> : (
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 620 }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 620 }}>
               <thead><tr><th style={th}>{t("common.date")}</th><th style={th}>{t("cashr.c_party")}</th><th style={{ ...th, ...right }}>{t("cashr.c_total")}</th><th style={{ ...th, ...right }}>{t("cashr.c_limit")}</th><th style={{ ...th, ...right }}>{t("cashr.c_entries")}</th></tr></thead>
               <tbody>{days.map((d) => {
                 const k = d.party_id + "|" + d.date, on = open === k;

@@ -113,8 +113,8 @@ export default function RoadNorms({ projectId }) {
         </div>
       )}
 
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
+      <div className="gbf-box" style={{ overflowX: "auto" }}>
+        <table className="gbf gbf-c1" style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
           <thead>
             <tr>{[t("road.col_work"), t("common.unit"), t("road.norm_col_lines"), t("road.norm_col_source"), ""].map((h, i) => (
               <th key={i} style={{ ...S.th, textAlign: "left" }}>{h}</th>

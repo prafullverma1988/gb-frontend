@@ -183,8 +183,8 @@ export default function AmendDiffView({ diff, pending }) {
         </div>
       )}
       {money.length > 0 ? (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
+        <div className="gbf-box" style={{ overflowX: "auto" }}>
+          <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
             <thead><tr style={{ fontSize: 9.5, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
               <th style={{ textAlign: "left", padding: "4px 8px" }}>{t("estimate.ad_col_work")}</th>
               <th style={{ textAlign: "right", padding: "4px 8px" }}>{t("estimate.ad_col_before")}</th>

@@ -285,13 +285,15 @@ export default function Gstr2bMatch({ month, setMonth }) {
             {bulk && <button type="button" disabled={off} onClick={() => apply(bulk.status, bulk.list)} style={btn(true)}>{busy === "apply" ? t("itc2b.saving") : bulk.label}</button>}
           </div>
           {!lists[cur].length ? <div style={{ padding: "18px 14px", fontSize: 12.5, color: T.t4, textAlign: "center", borderTop: `1px solid ${T.b1}` }}>{t("itc2b.empty")}</div> : (
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 900 }}>
+            <div className="gbf-box">
+            <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 900 }}>
               <thead><tr>
                 <th style={th}>{t("itcr.c_vendor")}</th><th style={th}>{t("itc2b.c_p_bill")}</th><th style={{ ...th, ...right }}>{t("itcr.c_taxable")}</th><th style={{ ...th, ...right }}>{t("itc2b.c_p_gst")}</th>
                 <th style={th}>{t("itc2b.c_o_bill")}</th><th style={{ ...th, ...right }}>{t("itc2b.c_o_gst")}</th><th style={th}>{t("itc2b.c_why")}</th>
               </tr></thead>
               <tbody>{lists[cur].map(rowOf)}</tbody>
             </table>
+            </div>
           )}
         </div>
       </>)}

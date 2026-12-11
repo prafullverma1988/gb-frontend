@@ -246,8 +246,8 @@ function DataTable({ columns, data, onEdit, onDelete, onRowClick, hideActions, n
 
   return (
     <div style={{ background: T.card, borderRadius: T.radius, border: `1px solid ${T.border}`, boxShadow: T.shadow, overflow: "hidden" }}>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <div className="gbf-box" style={{ overflowX: "auto" }}>
+        <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead>
             <tr>
               {columns.map(c => (
@@ -6258,8 +6258,8 @@ function BoqItemLibrarySection() {
          {t("master_library.no_items_found_click")} <strong>{t("common.add_item")}</strong> {t("master_library.to_create_one")}
         </div>
       ) : (
-        <div style={{ background: "white", borderRadius: 10, border: "1px solid #E5E7EB", overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <div className="gbf-box" style={{ background: "white", borderRadius: 10, border: "1px solid #E5E7EB", overflow: "hidden" }}>
+          <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ background: "#F9FAFB" }}>
                 <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11, fontWeight: 700, color: "#6B7280", textTransform: "uppercase" }}>{t("common.item")}</th>

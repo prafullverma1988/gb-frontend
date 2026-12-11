@@ -70,7 +70,7 @@ export function ManualInvoiceLines({ items, onChange, inpS }) {
   const set = (ii, fn) => onChange(items.map((x, i) => (i === ii ? fn(x) : x)));
   const heads = [t("common.description"), t("common.unit"), t("common.qty"), t("common.rate"), t("estimate.minv_amount"), ""];
   return (<>
-    <div style={{ display: "grid", gridTemplateColumns: COLS, gap: 6, marginBottom: 6 }}>
+    <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: COLS, gap: 6, marginBottom: 6, background: T.surface }}>
       {heads.map((h, i) => <span key={i} style={{ fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", textAlign: i === 4 ? "right" : "left" }}>{h}</span>)}
     </div>
     {items.map((it, ii) => {

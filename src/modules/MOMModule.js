@@ -1836,8 +1836,8 @@ function MOMModule({projectId=null,projectName="",embedded=false}={}){
               <IcAlert size={13} color={T.red}/>
               <span style={{fontSize:12,fontWeight:700,color:T.red}}>{t("mom.overdueactions_action_items_are_overdue", { overdueActions: overdueActions.length })}</span>
             </div>}
-            <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-              <div style={{display:"grid",gridTemplateColumns:"1fr 120px 110px 110px 100px 90px",padding:"7px 14px",background:T.sb}}>
+            <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 120px 110px 110px 100px 90px",padding:"7px 14px",background:T.sb}}>
                 {["Action Item","MOM","Assigned To","Due Date","Priority","Status"].map((h,i)=>(
                   <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
                 ))}

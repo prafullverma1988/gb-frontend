@@ -99,7 +99,7 @@ export default function TabCompanies({ onOpenCompany }) {
         ]}/>
       </Toolbar>
 
-      <div style={tb.wrap}>
+      <div className="gbf-box" style={tb.wrap}>
         <TableHeader gridCols={GRID} columns={["Company", "Customer", "Users", "Projects", "Modules", "Last activity", ""]}/>
         {visible.length === 0 && <EmptyState Icon={IcBuilding} text="Koi company nahi mili"/>}
         {visible.map((c, idx) => {

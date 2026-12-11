@@ -159,9 +159,9 @@ export default function ItcRegister() {
           </div>
         )}
 
-        <div style={{ ...card, padding: 0, overflow: "auto" }}>
+        <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
           {!rows.length ? <div style={{ padding: "22px 14px", fontSize: 12.5, color: T.t4, textAlign: "center" }}>{all.length ? t("itcr.empty_filter") : t("itcr.empty")}</div> : (
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 940 }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 940 }}>
               <thead><tr>
                 {canEdit && <th style={{ ...th, width: 28 }}><input type="checkbox" aria-label={t("itcr.pick_all")} checked={allOn} disabled={!pickable.length}
                   onChange={() => setSel(allOn ? {} : Object.fromEntries(pickable.map((r) => [keyOf(r), true])))} style={{ accentColor: T.ind }} /></th>}

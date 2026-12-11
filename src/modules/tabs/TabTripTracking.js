@@ -469,7 +469,7 @@ function MonitorTab({ projectId, onChange }) {
           <div style={{ textAlign: "center", padding: "34px 20px", color: T.t4, fontSize: 13 }}>{t("trip_tracking.is_filter_me_koi_trip_nahi")}</div>
         )}
         {!loading && rows.length > 0 && (
-          <>
+          <div className="gbf-box">
             <THead cols="150px 1.3fr 1fr 90px 100px 1fr 40px"
               headers={[t("trip_tracking.hdr_truck_trip"), t("trip_tracking.hdr_route"), t("trip_tracking.hdr_loaded"), t("trip_tracking.hdr_travel"), t("trip_tracking.hdr_amount"), t("trip_tracking.hdr_status"), ""]} />
             {rows.map(item4 => {
@@ -630,7 +630,7 @@ function MonitorTab({ projectId, onChange }) {
                 </div>
               );
             })}
-          </>
+          </div>
         )}
       </Panel>
     </div>
@@ -672,7 +672,7 @@ function RoutesTab({ projectId }) {
         <div style={{ textAlign: "center", padding: "34px 20px", color: T.t4, fontSize: 13 }}>{canRoute("create") ? t("trip_tracking.abhi_koi_route_nahi_new_route") : t("trip_tracking.abhi_koi_route_nahi")}</div>
       )}
       {!loading && list.length > 0 && (
-        <>
+        <div className="gbf-box">
           <THead cols="1.8fr 100px 110px 90px 70px" headers={[t("trip_tracking.hdr_route"), t("trip_tracking.hdr_lead_km"), t("trip_tracking.hdr_exp_time"), t("trip_tracking.hdr_status"), ""]} />
           {list.map(r => (
             <div key={r.id} style={{ display: "grid", gridTemplateColumns: "1.8fr 100px 110px 90px 70px",
@@ -699,7 +699,7 @@ function RoutesTab({ projectId }) {
               {canRoute("edit") ? <button onClick={() => setForm(r)} type="button" style={{ justifySelf: "end", fontSize: 11.5, color: T.blu, background: "none", border: "none", cursor: "pointer", fontWeight: 600, fontFamily: "inherit" }}>{t("common.edit_2")}</button> : <span />}
             </div>
           ))}
-        </>
+        </div>
       )}
     </Panel>
   );
@@ -1135,7 +1135,7 @@ function ReportsTab({ projectId }) {
         {loading && <div style={{ textAlign: "center", padding: "30px 0", color: T.t4, fontSize: 13 }}>{t("common.loading_2")}</div>}
         {!loading && rows.length === 0 && <div style={{ textAlign: "center", padding: "34px 20px", color: T.t4, fontSize: 13 }}>{t("trip_tracking.is_range_me_koi_verified_trip")}</div>}
         {!loading && rows.length > 0 && (
-          <>
+          <div className="gbf-box">
             <THead cols="1.6fr 90px 110px 130px 1.2fr" headers={[t("trip_tracking.hdr_name"), t("trip_tracking.hdr_trips"), t("trip_tracking.hdr_total_km"), t("trip_tracking.hdr_amount"), t("trip_tracking.hdr_hired_owned")]} />
             {rows.map((r, i) => (
               <div key={i} style={{ display: "grid", gridTemplateColumns: "1.6fr 90px 110px 130px 1.2fr", padding: "10px 15px", borderBottom: `1px solid ${T.b1}`, alignItems: "center", gap: 6 }}>
@@ -1148,7 +1148,7 @@ function ReportsTab({ projectId }) {
                 <span style={{ fontSize: 11, color: T.t3 }}>{t("trip_tracking.hired_r_rs_owned_r2_rs2", { r: r.hired_trips || 0, rs: rs(r.hired_amount), r2: r.owned_trips || 0, rs2: rs(r.owned_amount) })}</span>
               </div>
             ))}
-          </>
+          </div>
         )}
       </Panel>
     </div>
@@ -1915,9 +1915,9 @@ function TbBillDetail({ id, onClose, onTrip, footerExtra }) {
             </div>
 
             <div style={{ fontSize: 11, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 6 }}>{t("tripbill.bd_trips")}</div>
-            <div style={{ overflowX: "auto", border: `1px solid ${T.b1}`, borderRadius: 8 }}>
+            <div className="gbf-box" style={{ overflowX: "auto", border: `1px solid ${T.b1}`, borderRadius: 8 }}>
               <div style={{ minWidth: 700 }}>
-                <div style={{ display: "grid", gridTemplateColumns: TCOLS, gap: 8, padding: "7px 12px", background: T.surfaceB, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
+                <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: TCOLS, gap: 8, padding: "7px 12px", background: T.surfaceB, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
                   <span>{t("common.date")}</span><span>{t("tripbill.col_vehicle")}</span><span>{t("common.project")}</span><span>{t("tripbill.col_route")}</span>
                   <span style={{ textAlign: "right" }}>{t("tripbill.col_km")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_amount")}</span><span />
                 </div>
@@ -2058,9 +2058,9 @@ function TbVehiclePage({ vehicle, projectId, from: f0, to: t0, showBills, onClos
               <div style={{ padding: "9px 14px", borderBottom: `1px solid ${T.b1}`, background: T.surfaceB, fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("tripbill.vp_trips_title", { n: trips.length })}</div>
               {trips.length === 0 && <div style={{ padding: 24, textAlign: "center", fontSize: 12.5, color: T.t4 }}>{t("tripbill.vp_no_trips")}</div>}
               {trips.length > 0 && (
-                <div style={{ overflowX: "auto" }}>
+                <div className="gbf-box" style={{ overflowX: "auto" }}>
                   <div style={{ minWidth: 900 }}>
-                    <div style={{ display: "grid", gridTemplateColumns: TB_TCOLS, gap: 8, padding: "7px 14px", fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", borderBottom: `1px solid ${T.b1}` }}>
+                    <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: TB_TCOLS, gap: 8, padding: "7px 14px", fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", borderBottom: `1px solid ${T.b1}`, background: T.surface }}>
                       <span>{t("common.date")}</span><span>{t("common.project")}</span><span>{t("tripbill.col_route")}</span><span>{t("tripbill.col_material")}</span>
                       <span style={{ textAlign: "right" }}>{t("tripbill.col_km")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_amount")}</span><span>{t("common.status")}</span><span /><span />
                     </div>
@@ -2212,13 +2212,13 @@ function TbVendorVehicles({ projectId, from, to, q, reloadKey, onVehicle, vendor
                 <span style={{ color: T.t4, fontSize: 14, transform: isOpen ? "rotate(180deg)" : "none", transition: "transform .15s", display: "inline-block" }}>⌄</span>
               </div>
               {isOpen && (
-                <div style={{ borderTop: `1px solid ${T.b1}`, background: T.surfaceB, padding: "10px 14px", overflowX: "auto" }}>
+                <div className="gbf-box" style={{ borderTop: `1px solid ${T.b1}`, background: T.surfaceB, padding: "10px 14px", overflowX: "auto" }}>
                   {vd.loading && <div style={{ fontSize: 12, color: T.t4, padding: 6 }}>{t("common.loading_2")}</div>}
                   {vd.err && <div style={{ fontSize: 12, color: T.red, padding: 6 }}>{vd.err}</div>}
                   {!vd.loading && !vd.err && list.length === 0 && <div style={{ fontSize: 12, color: T.t4, padding: 6 }}>{t("tripbill.vv_no_vehicles")}</div>}
                   {list.length > 0 && (
                     <div style={{ minWidth: 930 }}>
-                      <div style={{ display: "grid", gridTemplateColumns: TB_VCOLS, gap: 6, padding: "6px 8px", background: T.surface, borderRadius: 6, border: `1px solid ${T.b1}`, fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
+                      <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: TB_VCOLS, gap: 6, padding: "6px 8px", background: T.surface, borderRadius: 6, border: `1px solid ${T.b1}`, fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
                         <span>{t("tripbill.col_vehicle")}</span><span>{t("tripbill.col_billing")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_trips")}</span>
                         <span style={{ textAlign: "right" }}>{t("tripbill.col_ready")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_billed")}</span>
                         <span style={{ textAlign: "right" }}>{t("tripbill.col_rate_pending")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_flagged")}</span>

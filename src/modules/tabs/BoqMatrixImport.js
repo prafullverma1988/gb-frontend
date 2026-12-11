@@ -180,8 +180,8 @@ export default function BoqMatrixImport({ tenderId, fileName, fileB64, initial, 
           {/* ── har road ── */}
           <div style={{ ...box, overflow: "hidden" }}>
             <div style={{ padding: "10px 13px", borderBottom: `1px solid ${T.b1}`, background: T.surfaceB, fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("boq_matrix.roads_title")}</div>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 760 }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
+              <table className="gbf" style={{ borderCollapse: "collapse", width: "100%", minWidth: 760 }}>
                 <thead><tr>
                   {["#", t("boq_matrix.c_road"), t("boq_matrix.c_qty_col"), t("boq_matrix.c_amt_col"), t("boq_matrix.c_file_a"), t("boq_matrix.c_ours_a"), t("boq_matrix.c_maint"), ""].map((h, i) => (
                     <th key={i} style={{ ...th, textAlign: i >= 4 && i <= 6 ? "right" : "left" }}>{h}</th>))}

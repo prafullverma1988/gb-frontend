@@ -1000,7 +1000,7 @@ function TabSolarBOQ({ projectId }) {
           </div>
 
           {/* Header row */}
-          <div style={{display:"grid",gridTemplateColumns:editing?"2fr 1.2fr 80px 60px 32px":"2fr 1.2fr 80px 60px",padding:"7px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
+          <div className="gbf-box"><div className="gbf-head" style={{display:"grid",gridTemplateColumns:editing?"2fr 1.2fr 80px 60px 32px":"2fr 1.2fr 80px 60px",padding:"7px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
             {["Item Description","Brand","Qty","Unit",...(editing?[""]:[])].map((h,i)=>(
               <span key={i} style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".5px"}}>{h}</span>
             ))}
@@ -1031,7 +1031,7 @@ function TabSolarBOQ({ projectId }) {
                 </>
               )}
             </div>
-          ))}
+          ))}</div>
 
           {editing && (
             <div style={{padding:"10px 14px",borderTop:`1px solid ${T.b1}`}}>

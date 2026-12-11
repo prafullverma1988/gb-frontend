@@ -976,8 +976,8 @@ function PreviewCreate({ slot, rows, nameOf, force, busy, onBack, onConfirm, onD
   const td = { fontSize: 12.5, color: T.t1, padding: "6px 13px", borderTop: `1px solid ${T.b1}` };
   const num = { ...td, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
   const Group = ({ title, list, withBal }) => !list.length ? null : (
-    <div style={{ marginBottom: 12, border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+    <div className="gbf-box" style={{ marginBottom: 12, border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
+      <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead style={{ background: T.surfaceB }}>
           <tr>
             <th style={th}>{title}</th>

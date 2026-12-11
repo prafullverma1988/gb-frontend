@@ -826,8 +826,8 @@ function TxnDetailDrawer({ txn, onClose, onChanged, highlightItem = null, onDown
                   )}
                   <div>
                     <label style={lblStyle}>{t("transaction_detail.line_items")} {txn.grn_locked && <span style={{ fontWeight: 600, color: T.t4 }}>{t("transaction_detail.grn_rows_locked_rate_editable")}</span>}</label>
-                    <div style={{ border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 54px 64px 66px 24px", gap: 5, padding: "6px 8px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
+                    <div className="gbf-box" style={{ border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
+                      <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: "1fr 54px 64px 66px 24px", gap: 5, padding: "6px 8px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
                         {["Material", "Qty", "UOM", "Rate", ""].map((h, i) => (
                           <span key={i} style={{ fontSize: 8.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", textAlign: (i >= 1 && i <= 3) ? "right" : "left" }}>{h}</span>
                         ))}
@@ -1005,8 +1005,8 @@ function TxnDetailDrawer({ txn, onClose, onChanged, highlightItem = null, onDown
           {!editing && isBill && viewItems.length > 0 && (
             <div data-testid="txn-lines" style={{ marginBottom: 14 }}>
               <div style={{ fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 6 }}>{t("common.line_items")}</div>
-              <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 70px 60px 80px 90px", padding: "7px 10px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, gap: 5 }}>
+              <div className="gbf-box" style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden" }}>
+                <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: "1fr 70px 60px 80px 90px", padding: "7px 10px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, gap: 5 }}>
                   {["Material", "Qty", "Unit", "Rate", "Amount"].map((h, i) => (
                     <span key={i} style={{ fontSize: 9, fontWeight: 700, color: T.t4, textTransform: "uppercase", textAlign: i >= 1 ? "right" : "left" }}>{h}</span>
                   ))}
@@ -1339,8 +1339,8 @@ function PhotoStrip({ urls, testid }) {
 function XLines({ rows, testid }) {
   const cols = "1fr 90px 80px 90px";
   return (
-    <div data-testid={testid} style={{ border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden", background: T.surface }}>
-      <div style={{ display: "grid", gridTemplateColumns: cols, gap: 5, padding: "6px 10px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
+    <div data-testid={testid} className="gbf-box" style={{ border: `1px solid ${T.b1}`, borderRadius: 8, overflow: "hidden", background: T.surface }}>
+      <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: cols, gap: 5, padding: "6px 10px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
         {[t("transaction_detail.x_col_work"), t("transaction_detail.x_col_qty"), t("transaction_detail.x_col_rate"), t("transaction_detail.x_col_amount")].map((h, i) => (
           <span key={i} style={{ fontSize: 9, fontWeight: 700, color: T.t4, textTransform: "uppercase", textAlign: i ? "right" : "left" }}>{h}</span>
         ))}

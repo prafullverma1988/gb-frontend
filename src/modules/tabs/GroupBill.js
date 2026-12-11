@@ -309,8 +309,8 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
                 </b>
               </button>
               {open && (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: billedView ? 480 : 660, tableLayout: "fixed" }}>
+              <div className="gbf-box" style={{ overflowX: "auto" }}>
+                <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: billedView ? 480 : 660, tableLayout: "fixed" }}>
                   {/* har card me column ek hi jagah — aankh seedhi neeche chale */}
                   <colgroup>{(billedView ? [34, 8, 15, 15, 28] : [23, 6, 11, 12, 11, 11, 26]).map((w, i) => <col key={i} style={{ width: w + "%" }} />)}</colgroup>
                   <thead><tr>
@@ -367,8 +367,8 @@ export default function GroupBillModal({ estimateId, onClose, canEdit }) {
                 <b style={{ fontSize: 13, color: T.t1 }}>{t("group_bill.xb_title")}</b>
                 <b style={{ fontSize: 13, color: T.ind, fontVariantNumeric: "tabular-nums" }}>{t("group_bill.bill_tag", { amt: fmtC(T2.extra_bills_gross) })}</b>
               </div>
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
+              <div className="gbf-box" style={{ overflowX: "auto" }}>
+                <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
                   <thead><tr>
                     <th style={thS}>{t("group_bill.x_work")}</th><th style={{ ...thS, textAlign: "right" }}>{t("group_bill.xb_qty")}</th>
                     <th style={{ ...thS, textAlign: "right" }}>{t("group_bill.x_rate")}</th><th style={{ ...thS, textAlign: "right" }}>{t("group_bill.col_amount")}</th>

@@ -184,8 +184,8 @@ export default function CompanyKharchaModal({ accounts, onClose, onChanged }) {
               )}
               {sal.made && !staff.length && <div style={{ padding: 14, fontSize: 12.5, color: T.t4 }}>{t("ckh.no_staff_city")}</div>}
               {staff.length > 0 && (
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 680 }}>
+                <div className="gbf-box" style={{ overflowX: "auto" }}>
+                  <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 680 }}>
                     <thead><tr>
                       <th style={{ ...th, textAlign: "left" }}>{t("ckh.c_staff")}</th>
                       <th style={th}>{t("ckh.c_salary")}</th><th style={th}>{t("ckh.c_petrol")}</th><th style={th}>{t("ckh.c_extra")}</th>

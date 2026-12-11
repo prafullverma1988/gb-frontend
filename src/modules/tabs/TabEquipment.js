@@ -517,7 +517,7 @@ function TabEquipment({ projectId }) {
               <div style={{ textAlign: "center", padding: "30px 20px", color: T.t4, fontSize: 13 }}>{t("equipment.no_usage_entries_logged_yet")}</div>
             )}
             {!usageLoading && usageRows.length > 0 && (
-              <>
+              <div className="gbf-box">
                 <THead cols="100px 1.6fr 1fr 90px 80px 100px 1.1fr 1fr"
                   headers={[t("common.date"), t("common.equipment"), t("equipment.mode_dur"), t("common.rate"), t("machinery.trip"), t("common.total"), t("equipment.route"), t("common.status")]} />
                 {usageRows.map(u => {
@@ -541,7 +541,7 @@ function TabEquipment({ projectId }) {
                     </div>
                   );
                 })}
-              </>
+              </div>
             )}
           </div>
         )}
@@ -672,7 +672,7 @@ function TabEquipment({ projectId }) {
               <div style={{ textAlign: "center", padding: "30px 20px", color: T.t4, fontSize: 13 }}>{t("equipment.no_requests_yet")}</div>
             )}
             {reqList.length > 0 && (
-              <>
+              <div className="gbf-box">
                 <THead cols="1.4fr 1fr 1fr 1.4fr 110px" headers={[t("equipment.type_capacity"), t("common.from"), t("common.to"), t("common.reason"), t("common.status")]} />
                 {reqList.map(rq => (
                   <div key={rq.id} style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 1.4fr 110px",
@@ -700,7 +700,7 @@ function TabEquipment({ projectId }) {
                     <span>{reqStatusPill(rq.status)}</span>
                   </div>
                 ))}
-              </>
+              </div>
             )}
           </div>
         )}
@@ -920,6 +920,7 @@ function TabEquipment({ projectId }) {
 
       {!loading && rows.length > 0 && (
         <Panel style={{ overflow: "hidden" }}>
+          <div className="gbf-box">
           <THead cols="2fr 1.4fr 1.6fr 110px 110px 60px" headers={[t("common.equipment"), t("common.vendor"), t("equipment.period"), t("equipment.day_rate"), t("common.status"), ""]} />
           {rows.map(eq => {
             const sm = SC[eq.status] || SC["On Site"];
@@ -992,6 +993,7 @@ function TabEquipment({ projectId }) {
               </div>
             );
           })}
+          </div>
         </Panel>
       )}
           </div>

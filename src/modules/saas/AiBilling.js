@@ -135,8 +135,8 @@ function RatesCard({ rates, missing, onSaved, toast }) {
         <Btn onClick={save} disabled={busy} style={{ height: 34 }}>{busy ? "Save…" : "Rate save"}</Btn>
       </div>
       {rates.length > 0 && (
-        <div style={{ ...tableWrap, marginTop: 16 }}>
-          <table style={tb.table}>
+        <div className="gbf-box" style={{ ...tableWrap, marginTop: 16 }}>
+          <table className="gbf gbf-c1" style={tb.table}>
             <thead><tr><th style={th}>Model</th><th style={numTh}>Input $</th><th style={numTh}>Output $</th><th style={numTh}>Cached $</th><th style={th}>Kab se</th><th style={th}>Note</th><th style={th}></th></tr></thead>
             <tbody>{rates.map((r) => (
               <tr key={r.id} className="hqk-row">
@@ -326,8 +326,8 @@ export function ClientBilling({ clientId, defaults: defaultsProp, onBack, compan
               ))}
           </div>
           {d.lines.length > 0 && (
-            <div style={tableWrap}>
-              <table style={tb.table}>
+            <div className="gbf-box" style={tableWrap}>
+              <table className="gbf gbf-c1" style={tb.table}>
                 <thead><tr>
                   <th style={th}>Company</th><th style={th}>Kaam</th><th style={th}>Model</th><th style={th}>Key</th>
                   <th style={numTh}>Call</th><th style={numTh}>In</th><th style={numTh}>Out</th><th style={numTh}>Cache</th>
@@ -357,8 +357,8 @@ export function ClientBilling({ clientId, defaults: defaultsProp, onBack, compan
 
         <Card title="AI invoice" style={cardGap} pad={d.invoices.length ? 0 : 16}>
           {!d.invoices.length ? <EmptyState text="Abhi koi invoice nahi."/> : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={tb.table}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
+              <table className="gbf" style={tb.table}>
                 <thead><tr><th style={th}>Mahina</th><th style={th}>No.</th><th style={numTh}>Gross</th><th style={numTh}>Free</th><th style={numTh}>Kul</th><th style={th}>Status</th><th style={th}>Due</th><th style={th}></th></tr></thead>
                 <tbody>{d.invoices.map((inv) => <InvoiceRow key={inv.id} inv={inv} onChanged={load} toast={toast}/>)}</tbody>
               </table>
@@ -414,8 +414,8 @@ export default function TabAiBilling() {
         {ov && !ov.clients.length && <EmptyState text="Abhi koi client nahi."/>}
         {ov && ov.clients.length > 0 && <div style={{ ...note, padding: "10px 16px", borderBottom: `1px solid ${T.b1}` }}>Sab client dikhte hain — jiski abhi call nahi hui uske bhi markup / quota / limit pehle se set kar sakte ho (client par click karo).</div>}
         {ov && ov.clients.length > 0 && (
-          <div style={{ overflowX: "auto" }}>
-            <table style={tb.table}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}>
+            <table className="gbf gbf-c1" style={tb.table}>
               <thead><tr>
                 <th style={th}>Client</th><th style={numTh}>Call</th><th style={numTh}>Sanchalan key</th><th style={numTh}>Apni key fee</th>
                 <th style={numTh}>Gross</th><th style={numTh}>Kul (GST ke saath)</th><th style={th}>Limit</th><th style={th}>Invoice</th>

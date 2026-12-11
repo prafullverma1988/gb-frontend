@@ -1163,8 +1163,8 @@ function TeamScheduleModule(){
 
         {/* LIST VIEW */}
         {view==="list"&&(
-          <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-            <div style={{display:"grid",gridTemplateColumns:"24px 1fr 90px 110px 80px 100px 100px 90px",padding:"7px 14px",background:T.sb}}>
+          <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+            <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"24px 1fr 90px 110px 80px 100px 100px 90px",padding:"7px 14px",background:T.sb}}>
               {["T","Work Item","Type","Assigned","Priority","Site","Due Date","Status"].map((h,i)=>(
                 <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
               ))}

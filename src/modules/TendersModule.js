@@ -1131,7 +1131,8 @@ function TenderList({onOpen}) {
 
       {/* Table */}
       <Panel>
-        <div style={{display:"grid", gridTemplateColumns:"minmax(200px,2.2fr) 1.2fr 1fr 1fr 105px 70px 80px",
+        <div className="gbf-box">
+        <div className="gbf-head" style={{display:"grid", gridTemplateColumns:"minmax(200px,2.2fr) 1.2fr 1fr 1fr 105px 70px 80px",
           padding:"8px 15px", background:T.surfaceB, borderBottom:`1px solid ${T.b1}`, gap:10}}>
           {["Tender","Department","BOQ Value","Contract Value","Status","Sites","Alerts"].map(h=>(
             <span key={h} style={{fontSize:10, fontWeight:700, color:T.t4, textTransform:"uppercase", letterSpacing:".6px"}}>{h}</span>
@@ -1208,6 +1209,7 @@ function TenderList({onOpen}) {
             </div>
           );
         })}
+        </div>
       </Panel>
 
       {showNew && <NewTenderModal onClose={()=>setShowNew(false)}
@@ -2514,7 +2516,7 @@ function BoqImportModal({tenderId, onClose, onDone, boqFinal, onAiPlan}) {
         <div style={{fontSize:11.5, color:T.t3, marginBottom:6}}>{t("tenders.parsed_item_bane_parsed2", { parsed: parsed.rows.length, parsed2: parsed.rows.some(r=>r.merged_lines>0) &&
             ` · ${parsed.rows.reduce((s,r)=>s+(r.merged_lines||0),0)} continuation line upar wale item me jodi gayi` })}</div>
         <div style={{maxHeight:210, overflow:"auto", border:`1px solid ${T.b1}`, borderRadius:7}}>
-          <table style={{width:"100%", borderCollapse:"collapse", tableLayout:"fixed"}}>
+          <table className="gbf" style={{width:"100%", borderCollapse:"collapse", tableLayout:"fixed"}}>
             <thead><tr>
               <th style={{...th, width:60}}>{t("common.item")}</th>
               <th style={{...th, width:70}}>SOR</th>
@@ -2606,7 +2608,7 @@ function BoqImportModal({tenderId, onClose, onDone, boqFinal, onAiPlan}) {
          {t("tenders.jo_row_boq_ka_hissa_nahi")}
         </div>
         <div style={{maxHeight:280, overflow:"auto", border:`1px solid ${T.b1}`, borderRadius:7}}>
-          <table style={{width:"100%", borderCollapse:"collapse", tableLayout:"fixed"}}>
+          <table className="gbf" style={{width:"100%", borderCollapse:"collapse", tableLayout:"fixed"}}>
             <thead><tr>
               <th style={{...th, width:34}}></th>
               <th style={{...th, width:56}}>{t("common.item")}</th>
@@ -3495,8 +3497,8 @@ function BoqTab({tenderId, boq, loading, reload, rateType, autoImport, reloadTen
           sub={t("tenders.excel_se_import_karo_ya_haath")}/>
       )}
 
-      {!!items.length && (<>
-        <div style={{display:"grid", gridTemplateColumns:COLS, padding:"8px 14px", gap:9,
+      {!!items.length && (<div className="gbf-box">
+        <div className="gbf-head" style={{display:"grid", gridTemplateColumns:COLS, padding:"8px 14px", gap:9,
           background:T.surfaceB, borderBottom:`1px solid ${T.b1}`}}>
           {(isItemRate
             ? ["Item No","SOR Code","Description","Unit","Qty","SOR Rate","SOR Amount","Apna Rate","Apna Amount","Executed Qty","Used %",""]
@@ -3622,7 +3624,7 @@ function BoqTab({tenderId, boq, loading, reload, rateType, autoImport, reloadTen
           </span>
           <span/><span/><span/>{isItemRate && <><span/><span/></>}
         </div>
-      </>)}
+      </div>)}
     </Panel>
 
     {showImport && <BoqImportModal tenderId={tenderId} boqFinal={boqFinal}
@@ -5851,7 +5853,7 @@ function MapTab({tenderId, sites}) {
             </div>
           )}>
           {pv && (<>
-            <table style={{width:"100%", borderCollapse:"collapse", fontSize:12}}>
+            <table className="gbf" style={{width:"100%", borderCollapse:"collapse", fontSize:12}}>
               <thead><tr style={{color:T.t4, fontSize:10.5, textTransform:"uppercase", letterSpacing:".4px"}}>
                 <th align="left" style={{padding:"4px"}}>{t("tenders.col_tukda")}</th>
                 <th align="right" style={{padding:"4px"}}>{t("tenders.col_napa")}</th>
@@ -6853,8 +6855,8 @@ function MeasurementsTab({tenderId, sites, boqItems, bills}) {
           sub={fSite||fItem ? undefined : t("tenders.site_par_kaam_hone_ke_baad")}/>
       )}
 
-      {!loading && !!rows.length && (<>
-        <div style={{display:"grid", gridTemplateColumns:COLS, padding:"8px 14px", gap:9,
+      {!loading && !!rows.length && (<div className="gbf-box">
+        <div className="gbf-head" style={{display:"grid", gridTemplateColumns:COLS, padding:"8px 14px", gap:9,
           background:T.surfaceB, borderBottom:`1px solid ${T.b1}`}}>
           {["Date","MB Ref","Site","BOQ Item","Qty","Entered By",""].map((h,i)=>(
             <span key={i} style={{fontSize:10, fontWeight:700, color:T.t4, textTransform:"uppercase",
@@ -6908,7 +6910,7 @@ function MeasurementsTab({tenderId, sites, boqItems, bills}) {
             </div>
           );
         })}
-      </>)}
+      </div>)}
     </Panel>
 
     {/* Item-wise cumulative strip */}
@@ -7287,8 +7289,8 @@ function NewRaBillWizard({tenderId, defaultPremium, defaultGst, isItemRate, edit
           letterSpacing:".5px"}}>{t("tenders.is_bill_ke_items")}</div>
         {!prev.items?.length && <Empty Icon={IcTable} text={t("tenders.is_date_tak_koi_billable_measurement")}/>}
         {!!prev.items?.length && (
-          <div style={{border:`1px solid ${T.b1}`, borderRadius:8, overflow:"hidden"}}>
-            <div style={{display:"grid", gridTemplateColumns:"70px minmax(160px,2fr) 52px 84px 84px 84px 84px 104px",
+          <div className="gbf-box" style={{border:`1px solid ${T.b1}`, borderRadius:8, overflow:"hidden"}}>
+            <div className="gbf-head" style={{display:"grid", gridTemplateColumns:"70px minmax(160px,2fr) 52px 84px 84px 84px 84px 104px",
               gap:8, padding:"7px 11px", background:T.surfaceB, borderBottom:`1px solid ${T.b1}`}}>
               {["Item","Description","Unit","Prev Qty","Upto Qty","This Qty","Rate","Amount"].map((h,i)=>(
                 <span key={i} style={{fontSize:9.5, fontWeight:700, color:T.t4, textTransform:"uppercase",
@@ -7589,7 +7591,8 @@ function RaBillDrawer({tenderId, tender, billId, onClose, onChanged, onReceive, 
 
           <Panel style={{marginBottom:11}}>
             <PHead title={t("common.items")} sub={`${(d.items||[]).length} item`}/>
-            <div style={{display:"grid", gridTemplateColumns:"64px minmax(140px,2fr) 46px 76px 76px 96px",
+            <div className="gbf-box">
+            <div className="gbf-head" style={{display:"grid", gridTemplateColumns:"64px minmax(140px,2fr) 46px 76px 76px 96px",
               gap:8, padding:"7px 13px", background:T.surfaceB, borderBottom:`1px solid ${T.b1}`}}>
               {["Item","Description","Unit","This Qty","Rate","Amount"].map((h,i)=>(
                 <span key={i} style={{fontSize:9.5, fontWeight:700, color:T.t4, textTransform:"uppercase",
@@ -7609,6 +7612,7 @@ function RaBillDrawer({tenderId, tender, billId, onClose, onChanged, onReceive, 
                 <span style={{fontSize:11.5, color:T.t1, fontWeight:700, textAlign:"right", fontVariantNumeric:"tabular-nums"}}>{moneyF(it.amount)}</span>
               </div>
             ))}
+            </div>
           </Panel>
 
           <Panel>
@@ -7750,8 +7754,8 @@ function RaBillsTab({tenderId, tender, bills, loading, reload, boqSummary, proje
           sub={t("tenders.measurement_mb_darj_hone_ke_baad")}/>
       )}
 
-      {!loading && !!(bills||[]).length && (<>
-        <div style={{display:"grid", gridTemplateColumns:COLS, padding:"8px 14px", gap:9,
+      {!loading && !!(bills||[]).length && (<div className="gbf-box">
+        <div className="gbf-head" style={{display:"grid", gridTemplateColumns:COLS, padding:"8px 14px", gap:9,
           background:T.surfaceB, borderBottom:`1px solid ${T.b1}`}}>
           {["RA No","Bill Date","Upto Date","Gross","Deductions","Net","Received","Balance","Status"].map((h,i)=>(
             <span key={i} style={{fontSize:9.5, fontWeight:700, color:T.t4, textTransform:"uppercase",
@@ -7781,7 +7785,7 @@ function RaBillsTab({tenderId, tender, bills, loading, reload, boqSummary, proje
             </div>
           );
         })}
-      </>)}
+      </div>)}
     </Panel>
 
     {showSetup && (
@@ -8319,8 +8323,8 @@ function TenderDetail({tenderId, initialTab, freshBoq, onBack, onOpenProject}) {
             <Empty Icon={IcSite} text={t("tenders.abhi_koi_site_nahi")}
               sub={t("tenders.naya_project_banao_ya_pehle_se")}/>
           )}
-          {!!projects.length && (<>
-            <div style={{display:"grid", gridTemplateColumns:"2fr 1.2fr 1fr 1.2fr 150px", padding:"8px 16px",
+          {!!projects.length && (<div className="gbf-box">
+            <div className="gbf-head" style={{display:"grid", gridTemplateColumns:"2fr 1.2fr 1fr 1.2fr 150px", padding:"8px 16px",
               background:T.surfaceB, borderBottom:`1px solid ${T.b1}`, gap:10}}>
               {["Site","Supervisor","Status","Progress",""].map((h,i)=>(
                 <span key={i} style={{fontSize:10, fontWeight:700, color:T.t4, textTransform:"uppercase", letterSpacing:".6px"}}>{h}</span>
@@ -8352,7 +8356,7 @@ function TenderDetail({tenderId, initialTab, freshBoq, onBack, onOpenProject}) {
                 </div>
               );
             })}
-          </>)}
+          </div>)}
         </Panel>
       )}
 
@@ -8375,8 +8379,8 @@ function TenderDetail({tenderId, initialTab, freshBoq, onBack, onOpenProject}) {
             <Empty Icon={IcBank} text={t("tenders.abhi_koi_instrument_nahi")}
               sub={t("tenders.emd_bg_fdr_ya_security_deposit")}/>
           )}
-          {!!instruments.length && (<>
-            <div style={{display:"grid", gridTemplateColumns:"1.3fr 1.3fr 1.3fr 1fr 1fr 1fr 1fr 190px",
+          {!!instruments.length && (<div className="gbf-box">
+            <div className="gbf-head" style={{display:"grid", gridTemplateColumns:"1.3fr 1.3fr 1.3fr 1fr 1fr 1fr 1fr 190px",
               padding:"8px 16px", background:T.surfaceB, borderBottom:`1px solid ${T.b1}`, gap:9}}>
               {["Type","Mode / Ref","Bank","Amount","Issue","Validity","Status",""].map((h,i)=>(
                 <span key={i} style={{fontSize:10, fontWeight:700, color:T.t4, textTransform:"uppercase", letterSpacing:".6px"}}>{h}</span>
@@ -8429,7 +8433,7 @@ function TenderDetail({tenderId, initialTab, freshBoq, onBack, onOpenProject}) {
                 </div>
               );
             })}
-          </>)}
+          </div>)}
         </Panel>
 
         {/* Instrument par kya-kya hua — action aur unka undo dono */}
@@ -8485,8 +8489,8 @@ function TenderDetail({tenderId, initialTab, freshBoq, onBack, onOpenProject}) {
             <Empty Icon={IcDoc} text={t("tenders.abhi_koi_document_nahi")}
               sub={t("tenders.nit_loa_agreement_ya_bg_copy")}/>
           )}
-          {!!documents.length && (<>
-            <div style={{display:"grid", gridTemplateColumns:"110px 2.2fr 1.4fr 160px", padding:"8px 16px",
+          {!!documents.length && (<div className="gbf-box">
+            <div className="gbf-head" style={{display:"grid", gridTemplateColumns:"110px 2.2fr 1.4fr 160px", padding:"8px 16px",
               background:T.surfaceB, borderBottom:`1px solid ${T.b1}`, gap:10}}>
               {["Type","Name","Uploaded",""].map((h,i)=>(
                 <span key={i} style={{fontSize:10, fontWeight:700, color:T.t4, textTransform:"uppercase", letterSpacing:".6px"}}>{h}</span>
@@ -8508,7 +8512,7 @@ function TenderDetail({tenderId, initialTab, freshBoq, onBack, onOpenProject}) {
                 </div>
               </div>
             ))}
-          </>)}
+          </div>)}
         </Panel>
       )}
 

@@ -172,8 +172,8 @@ export default function GstBillStrip({ value: g, onChange, lines = [], base = 0,
         <datalist id="gstb-rates">{GST_SLABS.map((r) => <option key={r} value={r} />)}</datalist>
 
         {d.items && (
-          <div style={{ marginTop: 10, border: `1px solid ${T.b1}`, borderRadius: 7, overflow: "hidden" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 110px 80px", gap: 8, padding: "5px 10px", background: T.surfaceB, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase" }}>
+          <div className="gbf-box" style={{ marginTop: 10, border: `1px solid ${T.b1}`, borderRadius: 7, overflow: "hidden" }}>
+            <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 110px 80px", gap: 8, padding: "5px 10px", background: T.surfaceB, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase" }}>
               <span>{t("gsti.l_item")}</span><span style={{ textAlign: "right" }}>{t("gsti.l_amount")}</span><span style={{ textAlign: "right" }}>{t("gsti.gst_pct")}</span>
             </div>
             {lines.map((l) => (

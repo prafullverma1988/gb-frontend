@@ -57,8 +57,8 @@ const btn = (active) => ({
 function Table({ cols, rows, empty }) {
   if (!rows.length) return <div style={{ fontSize: 12, color: T.t4 }}>{empty || t("coday.kuch_nahi")}</div>;
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+    <div className="gbf-box" style={{ overflowX: "auto" }}>
+      <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead><tr>{cols.map((c) => <th key={c.k} style={{ ...thSt, textAlign: c.r ? "right" : "left" }}>{c.l}</th>)}</tr></thead>
         <tbody>
           {rows.map((r, i) => (

@@ -155,7 +155,7 @@ export default function TenderPlanWizard({ projectId, onClose, onDone }) {
 
           {/* Step 2 — items */}
           {pkg && (
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
                   <th style={{ ...th, width: 30 }}></th>

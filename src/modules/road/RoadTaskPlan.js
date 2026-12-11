@@ -235,8 +235,8 @@ export default function RoadTaskPlan({ design, onApplied }) {
               <span style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("road.plan_items_title")}</span>
               <span style={{ fontSize: 11, color: T.t4, marginLeft: 8 }}>{t("road.plan_items_hint")}</span>
             </div>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 760 }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
+              <table className="gbf gbf-c1" style={{ borderCollapse: "collapse", width: "100%", minWidth: 760 }}>
                 <thead>
                   <tr>{[t("road.col_work"), t("road.col_scope_qty"), t("common.unit"),
                     t("road.col_old_qty"), t("road.col_estimate"), t("road.col_what_happens"), ""].map((h, i) => (

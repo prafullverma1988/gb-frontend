@@ -37,7 +37,7 @@ export const PHead = ({title, action}) => (
 
 // Table header row
 export const THead = ({cols, headers}) => (
-  <div style={{display:"grid", gridTemplateColumns:cols, padding:"7px 15px", background:T.surfaceB, borderBottom:`1px solid ${T.b1}`}}>
+  <div className="gbf-head" style={{display:"grid", gridTemplateColumns:cols, padding:"7px 15px", background:T.surfaceB, borderBottom:`1px solid ${T.b1}`}}>
     {headers.map((h,i)=>(
       <span key={i} style={{fontSize:10, fontWeight:700, color:T.t4, textTransform:"uppercase", letterSpacing:".6px"}}>{h}</span>
     ))}

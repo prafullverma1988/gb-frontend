@@ -140,8 +140,8 @@ export function WarehouseGintiTab({ stock, canCreate, canApprove, onStockChanged
         <>
           <div style={{ fontSize: 11.5, color: T.t3, marginBottom: 10 }}>{t("warehouse.gt_list_hint")}</div>
           {err && <div style={{ padding: "8px 11px", background: T.redL, borderRadius: 6, color: T.red, fontSize: 12, marginBottom: 10 }}>{err}</div>}
-          <div style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "hidden", background: T.surface }}>
-            <div style={{ display: "grid", gridTemplateColumns: GRID_LIST, gap: 8, padding: "9px 14px", background: "#1E293B" }}>
+          <div className="gbf-box" style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "hidden", background: T.surface }}>
+            <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: GRID_LIST, gap: 8, padding: "9px 14px", background: "#1E293B" }}>
               {[t("warehouse.gt_col_no"), t("warehouse.gt_col_date"), t("warehouse.gt_col_scope"), t("warehouse.gt_col_status"),
                 t("warehouse.gt_col_counted"), t("warehouse.gt_col_diff"), t("warehouse.gt_col_loss")].map((h, i) => (
                 <div key={i} style={{ fontSize: 9.5, fontWeight: 700, color: "rgba(255,255,255,.55)", textTransform: "uppercase", letterSpacing: ".4px", textAlign: i >= 4 ? "right" : "left" }}>{h}</div>
@@ -545,9 +545,9 @@ function LossReport() {
         <span style={{ fontSize: 11, color: T.t3 }}>{t("warehouse.gt_report_hint")}</span>
       </div>
       {d && d._err && <div style={{ padding: "8px 11px", background: T.redL, borderRadius: 6, color: T.red, fontSize: 12, marginBottom: 10 }}>{d._err}</div>}
-      <div style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "auto", background: T.surface }}>
+      <div className="gbf-box" style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "auto", background: T.surface }}>
         <div style={{ minWidth: 1080 }}>
-          <div style={{ display: "grid", gridTemplateColumns: grid, gap: 6, padding: "9px 14px", background: "#1E293B" }}>
+          <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: grid, gap: 6, padding: "9px 14px", background: "#1E293B" }}>
             <div style={{ fontSize: 9.5, fontWeight: 700, color: "rgba(255,255,255,.55)", textTransform: "uppercase" }}>{t("warehouse.gt_h_material")}</div>
             {COLS.map(([k, l]) => <div key={k} style={{ fontSize: 9.5, fontWeight: 700, color: "rgba(255,255,255,.55)", textTransform: "uppercase", textAlign: "right" }}>{l}</div>)}
           </div>

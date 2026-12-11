@@ -2970,7 +2970,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                 </button>
                 <span style={{fontSize:11.5,color:peSlip.err?T.red:T.t3,flex:1,minWidth:180}}>{peSlip.msg||t("fin_pe.slip_help")}</span>
               </div>)}
-              <div style={{display:"grid",gridTemplateColumns:"minmax(0,2.4fr) 80px 90px 100px 100px 28px",gap:6,alignItems:"center",fontSize:10.5,fontWeight:700,color:T.t4,textTransform:"uppercase",marginBottom:4}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"minmax(0,2.4fr) 80px 90px 100px 100px 28px",gap:6,alignItems:"center",fontSize:10.5,fontWeight:700,color:T.t4,textTransform:"uppercase",marginBottom:4,background:T.surface}}>
                 <span>{t("fin_pe.c_mat")}</span><span>{t("fin_pe.c_qty")}</span><span>{t("fin_pe.c_unit")}</span><span>{t("fin_pe.c_rate")}</span><span style={{textAlign:"right"}}>{t("fin_pe.c_amt")}</span><span/>
               </div>
               {peLines.map(l=>{
@@ -3230,7 +3230,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                   })}
                 </div>
               )}
-              <div style={{display:"grid",gridTemplateColumns:colTpl,padding:"9px 12px",background:T.sb,gap:7,borderBottom:`2px solid ${T.sbH}`}}>
+              <div className="gbf-box">
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:colTpl,padding:"9px 12px",background:T.sb,gap:7,borderBottom:`2px solid ${T.sbH}`}}>
                 {["#","Material Name","Category","Description","Qty","UOM","Rate","Total",""].map((h,i)=>(
                   <span key={i} style={{fontSize:10,fontWeight:700,color:"rgba(255,255,255,0.82)",textTransform:"uppercase",letterSpacing:".4px",textAlign:(i===4||i===6||i===7)?"right":(i===0||i===5)?"center":"left"}}>{h}</span>
                 ))}
@@ -3315,6 +3316,7 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                 {(row.grnHadAlt||row.material)&&<DualBillStrip row={row} onFields={(obj,touchField)=>updRowFields(row.id,obj,touchField)}/>}
                 </div>
               ))}
+              </div>
               <div style={{padding:"8px 12px",background:T.surfaceB,borderTop:`1px solid ${T.b1}`,display:"flex",alignItems:"center",gap:10}}>
                 <button onClick={addRow}
                   style={{display:"flex",alignItems:"center",gap:5,padding:"5px 12px",borderRadius:6,background:T.surface,border:`1.5px dashed ${T.b2}`,color:T.t3,fontSize:11.5,fontWeight:600,cursor:"pointer"}}
@@ -3347,8 +3349,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
                 opts={[["boq","Link with BOQ","Pick work items from project BOQ"],["fresh","Fresh Entry","Enter work items manually"]]}/>
 
               {subMode==="boq"&&(
-                <div style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:10}}>
-                  <div style={{display:"grid",gridTemplateColumns:"28px 1fr 1fr 80px 60px 100px 95px 95px",padding:"7px 12px",background:T.sb,gap:7}}>
+                <div className="gbf-box" style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:10}}>
+                  <div style={{display:"grid",gridTemplateColumns:"28px 1fr 1fr 80px 60px 100px 95px 95px",padding:"7px 12px",background:T.sb,gap:7}} className="gbf-head">
                     {["","Work Item","Description","BOQ Qty","Unit","Subcon Rate","Claim Qty","Amount"].map((h,i)=>(
                       <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
                     ))}
@@ -3363,8 +3365,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
               )}
 
               {subMode==="fresh"&&(
-                <div style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:10}}>
-                  <div style={{display:"grid",gridTemplateColumns:subColTpl,padding:"7px 12px",background:T.sb,gap:7}}>
+                <div className="gbf-box" style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:10}}>
+                  <div style={{display:"grid",gridTemplateColumns:subColTpl,padding:"7px 12px",background:T.sb,gap:7}} className="gbf-head">
                     {["#","Work Type","Head","Description","Qty","Unit","Rate","Total",""].map((h,i)=>(
                       <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
                     ))}
@@ -3500,8 +3502,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
               </div>
 
               {invMode==="boq"&&(
-                <div style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:10}}>
-                  <div style={{display:"grid",gridTemplateColumns:"28px 1fr 1fr 85px 72px 85px 90px 90px",padding:"7px 12px",background:T.sb,gap:7}}>
+                <div className="gbf-box" style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:10}}>
+                  <div style={{display:"grid",gridTemplateColumns:"28px 1fr 1fr 85px 72px 85px 90px 90px",padding:"7px 12px",background:T.sb,gap:7}} className="gbf-head">
                     {["","Work Item","Description","BOQ Qty","Unit","Rate","Bill Qty","Amount"].map((h,i)=>(
                       <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
                     ))}
@@ -3521,8 +3523,8 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
               )}
 
               {invMode==="fresh"&&(
-                <div style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:10}}>
-                  <div style={{display:"grid",gridTemplateColumns:invColTpl,padding:"7px 12px",background:T.sb,gap:7}}>
+                <div className="gbf-box" style={{background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`,overflow:"hidden",marginBottom:10}}>
+                  <div style={{display:"grid",gridTemplateColumns:invColTpl,padding:"7px 12px",background:T.sb,gap:7}} className="gbf-head">
                     {["#","Work Item","Description","Qty","Unit","Rate Rs.","Total Rs.",""].map((h,i)=>(
                       <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
                     ))}
@@ -7666,7 +7668,8 @@ function SubconMaterialPanel(){
             <span style={{fontSize:12,color:"#D97706",fontWeight:700}}>{t("custody.fin_baaki",{amt:inr(g.baaki)})}</span>
             <span style={{fontSize:12,color:"#DC2626",fontWeight:700}}>{t("custody.fin_kami",{amt:inr(g.kami)})}</span>
           </div>
-          <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+          <div className="gbf-box">
+          <table className="gbf gbf-c1" style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
             <thead><tr style={{color:"#9CA3AF",textAlign:"left"}}>
               {["custody.col_issue","common.material","custody.col_baaki","custody.col_kami","custody.col_rate","custody.zimmedar","custody.col_since"].map(k=><th key={k} style={{padding:"6px 10px",fontWeight:600}}>{t(k)}</th>)}
             </tr></thead>
@@ -7681,6 +7684,7 @@ function SubconMaterialPanel(){
                 <td style={{padding:"6px 10px"}}>{t("custody.days_n",{n:l.days})}</td>
               </tr>))}</tbody>
           </table>
+          </div>
         </div>
       ))}
     </div>

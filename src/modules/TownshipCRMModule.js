@@ -1325,8 +1325,8 @@ function BookingsTab({ bookings, onRowClick }) {
           ))}
         </div>
       }>
-      <div style={{ overflowX:"auto" }}>
-        <table style={{ width:"100%", borderCollapse:"collapse", minWidth:560 }}>
+      <div className="gbf-box" style={{ overflowX:"auto" }}>
+        <table className="gbf gbf-c1" style={{ width:"100%", borderCollapse:"collapse", minWidth:560 }}>
           <thead>
             <tr>
               {["Customer","Unit","Value","Paid","Next due","Status"].map(h => <th key={h} style={th}>{h}</th>)}
@@ -1636,8 +1636,8 @@ function SettingsTab({ project, unitTypes, seeding, onSeed, projectId, onChanged
           <SectionH>{t("township_crm.unit_types")}</SectionH>
           <Btn small primary label={t("township_crm.add_type")} onClick={() => setShowAddType(true)}/>
         </div>
-        <div style={{ overflowX:"auto" }}>
-          <table style={{ width:"100%", borderCollapse:"collapse", minWidth:600 }}>
+        <div className="gbf-box" style={{ overflowX:"auto" }}>
+          <table className="gbf gbf-c1" style={{ width:"100%", borderCollapse:"collapse", minWidth:600 }}>
             <thead>
               <tr>{["Type","Plot","Built-up","Base rate","Price","Units",""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr>
             </thead>
@@ -1867,8 +1867,8 @@ function PlcConfigSection({ projectId }) {
       {loading ? (
         <div style={{ padding:"14px 0", fontSize:12, color:T.t3 }}>{t("common.loading_2")}</div>
       ) : (
-        <div style={{ overflowX:"auto" }}>
-          <table style={{ width:"100%", borderCollapse:"collapse", minWidth:560 }}>
+        <div className="gbf-box" style={{ overflowX:"auto" }}>
+          <table className="gbf gbf-c1" style={{ width:"100%", borderCollapse:"collapse", minWidth:560 }}>
             <thead>
               <tr>{["Key","Label","Rate (₹)","Unit","Applies to",""].map((h,i) => <th key={i} style={th}>{h}</th>)}</tr>
             </thead>
@@ -2222,7 +2222,7 @@ function UnitDetailModal({ unit, detail, loading, onClose, onRefresh, onOpenProj
                       <span style={{ color:T.t2 }}>{t("township_crm.paid")} <b style={{ color:T.kGrn }}>{inr(payments.total_paid)}</b></span>
                       <span style={{ color:T.t2 }}>{t("township_crm.progress")} <b style={{ color:T.pri }}>{payments.paid_pct}%</b></span>
                     </div>
-                    <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
+                    <table className="gbf" style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
                       <thead>
                         <tr>{["Milestone","Due date","Due","Paid","Status",""].map(h => (
                           <th key={h} style={{ padding:"6px 8px", textAlign:"left", fontSize:9.5, fontWeight:600,
@@ -2761,7 +2761,7 @@ function BookingDetailModal({ booking, onClose, onChanged }) {
            {t("township_crm.koi_payment_schedule_nahi_hold_unit")}
           </div>
         ) : (
-          <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
+          <table className="gbf" style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
             <thead>
               <tr>{["Milestone","Due date","Due","Paid","Status",""].map(h => (
                 <th key={h} style={{ padding:"6px 8px", textAlign:"left", fontSize:9.5, fontWeight:600,
@@ -3147,7 +3147,7 @@ function StuckUnitsModal({ projectId, onClose }) {
         </div>
       )}
       {rows && rows.length > 0 && (
-        <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11.5 }}>
+        <table className="gbf" style={{ width:"100%", borderCollapse:"collapse", fontSize:11.5 }}>
           <thead>
             <tr>{["Unit","Status","Last activity"].map(h => (
               <th key={h} style={{ padding:"7px 9px", textAlign:"left", fontSize:10, fontWeight:600,

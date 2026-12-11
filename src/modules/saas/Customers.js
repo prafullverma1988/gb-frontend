@@ -1146,8 +1146,8 @@ function ClientDetail({ clientId, onBack, onOpenCompany }) {
         {invoices.length === 0 ? (
           <EmptyState Icon={IcDollar} text="Koi invoice nahi — subscription activate hone par schedule auto-ban jayega."/>
         ) : (
-          <div style={{ overflowX:"auto" }}>
-            <table style={tb.table}>
+          <div className="gbf-box" style={{ overflowX:"auto" }}>
+            <table className="gbf gbf-c1" style={tb.table}>
               <thead><tr>
                 {["Period", "Base", "Add-on", "Extra users", "GST", "Total", "Status", "Due", "Actions"].map(h =>
                   <th key={h} style={["Base", "Add-on", "Extra users", "GST", "Total"].includes(h) ? { ...tb.th, ...tb.num } : tb.th}>{h}</th>)}
@@ -1380,7 +1380,7 @@ function TabCustomers({ onOpenCompany }) {
           Companies now have their own tab; here a client shows only what it
           bought and whether it is inside it. Depth is one click away, on the
           client page. */}
-      <div style={tb.wrap}>
+      <div className="gbf-box" style={tb.wrap}>
         <TableHeader gridCols={CUST_GRID} columns={["Customer", "Companies", "Users", "Projects", "Subscription", "Next Due"]}/>
         {visible.length === 0 && <EmptyState Icon={IcUsers} text="Koi customer nahi — New Customer se shuru karo"/>}
         {visible.map((c, idx) => (

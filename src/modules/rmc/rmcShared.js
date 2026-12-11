@@ -326,7 +326,7 @@ export const Panel = ({ title, action, children, style }) => (
 );
 
 export const Row = ({ cols, children, head, onClick, style }) => (
-  <div onClick={onClick}
+  <div onClick={onClick} className={head ? "gbf-head" : undefined}
     style={{
       display: "grid", gridTemplateColumns: cols, gap: 8, alignItems: "center",
       padding: head ? "9px 14px" : "10px 14px", borderBottom: `1px solid ${T.b1}`,
@@ -336,8 +336,8 @@ export const Row = ({ cols, children, head, onClick, style }) => (
       letterSpacing: head ? ".4px" : "normal", cursor: onClick ? "pointer" : "default", ...(style || {}),
     }}>{children}</div>
 );
-export const Scroll = ({ children, minWidth }) => (
-  <div style={{ overflowX: "auto" }}><div style={{ minWidth: minWidth || 0 }}>{children}</div></div>
+export const Scroll = ({ children, minWidth, nested }) => (
+  <div className={nested ? undefined : "gbf-box"} style={{ overflowX: "auto" }}><div style={{ minWidth: minWidth || 0 }}>{children}</div></div>
 );
 export const Empty = ({ children }) => (
   <div style={{ textAlign: "center", padding: "34px 20px", color: T.t4, fontSize: 12.5, lineHeight: 1.6 }}>{children}</div>

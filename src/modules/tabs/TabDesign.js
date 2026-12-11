@@ -1002,7 +1002,7 @@ function TabDesign({ project, isAdmin }) {
 
       {/* Drawing list */}
       {!loading&&filtered.length>0&&(
-        <Panel>
+        <Panel><div className="gbf-box">
           <THead cols="2fr 80px 120px 55px 100px 90px 60px" headers={["Title","Type","Category","Ver.","Status","Uploaded","Size"]}/>
           {filtered.map(d=>{
             // When the drawing is still routing through client review, show
@@ -1040,7 +1040,7 @@ function TabDesign({ project, isAdmin }) {
               </div>
             );
           })}
-        </Panel>
+        </div></Panel>
       )}
       </>} {/* end drawings tab */}
 

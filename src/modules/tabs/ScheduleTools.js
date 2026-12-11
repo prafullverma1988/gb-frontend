@@ -473,8 +473,8 @@ export function MilestoneView({ items, links, setLink, taskOpts, canEdit }) {
   if (!rows.length) return <div style={{ padding: 14, fontSize: 12, color: T.t3, border: "1px dashed " + T.b1, borderRadius: 8 }}>{t("schedule.ms_view_empty")}</div>;
   let cum = 0;
   return (
-    <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 720 }}>
+    <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+      <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 720 }}>
         <thead><tr style={{ background: T.surfaceB, color: T.t3, fontSize: 9.5, textTransform: "uppercase", letterSpacing: ".4px" }}>
           <th style={{ textAlign: "left", padding: "6px 8px" }}>{t("schedule.ms_col_name")}</th>
           <th style={{ textAlign: "left", padding: "6px 8px" }}>{t("schedule.ms_col_where")}</th>

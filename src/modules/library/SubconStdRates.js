@@ -88,7 +88,7 @@ export default function SubconStdRates({ kind, canEdit }) {
         </div>
       ) : (
         <div style={{ overflow: "auto", maxHeight: "60vh", border: `1px solid ${C.border}`, borderRadius: 8 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
               <th style={{ ...th, minWidth: 200 }}>{kind === "category" ? t("master_library.rc_col_cat") : t("master_library.rc_col_mat")}</th>
               <th style={{ ...th, width: 110 }}>{t("master_library.rc_col_unit")}</th>

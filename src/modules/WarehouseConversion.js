@@ -1128,9 +1128,9 @@ function Itc04Panel({ whId }) {
         <button onClick={csv} disabled={!rows || !rows.length} style={{ ...btn(T.surface, T.ind, T.b1), opacity: rows && rows.length ? 1 : 0.5 }}>{t("jobwork.itc_csv")}</button>
       </div>
       <div style={{ fontSize: 11, color: T.t4, marginBottom: 8 }}>{t("jobwork.itc_hint2")}</div>
-      <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, overflowX: "auto" }}>
+      <div className="gbf-box" style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, overflowX: "auto" }}>
         <div style={{ minWidth: 1100 }}>
-          <div style={{ display: "grid", gridTemplateColumns: GRID, gap: 6, padding: "8px 12px", background: T.surfaceB, fontSize: 10, fontWeight: 700, color: T.t3, textTransform: "uppercase" }}>
+          <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: GRID, gap: 6, padding: "8px 12px", background: T.surfaceB, fontSize: 10, fontWeight: 700, color: T.t3, textTransform: "uppercase" }}>
             {COLS.map((c, i) => <span key={i} style={i >= 8 ? { textAlign: i === 9 ? "left" : "right" } : null}>{c.l}</span>)}
           </div>
           {rows === null && <div style={{ padding: 20, textAlign: "center", fontSize: 12, color: T.t4 }}>{t("common.loading")}</div>}
@@ -1205,9 +1205,9 @@ export function ConversionTab({ whId, whName, stock, canEntry, isAdmin, onStockC
       </div>
 
       {view === "list" && (
-        <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, overflowX: "auto" }}>
+        <div className="gbf-box" style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 10, overflowX: "auto" }}>
           <div style={{ minWidth: 860 }}>
-            <div style={{ display: "grid", gridTemplateColumns: GRID, gap: 8, padding: "9px 14px", background: T.surfaceB, fontSize: 10.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px" }}>
+            <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: GRID, gap: 8, padding: "9px 14px", background: T.surfaceB, fontSize: 10.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px" }}>
               <span>{t("conversion.col_no")}</span><span>{t("common.date")}</span><span>{t("jobwork.col_maker")}</span>
               <span>{t("jobwork.col_plan")}</span><span>{t("jobwork.col_with")}</span><span>{t("jobwork.col_days")}</span><span />
             </div>

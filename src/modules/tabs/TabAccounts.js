@@ -466,7 +466,7 @@ function UnbackedFixModal({ accounts, isAdmin, onClose }) {
             {err && <div style={{ padding: "8px 18px", fontSize: 12.5, color: T.red, background: T.redL }}>{err}</div>}
             <div style={{ flex: 1, overflow: "auto" }}>
               {!rows ? <div style={{ padding: 24, textAlign: "center", color: T.t4, fontSize: 13 }}>{t("common.loading")}</div> : (
-                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
+                <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
                   <thead><tr style={{ background: T.surfaceB }}>
                     <th style={{ ...td, borderTop: "none", width: 30 }}>
                       <input type="checkbox" aria-label={t("kf.sel_all")} checked={allOn} onChange={(e) => setSel(e.target.checked ? Object.fromEntries(free.map((r) => [r.id, true])) : {})} />
@@ -1205,9 +1205,9 @@ export default function TabAccounts() {
         </div>
 
         {/* Table */}
-        <div style={{ overflowX: "auto" }}>
+        <div className="gbf-box" style={{ overflowX: "auto" }}>
           <div style={{ minWidth: multi ? 900 : 720 }}>
-            <div style={{ display: "grid", gridTemplateColumns: GRID, padding: "7px 16px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
+            <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: GRID, padding: "7px 16px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}` }}>
               {heads.map((h, i) => (
                 <span key={h} style={{ fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".6px", textAlign: i >= (multi ? 4 : 3) ? "right" : "left" }}>{h}</span>
               ))}

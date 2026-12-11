@@ -105,8 +105,8 @@ function Members({ members, roles, meId, canManage, onOpen }) {
         <Chips options={[{ id: "list", label: "List" }, { id: "tree", label: "Hierarchy" }]} value={view} onChange={setView} />
       </Toolbar>
       {view === "list" ? (
-        <div style={{ ...tb.wrap, overflowX: "auto" }}>
-          <table style={tb.table}>
+        <div className="gbf-box" style={{ ...tb.wrap, overflowX: "auto" }}>
+          <table className="gbf gbf-c1" style={tb.table}>
             <thead><tr>{["Naam", "Role", "Dept", "Kise report", "Kis company par", "User ki nazar", "Aakhri login", "Status", ""].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
             <tbody>
               {list.map((m) => {
@@ -442,7 +442,7 @@ function Roles({ roles, catalogue, hq, canManage, onSaved, onError }) {
             <Callout tone="info" style={{ marginBottom: 0 }}>Owner sab kuch kar sakta hai — Team, roles, company hamesha ke liye hatana. Ye role badalta nahi; Owner sirf Owner bana sakta hai.</Callout>
           ) : (
             <>
-              <div style={{ ...tb.wrap, overflowX: "auto" }}><table style={tb.table}>
+              <div className="gbf-box" style={{ ...tb.wrap, overflowX: "auto" }}><table className="gbf gbf-c1" style={tb.table}>
                 <thead><tr>{["Kaam ki jagah", "Dekhna", "Kaam karna", "Naazuk kaam (alag tick)"].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
                 <tbody>
                   {catalogue.map((a) => {
@@ -502,7 +502,7 @@ function Activity({ members }) {
         <>
           <Card title="User ki nazar se khole" pad={0} style={{ overflow: "hidden" }}>
             {!d.sessions.length ? <EmptyState text="Koi session nahi." /> : (
-              <div style={{ overflowX: "auto" }}><table style={tb.table}>
+              <div className="gbf-box" style={{ overflowX: "auto" }}><table className="gbf" style={tb.table}>
                 <thead><tr>{["Kab", "Kisne", "Kiski ID", "Company", "Mode", "Wajah", "Badlav"].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
                 <tbody>{d.sessions.map((s) => (
                   <tr key={s.id} className="hqk-row">
@@ -520,7 +520,7 @@ function Activity({ members }) {
           </Card>
           <Card title="Team ke kaam" pad={0} style={{ overflow: "hidden" }}>
             {!d.actions.length ? <EmptyState text="Kuch nahi." /> : (
-              <div style={{ overflowX: "auto" }}><table style={tb.table}>
+              <div className="gbf-box" style={{ overflowX: "auto" }}><table className="gbf" style={tb.table}>
                 <thead><tr>{["Kab", "Kisne", "Kya", "Kahan", "Detail"].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
                 <tbody>{d.actions.map((a) => (
                   <tr key={a.id} className="hqk-row">

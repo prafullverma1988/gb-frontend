@@ -227,7 +227,7 @@ const Panel = ({ title, action, children, style }) => (
 );
 
 const Row = ({ cols, children, head, onClick }) => (
-  <div onClick={onClick}
+  <div className={head ? "gbf-head" : undefined} onClick={onClick}
     style={{
       display: "grid", gridTemplateColumns: cols, gap: 8, alignItems: "center",
       padding: head ? "9px 14px" : "11px 14px",
@@ -809,6 +809,7 @@ function CostReport({ econ, health }) {
         )}
         {okRows.length > 0 && (
           <>
+            <div className="gbf-box">
             <Row head cols="1.5fr 78px 1fr 1.1fr 1fr 110px">
               <span>{t("fuel.machine")}</span><span>{t("machinery.kiski")}</span><span>{t("machinery.chali")}</span><span>{t("machinery.kharcha")}</span><span>{t("machinery.per_unit")}</span><span>{t("machinery.rate_cover")}</span>
             </Row>
@@ -850,6 +851,7 @@ function CostReport({ econ, health }) {
                 </span>
               </Row>
             ))}
+            </div>
             <div style={{ padding: "9px 15px", fontSize: 10.5, color: T.t4, lineHeight: 1.55 }}>
              {t("machinery.isme")} <b>{t("machinery.depreciation_aur_operator_ki_salary_shaamil")}</b> {t("machinery.hai_kiraye_ki_machine_par_service")}
             </div>
@@ -890,6 +892,7 @@ function CostReport({ econ, health }) {
 
       {health && (health.machines || []).length > 0 && (
         <Panel title={t("machinery.preventive_vs_breakdown")} style={{ marginBottom: 12 }}>
+          <div className="gbf-box">
           <Row head cols="1.6fr 1.2fr 1fr 1fr"><span>{t("fuel.machine")}</span><span>{t("machinery.service")}</span><span>{t("machinery.breakdown")}</span><span>{t("machinery.downtime")}</span></Row>
           {health.machines.map((m) => (
             <Row key={m.equipment_id} cols="1.6fr 1.2fr 1fr 1fr">
@@ -901,6 +904,7 @@ function CostReport({ econ, health }) {
               </span>
             </Row>
           ))}
+          </div>
           {health.downtime_coverage && (
             <div style={{ padding: "9px 15px", fontSize: 10.5, color: T.t4 }}>{health.downtime_coverage}</div>
           )}
@@ -1910,6 +1914,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
             )}
             {services.length > 0 && (
               <>
+                <div className="gbf-box">
                 <Row head cols="92px 1.2fr 1.2fr 90px 100px 110px">
                   <span>{t("common.date")}</span><span>{t("fuel.kya_hua")}</span><span>{t("common.vendor")}</span><span>{t("common.type")}</span><span style={{ textAlign: "right" }}>{t("machinery.kharcha")}</span><span>{t("common.payment")}</span>
                 </Row>
@@ -1933,6 +1938,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
                     </span>
                   </Row>
                 ))}
+                </div>
               </>
             )}
           </Panel>
@@ -1946,6 +1952,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
             {fuelRows.length === 0 && <Empty>{t("machinery.is_machine_par_koi_diesel_record")}</Empty>}
             {fuelRows.length > 0 && (
               <>
+                <div className="gbf-box">
                 <Row head cols="100px 1.4fr 100px 110px 100px">
                   <span>{t("common.date")}</span><span>{t("fuel.kahan_se")}</span><span>{t("fuel.litres")}</span><span>{t("machinery.meter")}</span><span style={{ textAlign: "right" }}>{t("common.amount_2")}</span>
                 </Row>
@@ -1958,6 +1965,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
                     <span style={{ fontSize: 12, textAlign: "right" }}>{fmtC(r.amount)}</span>
                   </Row>
                 ))}
+                </div>
               </>
             )}
           </Panel>
@@ -2055,6 +2063,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
             {gps.daily.length === 0 && <Empty>{t("machinery.abhi_koi_din_ka_data_nahi")}</Empty>}
             {gps.daily.length > 0 && (
               <>
+                <div className="gbf-box">
                 <Row head cols="100px 1fr 1fr 1fr 1fr 1fr 1.4fr">
                   <span>{t("fuel.din")}</span><span>{t("machinery.engine")}</span><span>{t("machinery.chali_km")}</span><span>{t("machinery.diesel_piya")}</span><span>{t("fuel.bhara_2")}</span><span>{t("machinery.drop")}</span><span>{t("fuel.kahan")}</span>
                 </Row>
@@ -2077,6 +2086,7 @@ function MachineDetail({ id, onBack, onChanged, onEdit, onRemoved, canRemove, pa
                     </span>
                   </Row>
                 ))}
+                </div>
               </>
             )}
           </Panel>
@@ -2432,6 +2442,7 @@ function OilPanel({ data, onAdd, onCancel }) {
         {rows.length === 0 && <Empty>{t("machinery.oil_koi_nahi")}</Empty>}
         {rows.length > 0 && (
           <>
+            <div className="gbf-box">
             <Row head cols="88px 1.1fr 80px 80px 1.5fr 100px 1fr 80px">
               <span>{t("common.date")}</span><span>{t("machinery.oil_col_oil")}</span><span>{t("machinery.oil_col_qty")}</span><span>{t("common.type")}</span>
               <span>{t("machinery.oil_col_source")}</span><span style={{ textAlign: "right" }}>{t("common.amount_2")}</span><span>{t("machinery.oil_col_by")}</span><span />
@@ -2461,6 +2472,7 @@ function OilPanel({ data, onAdd, onCancel }) {
                 </div>
               );
             })}
+            </div>
           </>
         )}
       </Panel>
@@ -2771,6 +2783,7 @@ function BatteryPanel({ data, onAdd, onCancel }) {
         {rows.length === 0 && <Empty>{t("machinery.bat_koi_nahi")}</Empty>}
         {rows.length > 0 && (
           <>
+            <div className="gbf-box">
             <Row head cols="88px 1.4fr 50px 110px 1.4fr 1fr 100px 1fr 80px">
               <span>{t("common.date")}</span><span>{t("machinery.bat_col_battery")}</span><span>{t("machinery.oil_col_qty")}</span><span>{t("common.type")}</span>
               <span>{t("machinery.oil_col_source")}</span><span>{t("machinery.bat_col_warranty")}</span><span style={{ textAlign: "right" }}>{t("common.amount_2")}</span><span>{t("machinery.oil_col_by")}</span><span />
@@ -2807,6 +2820,7 @@ function BatteryPanel({ data, onAdd, onCancel }) {
                 </div>
               );
             })}
+            </div>
           </>
         )}
       </Panel>
@@ -3986,9 +4000,9 @@ function TbBillDetail({ id, onClose, onTrip, footerExtra }) {
             </div>
 
             <div style={{ fontSize: 11, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 6 }}>{t("tripbill.bd_trips")}</div>
-            <div style={{ overflowX: "auto", border: `1px solid ${T.b1}`, borderRadius: 8 }}>
+            <div className="gbf-box" style={{ overflowX: "auto", border: `1px solid ${T.b1}`, borderRadius: 8 }}>
               <div style={{ minWidth: 700 }}>
-                <div style={{ display: "grid", gridTemplateColumns: TCOLS, gap: 8, padding: "7px 12px", background: T.surfaceB, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
+                <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: TCOLS, gap: 8, padding: "7px 12px", background: T.surfaceB, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
                   <span>{t("common.date")}</span><span>{t("tripbill.col_vehicle")}</span><span>{t("common.project")}</span><span>{t("tripbill.col_route")}</span>
                   <span style={{ textAlign: "right" }}>{t("tripbill.col_km")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_amount")}</span><span />
                 </div>
@@ -4129,9 +4143,9 @@ function TbVehiclePage({ vehicle, projectId, from: f0, to: t0, showBills, onClos
               <div style={{ padding: "9px 14px", borderBottom: `1px solid ${T.b1}`, background: T.surfaceB, fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("tripbill.vp_trips_title", { n: trips.length })}</div>
               {trips.length === 0 && <div style={{ padding: 24, textAlign: "center", fontSize: 12.5, color: T.t4 }}>{t("tripbill.vp_no_trips")}</div>}
               {trips.length > 0 && (
-                <div style={{ overflowX: "auto" }}>
+                <div className="gbf-box" style={{ overflowX: "auto" }}>
                   <div style={{ minWidth: 900 }}>
-                    <div style={{ display: "grid", gridTemplateColumns: TB_TCOLS, gap: 8, padding: "7px 14px", fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", borderBottom: `1px solid ${T.b1}` }}>
+                    <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: TB_TCOLS, gap: 8, padding: "7px 14px", fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", borderBottom: `1px solid ${T.b1}`, background: T.surface }}>
                       <span>{t("common.date")}</span><span>{t("common.project")}</span><span>{t("tripbill.col_route")}</span><span>{t("tripbill.col_material")}</span>
                       <span style={{ textAlign: "right" }}>{t("tripbill.col_km")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_amount")}</span><span>{t("common.status")}</span><span /><span />
                     </div>
@@ -4508,7 +4522,7 @@ function GaadiView({ data, err, parties, projects, proj, onProj, q, onQ, canAdd,
     </span>
   );
   const head = (
-    <div style={{ display: "grid", gridTemplateColumns: GV_COLS, gap: 10, padding: "7px 14px", background: T.surface, borderBottom: `1px solid ${T.b1}`, ...trHead }}>
+    <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: GV_COLS, gap: 10, padding: "7px 14px", background: T.surface, borderBottom: `1px solid ${T.b1}`, ...trHead }}>
       <span>{t("machinery.tv_h_vehicle")}</span><span>{t("trip_tracking.tc_h_capacity")}</span><span>{t("triprate.h_route")}</span><span style={trNum}>{t("machinery.tv_h_trips")}</span><span>{t("triprate.h_aakhri")}</span><span />
     </div>
   );
@@ -4586,7 +4600,7 @@ function GaadiView({ data, err, parties, projects, proj, onProj, q, onQ, canAdd,
               : g.rows.some((v) => v.trips > 0) && <Pill label={t("triprate.sab_rate_tay")} c={T.grn} bg={T.grnL} />}
             {canMake && readyOf(g.id) > 0 && <Btn size="sm" onClick={() => onBill(g.id)}>{t("triprate.n_ready_bill", { n: readyOf(g.id) })}</Btn>}
           </div>
-          <div style={{ overflowX: "auto" }}><div style={{ minWidth: 820 }}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}><div style={{ minWidth: 820 }}>
             {head}
             {g.rows.map((v) => row(v, <>
               {v.is_fleet && <Pill label={t("triprate.fleet_me_bhi", { d: trFrom(v.from) })} c={T.t3} bg={T.sltL} />}
@@ -4600,7 +4614,7 @@ function GaadiView({ data, err, parties, projects, proj, onProj, q, onQ, canAdd,
       {sec(t("triprate.s_own"), t("triprate.s_own_sub"), own.length)}
       <div style={tbCardStyle}>
         {own.length === 0 ? <Empty>{t("triprate.s_own_empty")}</Empty> : (
-          <div style={{ overflowX: "auto" }}><div style={{ minWidth: 820 }}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}><div style={{ minWidth: 820 }}>
             {head}
             {own.map((v) => row(v, <>
               <ModePill v={v} />
@@ -5046,8 +5060,8 @@ function WorkView({ projects }) {
             {tile(t("triprate.h_qty"), trQty(tot.qty) || "—", tot.no_qty ? t("triprate.bina_qty", { n: tot.no_qty }) : "")}
           </div>
           {rows.length === 0 ? <Empty>{t("triprate.kaam_nahi")}</Empty> : (
-            <div style={{ ...tbCardStyle, overflowX: "auto" }}><div style={{ minWidth: 800 }}>
-              <div style={{ display: "grid", gridTemplateColumns: WK_COLS, gap: 10, padding: "8px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, ...trHead }}>
+            <div className="gbf-box" style={{ ...tbCardStyle, overflowX: "auto" }}><div style={{ minWidth: 800 }}>
+              <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: WK_COLS, gap: 10, padding: "8px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, ...trHead }}>
                 <span>{t("machinery.tv_h_vehicle")}</span><span>{t("triprate.h_kiski")}</span><span style={trNum}>{t("machinery.tv_h_trips")}</span><span style={trNum}>{t("triprate.h_din")}</span>
                 <span style={trNum}>{t("triprate.h_roz")}</span><span style={trNum}>{t("triprate.h_km")}</span><span style={trNum}>{t("triprate.h_qty")}</span>
               </div>
@@ -5202,9 +5216,9 @@ function BillingView({ onBills, canSeeBillList, vendorPre }) {
         <>
           {visible.length === 0 && <Empty>{t("tripbill.bf_none_ready")}</Empty>}
           {visible.length > 0 && (
-            <div style={{ ...tbCardStyle, overflowX: "auto", marginBottom: 12 }}>
+            <div className="gbf-box" style={{ ...tbCardStyle, overflowX: "auto", marginBottom: 12 }}>
               <div style={{ minWidth: 820 }}>
-                <div style={{ display: "grid", gridTemplateColumns: BF_COLS, gap: 8, padding: "8px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", alignItems: "center" }}>
+                <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: BF_COLS, gap: 8, padding: "8px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px", alignItems: "center" }}>
                   <input type="checkbox" checked={allOn} onChange={toggleAll} style={{ accentColor: T.ind }} aria-label={t("tripbill.bf_select_all")} />
                   <span>{t("common.date")}</span><span>{t("tripbill.col_vehicle")}</span><span>{t("common.project")}</span><span>{t("tripbill.col_route")}</span><span>{t("tripbill.col_material")}</span>
                   <span style={{ textAlign: "right" }}>{t("tripbill.col_km")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_amount")}</span>
@@ -5333,9 +5347,9 @@ function BillsView({ openId, onOpened }) {
       {rows.length > 0 && (
         <>
           <div style={{ fontSize: 11.5, color: T.t4, marginBottom: 6 }}>{t("tripbill.bl_count", { n: rows.length, amt: tbMoney(sum.amt), paid: tbMoney(sum.paid) })}</div>
-          <div style={{ ...tbCardStyle, overflowX: "auto" }}>
+          <div className="gbf-box" style={{ ...tbCardStyle, overflowX: "auto" }}>
             <div style={{ minWidth: 960 }}>
-              <div style={{ display: "grid", gridTemplateColumns: BL_COLS, gap: 8, padding: "8px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
+              <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: BL_COLS, gap: 8, padding: "8px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
                 <span>{t("tripbill.bl_bill")}</span><span>{t("common.vendor")}</span><span>{t("tripbill.bd_bill_date")}</span><span>{t("tripbill.bd_due_date")}</span><span>{t("common.project")}</span>
                 <span style={{ textAlign: "right" }}>{t("tripbill.col_trips")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_amount")}</span><span style={{ textAlign: "right" }}>{t("tripbill.bd_paid")}</span><span>{t("common.status")}</span>
               </div>
@@ -5522,9 +5536,9 @@ function ReportView({ projects }) {
           {st.truncated && <Notice>{t("tripbill.rp_truncated")}</Notice>}
           {rows.length === 0 && <Empty>{t("tripbill.rp_empty")}</Empty>}
           {rows.length > 0 && (
-            <div style={{ ...tbCardStyle, overflowX: "auto" }}>
+            <div className="gbf-box" style={{ ...tbCardStyle, overflowX: "auto" }}>
               <div style={{ minWidth: 940 }}>
-                <div style={{ display: "grid", gridTemplateColumns: RP_COLS, gap: 8, padding: "7px 14px", background: T.surface, borderBottom: `1px solid ${T.b1}`, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
+                <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: RP_COLS, gap: 8, padding: "7px 14px", background: T.surface, borderBottom: `1px solid ${T.b1}`, fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".4px" }}>
                   <span>{group ? t("tripbill.rp_trip_no") : t("common.date")}</span><span>{t("tripbill.col_vehicle")}</span><span>{t("common.project")}</span><span>{t("tripbill.col_route")}</span><span>{t("tripbill.col_material")}</span>
                   <span style={{ textAlign: "right" }}>{t("tripbill.col_km")}</span><span style={{ textAlign: "right" }}>{t("tripbill.col_amount")}</span><span>{t("common.status")}</span>
                 </div>
@@ -5912,7 +5926,7 @@ function UsageRegister({ fleet, projects, from, to, onRange }) {
               {tot.days > 0 && <span style={{ fontSize: 11.5, color: T.t2 }}>{t("fuel.din")} <b style={{ color: T.t1 }}>{fmtN(tot.days)}</b></span>}
               <span style={{ fontSize: 11.5, color: T.t2 }}>{t("fuel.kul")} <b style={{ color: T.t1 }}>{fmtC(tot.amount)}</b></span>
             </div>
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 1140 }}>
                 <Row head cols={cols}>
                   <span>{t("common.date")}</span><span>{t("fuel.machine")}</span><span>{t("common.project")}</span><span>{t("fuel.own")}</span>
@@ -6026,7 +6040,7 @@ function LogSheetReport({ fleet, from, to, onRange }) {
               <span style={{ fontSize: 11.5, color: T.t2 }}>{t("machinery.diesel")} <b style={{ color: T.t1 }}>{fmtN(tot.diesel)} L</b></span>
               <span style={{ fontSize: 11.5, color: T.t2 }}><Rich k="machinery.l_hr_litres_per_hour" params={{ litres_per_hour: tot.litres_per_hour == null ? "—" : tot.litres_per_hour }} /></span>
             </div>
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 980 }}>
                 <Row head cols={cols}>
                   <span>{t("common.date")}</span><span>{t("machinery.party_name")}</span>
@@ -6162,7 +6176,7 @@ function FleetSummary({ from, to, onRange }) {
                 <span style={{ fontSize: 11.5, color: T.t3 }}>{t("machinery.no_rate_ka_rs_unit_nikal", { no_rate: tot.no_rate })}</span>
               )}
             </div>
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 1120 }}>
                 <Row head cols={cols}>
                   <span>{t("fuel.machine")}</span><span>{t("fuel.own")}</span><span>{t("machinery.status_vendor")}</span>
@@ -6650,6 +6664,7 @@ function TeleFleetDash({ fleet, ms, rg, onOpen, onAction, goTab }) {
           <Btn size="sm" ghost icon={IcSheet} disabled={!rows.length}
             onClick={() => exportExcel(rows, COLS, `gps-machines-${rg.from}-to-${rg.to}`, "GPS")}>{t("common.excel")}</Btn>
         ) : null}>
+        <div className="gbf-box">
         <Row head cols={cols}>
           <span></span>
           {h("name", t("fuel.machine"))}
@@ -6708,6 +6723,7 @@ function TeleFleetDash({ fleet, ms, rg, onOpen, onAction, goTab }) {
             </Row>
           );
         })}
+        </div>
         <div style={{ padding: "8px 15px", fontSize: 10.5, color: T.t4 }}>
           {t("machinery.l_hr_sirf_un_dinon_se")} {t("machinery.tp_sort_hint")}
         </div>
@@ -7315,6 +7331,7 @@ function TeleFlags({ rg, ms, onOpen, onAction }) {
           <Btn size="sm" ghost icon={IcSheet} disabled={!vis.length}
             onClick={() => exportExcel(vis, COLS, `gps-flags-${rg.from}-to-${rg.to}`, "Flags")}>{t("common.excel")}</Btn>
         ) : null}>
+        <div className="gbf-box">
         <Row head cols={cols}>
           <span>{t("common.date")}</span><span>{t("fuel.machine")}</span><span>{t("machinery.tf_kya")}</span>
           <span>{t("machinery.tf_detail")}</span><span>{t("machinery.tf_jaanch")}</span>
@@ -7352,6 +7369,7 @@ function TeleFlags({ rg, ms, onOpen, onAction }) {
             </Row>
           );
         })}
+        </div>
       </Panel>
       {wq && <TeleWhere q={wq} onClose={() => setWq(null)} />}
     </div>
@@ -7423,6 +7441,7 @@ function TeleFuelRegister({ rg, ms, onOpen, onAction }) {
           <Btn size="sm" ghost icon={IcSheet} disabled={!vis.length}
             onClick={() => exportExcel(vis, COLS, `gps-fuel-register-${rg.from}-to-${rg.to}`, "Fuel")}>{t("common.excel")}</Btn>
         ) : null}>
+        <div className="gbf-box">
         <Row head cols={cols}>
           <span>{t("machinery.tp_r_samay")}</span><span>{t("fuel.machine")}</span><span>{t("machinery.tp_r_kya")}</span>
           <span>{t("machinery.tp_c_litre")}</span><span>{t("machinery.tp_r_level")}</span><span>{t("fuel.jagah")}</span>
@@ -7464,6 +7483,7 @@ function TeleFuelRegister({ rg, ms, onOpen, onAction }) {
             </Row>
           );
         })}
+        </div>
         {trunc && <div style={{ padding: "8px 15px", fontSize: 10.5, color: T.amb }}>{t("machinery.tp_r_truncated")}</div>}
       </Panel>
       {wq && <TeleWhere q={wq} onClose={() => setWq(null)} />}
@@ -7764,6 +7784,7 @@ function TeleUnitPanel({ unitId, onClose }) {
           {selDay && <TeleDayView unitId={unitId} day={selDay} row={rowOf(selDay)} onWhere={(e) => setWq(teleEvQ(e, unitId, teleName(u)))} />}
 
           <Panel title={t("machinery.tp_u_table", { n: data.daily.length })}>
+            <div className="gbf-box">
             <Row head cols={dcols}>
               <span>{t("machinery.tp_u_c_din")}</span><span>{t("machinery.tp_c_engine")}</span><span>km</span>
               <span>{t("machinery.tp_c_burnt")}</span><span>{t("machinery.tp_c_filled")}</span><span>{t("machinery.tp_r_drop")}</span>
@@ -7786,6 +7807,7 @@ function TeleUnitPanel({ unitId, onClose }) {
                 <span style={{ fontSize: 11, color: T.t3, ...teleEll }}>{d.park_location || "—"}</span>
               </Row>
             ))}
+            </div>
           </Panel>
         </div>
       )}
@@ -8311,6 +8333,7 @@ function MachineLogTab({ projects }) {
             onClick={() => exportExcel(shown, COLS, `machine-log-${from}-to-${to}`, "Machine Log")}>{t("common.excel")}</Btn>
         ) : null}>
         {/* Kism machine ke naam ke saath dikhti hai — alag khaana sirf Excel me */}
+        <div className="gbf-box">
         <Row head cols={cols}>{COLS.filter((c) => c.key !== "k").map((c) => <span key={c.key}>{c.label}</span>)}<span /></Row>
         {rows === null && <Empty>{t("common.loading")}</Empty>}
         {rows !== null && shown.length === 0 && <Empty>{t("machinery.ml_koi_nahi")}</Empty>}
@@ -8350,6 +8373,7 @@ function MachineLogTab({ projects }) {
             </Row>
           );
         })}
+        </div>
       </Panel>
 
       <Modal open={!!ph} onClose={() => setPh(null)} width={760} title={ph ? ph.r.equipment_name : ""} sub={ph ? (ph.r.start_d + " · " + (ph.r.project_name || t("machinery.ml_company"))) : ""}>
@@ -8480,6 +8504,7 @@ function HireBillTab() {
           action={<label style={{ fontSize: 11.5, color: T.t2, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
             <input type="checkbox" checked={allOn} onChange={(e) => { const s = {}; entries.forEach((x) => { if (x.ready) s[x.id] = e.target.checked; }); setSel(s); }} />
             {t("machinery.hb_sab")}</label>}>
+          <div className="gbf-box">
           <Row head cols={ecols}><span /><span>{t("machinery.ml_c_date")}</span><span>{t("machinery.ml_c_machine")}</span><span>{t("machinery.ml_c_kahan")}</span>
             <span>{t("machinery.hb_c_kitna")}</span><span>{t("machinery.hb_c_rate")}</span><span>{t("machinery.hb_c_rakam")}</span><span>{t("machinery.hb_c_haal")}</span></Row>
           {entries.length === 0 && <Empty>{t("machinery.hb_koi_entry_nahi")}</Empty>}
@@ -8509,6 +8534,7 @@ function HireBillTab() {
               </Row>
             );
           })}
+          </div>
         </Panel>
 
         <Panel title={t("machinery.hb_hisaab")}>
@@ -8567,6 +8593,7 @@ function HireBillTab() {
       </div>
       {view === "ready" ? (
         <Panel title={t("machinery.hb_ready_title")}>
+          <div className="gbf-box">
           <Row head cols="1.6fr 90px 120px 1.2fr 130px"><span>{t("machinery.hb_c_party")}</span><span>{t("machinery.hb_c_entry")}</span><span>{t("machinery.hb_c_rakam")}</span><span>{t("machinery.hb_c_kab")}</span><span /></Row>
           {ready === null && <Empty>{t("common.loading")}</Empty>}
           {ready !== null && ready.length === 0 && <Empty>{t("machinery.hb_koi_baaki_nahi")}</Empty>}
@@ -8579,9 +8606,11 @@ function HireBillTab() {
               <span style={{ textAlign: "right" }}><Btn size="sm" onClick={() => openVendor(v.vendor_id)}>{t("machinery.hb_bill_banao")}</Btn></span>
             </Row>
           ))}
+          </div>
         </Panel>
       ) : (
         <Panel title={t("machinery.hb_bills_title")}>
+          <div className="gbf-box">
           <Row head cols="80px 1.5fr 1fr 90px 90px 70px 110px 90px 130px"><span>{t("machinery.hb_c_no")}</span><span>{t("machinery.hb_c_party")}</span><span>{t("machinery.hb_party_bill_no")}</span>
             <span>{t("machinery.hb_bill_date")}</span><span>{t("machinery.hb_due_date")}</span><span>{t("machinery.hb_c_entry")}</span><span>{t("machinery.hb_c_rakam")}</span><span>{t("machinery.hb_c_haal")}</span><span /></Row>
           {bills === null && <Empty>{t("common.loading")}</Empty>}
@@ -8605,6 +8634,7 @@ function HireBillTab() {
               </Row>
             );
           })}
+          </div>
         </Panel>
       )}
 
@@ -8838,6 +8868,7 @@ function MachineRequestsTab({ fleet, projects, cities, onChanged }) {
         )}
       </div>
 
+      <div className="gbf-box">
       <Row head cols={MR_COLS}>
         <span>{t("machinery.mr_col_when")}</span><span>{t("machinery.mr_col_project")}</span><span>{t("machinery.mr_col_need")}</span>
         <span>{t("machinery.mr_col_machine")}</span><span>{t("machinery.mr_col_work")}</span><span>{t("machinery.mr_col_priority")}</span><span>{t("machinery.mr_col_status")}</span>
@@ -8966,6 +8997,7 @@ function MachineRequestsTab({ fleet, projects, cities, onChanged }) {
           </div>
         );
       })}
+      </div>
     </Panel>
   );
 }
@@ -9260,6 +9292,7 @@ function MachineryModule({ openAt } = {}) {
                         </button>
                       )}
                     </div>
+                    <div className="gbf-box">
                     <Row head cols="1.6fr 100px 140px 88px 0.9fr 1fr 106px 96px">
                       <span>{t("fuel.machine")}</span><span>{t("machinery.city")}</span><span>{t("machinery.where_now")}</span><span>{t("common.ownership")}</span><span>{t("machinery.current_meter")}</span><span>{t("common.documents")}</span><span>{t("machinery.health")}</span><span>{t("machinery.detail_poora")}</span>
                     </Row>
@@ -9321,6 +9354,7 @@ function MachineryModule({ openAt } = {}) {
                         </Row>
                       );
                     })}
+                    </div>
                   </>
                 )}
               </Panel>
@@ -9335,6 +9369,7 @@ function MachineryModule({ openAt } = {}) {
                   {due.length === 0 && <Empty>{t("machinery.agle_45_din_me_kuch_due")}</Empty>}
                   {due.length > 0 && (
                     <>
+                      <div className="gbf-box">
                       <Row head cols="110px 1.5fr 1.4fr 110px 110px">
                         <span>{t("common.due")}</span><span>{t("fuel.machine")}</span><span>{t("fuel.kya")}</span><span>{t("common.date")}</span><span></span>
                       </Row>
@@ -9357,6 +9392,7 @@ function MachineryModule({ openAt } = {}) {
                           </Row>
                         );
                       })}
+                      </div>
                     </>
                   )}
                 </Panel>

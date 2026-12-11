@@ -124,8 +124,8 @@ export function StatementView({ kind, id }) {
         {tiles.map((x) => <Tile key={x.l} label={x.l} value={x.v} color={x.c} sub={x.s} />)}
       </div>
       <div style={{ fontSize: 11, fontWeight: 800, color: T.t2, margin: "4px 0 6px", textTransform: "uppercase", letterSpacing: ".4px" }}>{t("stage_billing.st_lines")}</div>
-      <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8, marginBottom: 14 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 820 }}>
+      <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8, marginBottom: 14 }}>
+        <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 820 }}>
           <thead><tr>
             <th style={thS}>{t("stage_billing.col_stage")}</th><th style={thS}>{t("stage_billing.st_unit")}</th>
             <th style={{ ...thS, textAlign: "right" }}>{t("stage_billing.st_orig_qty")}</th><th style={{ ...thS, textAlign: "right" }}>{t("stage_billing.st_now_qty")}</th>
@@ -170,8 +170,8 @@ export function StatementView({ kind, id }) {
       </div>
       <div style={{ fontSize: 11, fontWeight: 800, color: T.t2, margin: "4px 0 6px", textTransform: "uppercase", letterSpacing: ".4px" }}>{t("stage_billing.st_bills")}</div>
       {!(data.bills || []).length ? <div style={{ fontSize: 11.5, color: T.t4 }}>{t("stage_billing.st_no_bills")}</div> : (
-        <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 760 }}>
+        <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+          <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 760 }}>
             <thead><tr>
               <th style={thS}>{t("stage_billing.st_bill_no")}</th><th style={thS}>{t("stage_billing.st_date")}</th><th style={thS}>{t("stage_billing.st_status")}</th>
               <th style={{ ...thS, textAlign: "right" }}>{t("stage_billing.st_gross")}</th>
@@ -223,8 +223,8 @@ export function ProjectStatementView({ kind, projectId, onOpen }) {
     ? [["contract_now", "st_contract_now"], ["billed_gross", "st_billed"], ["net", "st_net"], ["paid", "st_paid"], ["payable", "st_payable"], ["to_bill", "st_to_bill"]]
     : [["contract_now", "st_contract_now"], ["billed_gross", "st_billed"], ["net", "st_net"], ["received", "st_received"], ["balance", "st_balance"], ["to_bill", "st_to_bill"]];
   return (
-    <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 720 }}>
+    <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+      <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 720 }}>
         <thead><tr>
           <th style={thS}>{isWo ? t("stage_billing.wo_subcon") : t("stage_billing.st_client")}</th>
           {cols.map(([, k]) => <th key={k} style={{ ...thS, textAlign: "right" }}>{t("stage_billing." + k)}</th>)}
@@ -349,8 +349,8 @@ export function MeasureBillModal({ woId, onClose, onDone }) {
             </div>
             {c.over && <div style={{ padding: "6px 12px", background: T.redL, color: T.red, fontSize: 11.5 }}>{t("stage_billing.naap_over", { qty: fmtQ(c.woQty), left: fmtQ(l.remaining), unit: l.unit })}</div>}
             {!l.entries.length ? <div style={{ padding: "8px 12px", fontSize: 11.5, color: T.t4 }}>{t("stage_billing.naap_no_entries")}</div> : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 800 }}>
+              <div className="gbf-box" style={{ overflowX: "auto" }}>
+                <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 800 }}>
                   <thead><tr>
                     <th style={{ ...thS, width: 28 }} /><th style={thS}>{t("stage_billing.st_date")}</th>
                     <th style={{ ...thS, textAlign: "right" }}>{t("stage_billing.naap_entry_qty")}</th>
@@ -434,8 +434,8 @@ export function BillMeasuresInline({ billId }) {
   if (!rows) return <div style={{ fontSize: 11, color: T.t4, marginBottom: 8 }}>{t("common.loading")}</div>;
   if (!rows.length) return <div style={{ fontSize: 11, color: T.t4, marginBottom: 8 }}>{t("stage_billing.naap_no_entries")}</div>;
   return (
-    <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 6, marginBottom: 8 }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, minWidth: 620 }}>
+    <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 6, marginBottom: 8 }}>
+      <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, minWidth: 620 }}>
         <thead><tr>
           <th style={thS}>{t("stage_billing.st_date")}</th><th style={thS}>{t("stage_billing.naap_work")}</th>
           <th style={{ ...thS, textAlign: "right" }}>{t("stage_billing.naap_entry_qty")}</th>
@@ -478,8 +478,8 @@ export function MeasureQueue({ projectId = null, title }) {
       <div style={{ fontSize: 11.5, color: T.t3, marginBottom: 8 }}>{t("stage_billing.queue_hint")}</div>
       {msg && <div style={{ padding: "7px 10px", borderRadius: 7, background: T.indL, color: T.ind, fontSize: 11.5, fontWeight: 600, marginBottom: 8 }}>{msg}</div>}
       {!data.items.length ? <div style={{ fontSize: 12, color: T.t4, padding: "10px 0" }}>{t("stage_billing.queue_empty")}</div> : (
-        <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 760 }}>
+        <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+          <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 760 }}>
             <thead><tr>
               {!projectId && <th style={thS}>{t("stage_billing.queue_project")}</th>}
               <th style={thS}>{t("stage_billing.wo_subcon")}</th>
@@ -590,8 +590,8 @@ export function StageKhaataView({ projectId }) {
         {can.budget && <Tile label={t("stage_billing.sk_actual")} value={fmtC(total.actual)} color={T.amb} sub={t("stage_billing.sk_actual_hint")} />}
         {total.margin != null && <Tile label={t("stage_billing.sk_margin")} value={fmtC(total.margin)} color={total.margin >= 0 ? T.grn : T.red} />}
       </div>
-      <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 860 }}>
+      <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+        <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 860 }}>
           <thead><tr>
             <th style={thS}>{t("stage_billing.col_stage")}</th>
             {can.client && <th style={{ ...thS, textAlign: "right" }}>{t("stage_billing.sk_col_client")}</th>}

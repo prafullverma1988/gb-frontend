@@ -119,8 +119,8 @@ function EstimatePick({ projectId, catRates, onAdd }) {
                         : t("subcon.line_card_rate", { rate: inr(catRates.get(g.work_category_id).rate) })}</span>
                     : null}
                 </div>
-                {open[key] && (
-                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                {open[key] && (<div className="gbf-box">
+                  <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
                     <thead><tr>
                       <th style={{ ...th, width: 28 }}></th><th style={th}>{t("subcon.pick_col_work")}</th>
                       <th style={{ ...th, textAlign: "right" }}>{t("subcon.pick_col_boq")}</th>
@@ -154,7 +154,7 @@ function EstimatePick({ projectId, catRates, onAdd }) {
                       })}
                     </tbody>
                   </table>
-                )}
+                </div>)}
               </div>
             );
           })}
@@ -196,7 +196,7 @@ function RateCardPick({ projectId, onAdd }) {
       <CityLine city={data.city} />
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("subcon.pick_search_cat")} style={{ ...inp, marginBottom: 8 }} />
       {!data.categories.length && <div style={{ color: T.t3, fontSize: 12.5, padding: 12 }}>{t("subcon.pick_cat_none")}</div>}
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+      <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead><tr>
           <th style={{ ...th, width: 28 }}></th><th style={th}>{t("subcon.pick_col_category")}</th>
           <th style={th}>{t("subcon.pick_col_unit")}</th><th style={{ ...th, textAlign: "right" }}>{t("subcon.pick_col_rate")}</th>
@@ -261,7 +261,7 @@ function ItemPick({ projectId, onAdd }) {
       {!data ? <div style={{ color: T.t4, fontSize: 12.5, padding: 12 }}>{t("common.loading")}</div> : (
         <>
           {!data.materials.length && <div style={{ color: T.t3, fontSize: 12.5, padding: 12 }}>{onlySet ? t("subcon.pick_mat_none_rated") : t("subcon.pick_mat_none")}</div>}
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
               <th style={{ ...th, width: 28 }}></th><th style={th}>{t("subcon.pick_col_material")}</th>
               <th style={th}>{t("subcon.pick_col_unit")}</th><th style={{ ...th, textAlign: "right" }}>{t("subcon.pick_col_install")}</th>
