@@ -1061,8 +1061,8 @@ export default function TenderAiPlan({ tenderId, onOpenProject, initialFile }) {
                     {blk.map((g) => (
                       <div key={g.key} style={{ marginBottom: 6 }}>
                         <div style={{ fontWeight: 700, color: T.red }}>{grpLabel(g.key)} · {g.count}</div>
-                        <div style={{ overflowX: "auto" }}>
-                          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+                        <div className="gbf-box" style={{ overflowX: "auto" }}>
+                          <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
                             <thead><tr style={{ color: T.t4, textAlign: "left" }}>
                               <th style={{ padding: "2px 6px" }}>{t("tender_ai_plan.col_date")}</th><th style={{ padding: "2px 6px" }}>{t("tender_ai_plan.col_ref")}</th>
                               <th style={{ padding: "2px 6px" }}>{t("tender_ai_plan.col_qty")}</th><th style={{ padding: "2px 6px" }}>{t("tender_ai_plan.col_task")}</th><th /></tr></thead>

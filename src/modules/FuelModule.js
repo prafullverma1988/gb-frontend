@@ -256,7 +256,7 @@ const Panel = ({ title, action, children, style }) => (
 );
 
 const Row = ({ cols, children, head, onClick }) => (
-  <div onClick={onClick}
+  <div className={head ? "gbf-head" : undefined} onClick={onClick}
     style={{
       display: "grid", gridTemplateColumns: cols, gap: 8, alignItems: "center",
       padding: head ? "7px 15px" : "10px 15px",
@@ -1704,6 +1704,7 @@ export function RefuelingTab({ purchases, issues, onRefuel, onReturn }) {
       {rows.length === 0 && <Empty>{t("fuel.koi_entry_nahi_mili")}</Empty>}
       {rows.length > 0 && (
         <>
+          <div className="gbf-box">
           <Row head cols="105px 104px 1.3fr 1.2fr 80px 80px 95px 90px">
             <span>{t("fuel.kab")}</span><span>{t("fuel.kya")}</span><span>{t("fuel.vendor_barrel")}</span><span>{t("fuel.machine_barrel")}</span>
             <span>{t("fuel.litres")}</span><span>{t("common.rate")}</span><span style={{ textAlign: "right" }}>{t("common.amount_2")}</span><span>{t("common.status")}</span><span />
@@ -1747,6 +1748,7 @@ export function RefuelingTab({ purchases, issues, onRefuel, onReturn }) {
             </Row>
             );
           })}
+          </div>
         </>
       )}
     </Panel>
@@ -2438,6 +2440,7 @@ function SubconTab({ subcons, stores, vendors, projects, from, to, onRange, onRe
         {rows && rows.length > 0 && !rows.some((r) => keep(q, entryHay(r))) && <Empty>{t("fuel.search_kuch_nahi")}</Empty>}
         {rows && rows.length > 0 && (
           <>
+            <div className="gbf-box">
             <Row head cols="110px 1.3fr 1.1fr 1.2fr 80px 80px 100px 120px 70px">
               <span>{t("fuel.kab")}</span><span>{t("fuel.subcon")}</span><span>{t("fuel.kahan_se")}</span>
               <span>{t("fuel.machine_kaam")}</span><span>{t("fuel.litres")}</span><span>{t("common.rate")}</span>
@@ -2478,6 +2481,7 @@ function SubconTab({ subcons, stores, vendors, projects, from, to, onRange, onRe
                 </Row>
               );
             })}
+            </div>
           </>
         )}
       </Panel>
@@ -2736,6 +2740,7 @@ function UnbilledTab({ onReload, q = "" }) {
 
             {isOpen && (
               <>
+                <div className="gbf-box">
                 <Row head cols="28px 92px 1fr 76px 68px 92px 90px 70px">
                   <span />
                   <span>{t("common.date")}</span>
@@ -2783,6 +2788,7 @@ function UnbilledTab({ onReload, q = "" }) {
                     </span>
                   </Row>
                 ))}
+                </div>
 
                 {/* Bill / cash post = Finance ka Create (server: POST /fuel/bills, /post-cash) */}
                 {can("Finance", "create") && <div style={{ padding: "11px 15px", display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
@@ -3097,7 +3103,7 @@ function DieselRegister({ projects, equipment, vendors, stores, from, to, onRang
                 <span style={{ fontSize: 11.5, color: T.red, fontWeight: 600 }}>{t("fuel.flagged_entry_parchi_se_alag", { flagged: tot.flagged })}</span>
               )}
             </div>
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 1160 }}>
                 <Row head cols={cols}>
                   <span>{t("common.date")}</span><span>{t("fuel.kahan_se")}</span><span>{t("fuel.machine_barrel_2")}</span><span>{t("fuel.pump_barrel_2")}</span>
@@ -3228,7 +3234,7 @@ function EfficiencyReport({ byEquipment, from, to, onRange, projects }) {
           caption={`Fuel Efficiency${from ? ` ${from} se ${to}` : ""} — Sanchalan`} />}>
         {rows.length === 0 && <Empty>{t("fuel.is_duration_me_kisi_machine_ka")}</Empty>}
         {rows.length > 0 && (
-          <div style={{ overflowX: "auto" }}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}>
             <div style={{ minWidth: 1010 }}>
               <Row head cols={cols}>
                 <span>{t("fuel.machine")}</span><span>{t("fuel.own")}</span>
@@ -3402,7 +3408,7 @@ function BarrelRegister({ projects }) {
                 <span style={{ fontSize: 11.5, color: T.t3 }}>{t("fuel.never_checked_par_kabhi_dipstick_nahi", { never_checked: tot.never_checked })}</span>
               )}
             </div>
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 1080 }}>
                 <Row head cols={cols}>
                   <span>{t("fuel.barrel_2")}</span><span>{t("fuel.kahan")}</span>
@@ -3521,7 +3527,7 @@ function BarrelLedgerPanel({ storeId, onClose }) {
             {tot.checks > 0 && <span style={{ fontSize: 11.5, color: T.t3 }}>{tot.checks} dipstick</span>}
             {tot.adjust_l ? <span style={{ fontSize: 11.5, color: T.ind }}>{t("fuel.dip_adjust_total", { litres: signedL(tot.adjust_l) })}</span> : null}
           </div>
-          <div style={{ overflowX: "auto" }}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}>
             <div style={{ minWidth: 940 }}>
               <Row head cols={cols}>
                 <span>{t("common.date")}</span><span>{t("fuel.kya_hua")}</span><span>{t("fuel.kis_se_kisme")}</span>
@@ -3667,7 +3673,7 @@ function PumpRegister({ projects, from, to, onRange }) {
                 <span style={{ fontSize: 11.5, color: T.t3 }}>{t("fuel.no_slip_bina_parchi", { no_slip: tot.no_slip })}</span>
               )}
             </div>
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 1080 }}>
                 <Row head cols={cols}>
                   <span>{t("fuel.pump")}</span><span style={{ textAlign: "right" }}>{t("fuel.fills")}</span>
@@ -3781,7 +3787,7 @@ function PumpLedgerPanel({ vendorId, from, to, onClose }) {
             {tot.unpaid_amount > 0 && <span style={{ fontSize: 11.5, color: T.amb, fontWeight: 600 }}>{t("fuel.baaki_fmtc", { fmtC: fmtC(tot.unpaid_amount) })}</span>}
             {tot.flagged > 0 && <span style={{ fontSize: 11.5, color: T.red, fontWeight: 600 }}>{t("fuel.flagged_parchi_se_alag", { flagged: tot.flagged })}</span>}
           </div>
-          <div style={{ overflowX: "auto" }}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}>
             <div style={{ minWidth: 1040 }}>
               <Row head cols={cols}>
                 <span>{t("common.date")}</span><span>{t("fuel.parchi")}</span><span>{t("fuel.kisme_dala")}</span><span>{t("common.project")}</span>
@@ -4173,7 +4179,7 @@ function MachineWiseView({ tr, err, from, to, onRange, eq, setEq, reload }) {
           <Panel title={t("fuel.mt_sub_machine")}><Empty>{t("fuel.mt_empty_machine")}</Empty></Panel>
         ) : (
           <Panel title={t("fuel.mt_machines_title", { n: machines.length, fills: tr.totals.fills })}>
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 860 }}>
                 <Row head cols="1.7fr 56px 86px 86px 100px 66px 150px 120px">
                   <span>{t("fuel.mt_col_machine")}</span><span style={{ textAlign: "right" }}>{t("fuel.mt_col_fills")}</span>
@@ -4212,7 +4218,7 @@ function MachineWiseView({ tr, err, from, to, onRange, eq, setEq, reload }) {
 
         {sel && (
           <Panel title={t("fuel.mt_detail_title", { name: sel.name })} action={<Btn size="sm" ghost onClick={() => setEq("")}>{t("fuel.mt_close")}</Btn>}>
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 940 }}>
                 <Row head cols="124px 64px 72px 74px 76px 58px 64px 1.7fr 1fr 84px">
                   <span>{t("fuel.mt_col_when")}</span><span style={{ textAlign: "right" }}>{t("fuel.mt_col_before")}</span>
@@ -4330,7 +4336,7 @@ function FlagsReportView({ tr, err, from, to, onRange, reload, onPickMachine }) 
             </PickSelect>
           </div>
           {shown.length === 0 ? <Empty>{t("fuel.mt_empty_flags")}</Empty> : (
-            <div style={{ overflowX: "auto" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
               <div style={{ minWidth: 960 }}>
                 <Row head cols="124px 1.4fr 1.7fr 72px 74px 80px 58px 1fr 84px">
                   <span>{t("fuel.mt_col_when")}</span><span>{t("fuel.mt_col_machine")}</span><span>{t("fuel.mt_col_what")}</span>

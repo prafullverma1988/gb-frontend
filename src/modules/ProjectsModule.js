@@ -1937,8 +1937,8 @@ function POApprovalCard({po, approved, acting, onApprove, onCancel, canAct=true,
                   style={{transform:showItems?"rotate(180deg)":"none",transition:"transform .15s"}}><path d="M6 9l6 6 6-6"/></svg>
               </span>
             </button>
-            {showItems&&(<>
-              <div style={{display:"grid",gridTemplateColumns:ITEM_GRID,gap:6,padding:"6px 9px",background:T.bg,borderBottom:"1px solid "+T.b1}}>
+            {showItems&&(<div className="gbf-box">
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:ITEM_GRID,gap:6,padding:"6px 9px",background:T.bg,borderBottom:"1px solid "+T.b1}}>
                 {["Material","Qty","Rate","Amount"].map((h,i)=>(
                   <span key={i} style={{fontSize:9,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",textAlign:i===0?"left":"right"}}>{h}</span>
                 ))}
@@ -1958,7 +1958,7 @@ function POApprovalCard({po, approved, acting, onApprove, onCancel, canAct=true,
                 <span style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px"}}>{t("common.total")}</span>
                 <span style={{fontSize:12.5,fontWeight:800,color:T.t1}}>{fmtMoney(po.total_amount)}</span>
               </div>
-            </>)}
+            </div>)}
           </div>
         )}
         {/* Meta */}
@@ -2882,8 +2882,8 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
                 {poDetail.notes&&<span style={{fontStyle:"italic",color:T.t4}}>"{poDetail.notes}"</span>}
               </div>
               {/* Items list */}
-              <div style={{border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden",fontSize:10.5,background:T.surfaceB}}>
-                <div style={{display:"grid",gridTemplateColumns:"1.7fr 36px 50px 60px 70px",background:"#1E293B",padding:"5px 8px",gap:4}}>
+              <div className="gbf-box" style={{border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden",fontSize:10.5,background:T.surfaceB}}>
+                <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1.7fr 36px 50px 60px 70px",background:"#1E293B",padding:"5px 8px",gap:4}}>
                   {["Description","Unit","Qty","Rate","Amount"].map((h,i)=>(
                     <div key={h} style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.55)",textAlign:i>1?"right":"left",textTransform:"uppercase"}}>{h}</div>
                   ))}
@@ -3008,8 +3008,8 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
                   </div>
                 </div>
                 {/* Sections + items */}
-                <div style={{border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden",fontSize:11}}>
-                  <div style={{display:"grid",gridTemplateColumns:"1.7fr 36px 50px 60px 70px",background:"#1E293B",padding:"5px 8px",gap:4}}>
+                <div className="gbf-box" style={{border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden",fontSize:11}}>
+                  <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1.7fr 36px 50px 60px 70px",background:"#1E293B",padding:"5px 8px",gap:4}}>
                     {["Description","Unit","Qty","Rate","Amount"].map((h,i)=>(
                       <div key={h} style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.55)",textAlign:i>1?"right":"left",textTransform:"uppercase"}}>{h}</div>
                     ))}
@@ -3098,8 +3098,8 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
                   </div>
                 </div>
                 {/* Items table */}
-                <div style={{border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden",fontSize:11,marginBottom:8}}>
-                  <div style={{display:"grid",gridTemplateColumns:"1.4fr 1fr 50px 60px 70px",background:"#1E293B",padding:"5px 8px",gap:4}}>
+                <div className="gbf-box" style={{border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden",fontSize:11,marginBottom:8}}>
+                  <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1.4fr 1fr 50px 60px 70px",background:"#1E293B",padding:"5px 8px",gap:4}}>
                     {["Item","Milestone","Qty","Rate","Amount"].map((h,i)=>(
                       <div key={h} style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.55)",textAlign:i>=2?"right":"left",textTransform:"uppercase"}}>{h}</div>
                     ))}
@@ -3163,8 +3163,8 @@ function ApprovalsDrawer({onClose,mode="approvals",onSelectProject,onCountSync})
                 ))}
               </div>
               {/* Items list (compact) */}
-              <div style={{border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden",fontSize:11}}>
-                <div style={{display:"grid",gridTemplateColumns:"1.7fr 36px 50px 60px 70px",background:"#1E293B",padding:"5px 8px",gap:4}}>
+              <div className="gbf-box" style={{border:`1px solid ${T.b1}`,borderRadius:6,overflow:"hidden",fontSize:11}}>
+                <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1.7fr 36px 50px 60px 70px",background:"#1E293B",padding:"5px 8px",gap:4}}>
                   {["Description","Unit","Qty","Rate","Amount"].map((h,i)=>(
                     <div key={h} style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.55)",textAlign:i>1?"right":"left",textTransform:"uppercase"}}>{h}</div>
                   ))}
@@ -4274,8 +4274,8 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
 
       {/* ── LIST VIEW ── */}
       {view==="list"&&(
-        <div style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
-          <div style={{display:"grid",gridTemplateColumns:"2.6fr 80px 110px 110px 150px 95px 95px 95px 80px",padding:"7px 16px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`,borderLeft:"3px solid transparent"}}>
+        <div className="gbf-box" style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2.6fr 80px 110px 110px 150px 95px 95px 95px 80px",padding:"7px 16px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`,borderLeft:"3px solid transparent"}}>
             {["Project / Client","City","PM","Status","Progress","BOQ","Spent","Margin","End"].map((h,i)=>(
               <span key={i} style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".6px"}}>{h}</span>
             ))}

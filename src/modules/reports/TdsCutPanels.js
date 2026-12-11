@@ -84,9 +84,9 @@ export function TdsBakaya({ fy, onJama, reloadKey }) {
         {stat(t("tdsc.r_balance"), inr(tot.balance), tot.balance > 0 ? T.t1 : T.t3)}
         {stat(t("tdsc.r_overdue"), inr(tot.overdue), tot.overdue > 0 ? T.red : T.t3, t("tdsc.r_overdue_sub"))}
       </div>
-      <div style={{ ...card, padding: 0, overflow: "auto" }}>
+      <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
         {!months.length ? none(t("tdsc.r_empty")) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
+          <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
             {heads([[t("tdsr.month")], [t("tdsc.c_entries"), 1], [t("tdsc.r_deducted"), 1], [t("tdsc.r_deposited"), 1], [t("tdsc.r_balance"), 1], [t("tdsr.c_due_date")], [""]])}
             <tbody>{months.map((m) => (
               <tr key={m.month} style={{ background: m.overdue ? T.redL : T.surface }}>
@@ -175,9 +175,9 @@ export function TdsRegister({ fy, reloadKey, onChanged }) {
         {stat(t("tdsc.r_deposited"), inr(tot.deposited), T.grn)}
         {stat(t("tdsc.st_open"), inr(tot.open), tot.open > 0 ? T.amb : T.t3)}
       </div>
-      <div style={{ ...card, padding: 0, overflow: "auto" }}>
+      <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
         {!rows.length ? none(t("tdsc.reg_empty")) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 960 }}>
+          <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 960 }}>
             {heads([[t("common.date")], [t("tdsr.c_party")], ["PAN"], [t("tdsc.c_kind")], [t("tdsc.c_ref")], [t("tdsr.c_base"), 1], [t("tdsr.c_rate"), 1], ["TDS", 1], [t("tdsc.c_status")]])}
             <tbody>{rows.map((r) => (
               <tr key={r.id}>
@@ -227,9 +227,9 @@ export function TdsChallans({ fy, reloadKey, onChanged }) {
   return (<>
     <Status loading={loading && !data} err={err || msg} />
     {data && (
-      <div style={{ ...card, padding: 0, overflow: "auto" }}>
+      <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
         {!list.length ? none(t("tdsc.ch_empty", { fy: data.fy_label })) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 980 }}>
+          <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 980 }}>
             {heads([[t("tdsc.ch_date")], ["CIN"], [t("tdsr.month")], [t("tdsc.ch_tax"), 1], [t("tdsc.ch_interest"), 1], [t("tdsc.ch_fee"), 1], [t("tdsc.ch_total"), 1], [t("tdsc.ch_bank")], [""]])}
             <tbody>{list.map((c) => (
               <tr key={c.id}>
@@ -304,9 +304,9 @@ export function TdsQuarter({ fy }) {
         {stat(t("tdsc.q_paid"), inr(data.totals && data.totals.amount_paid))}
         {stat("TDS", inr(data.totals && data.totals.tds))}
       </div>
-      <div style={{ ...card, padding: 0, overflow: "auto" }}>
+      <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
         {!rows.length ? none(t("tdsc.q_empty")) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 980 }}>
+          <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 980 }}>
             {heads([[t("tdsr.c_party")], ["PAN"], [t("tdsc.c_section")], [t("common.date")], [t("tdsc.q_paid"), 1], [t("tdsr.c_rate"), 1], ["TDS", 1], ["CIN"], [t("tdsc.c_ref")]])}
             <tbody>{rows.map((r) => (
               <tr key={r.entry_id}>
@@ -465,7 +465,7 @@ export function JamaModal({ month, onClose, onSaved }) {
             </div>
             {p.overdue && <div style={{ fontSize: 11.5, color: T.red }}>{t("tdsc.j_late_hint")}</div>}
             <div style={{ ...card, padding: 0, overflow: "auto", maxHeight: 240 }}>
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
                 {heads([[t("tdsr.c_party")], ["PAN"], [t("tdsr.c_base"), 1], ["TDS", 1]])}
                 <tbody>{(p.annexure || []).map((x) => (
                   <tr key={x.party_id}>

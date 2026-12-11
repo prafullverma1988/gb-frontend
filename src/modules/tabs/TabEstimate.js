@@ -1915,8 +1915,9 @@ function TabEstimate({ project }) {
                             {fmtC(secTotal)}
                           </span>
                         </div>
+                        <div className="gbf-box">
                         {!secCollapsed && (
-                        <div style={{display:"grid",gridTemplateColumns:GRID,padding:"6px 14px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
+                        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:GRID,padding:"6px 14px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
                           {["Description","Unit","Qty","Rate","Amount"].map((h,i) => (
                             <span key={h} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",textAlign:i>=2?"right":"left",paddingRight:(i===2||i===3)?8:0}}>{h}</span>
                           ))}
@@ -1976,6 +1977,7 @@ function TabEstimate({ project }) {
                             </React.Fragment>
                           );
                         })}
+                        </div>
                       </div>
                     );
                   });
@@ -2491,7 +2493,8 @@ function TabEstimate({ project }) {
                                   <span style={{fontSize:12,fontWeight:700,color:T.blu}}>{sec.title}</span>
                                   <span style={{fontSize:12,fontWeight:700,color:T.blu}}>{fmtC(secTotal)}</span>
                                 </div>
-                                <div style={{display:"grid",gridTemplateColumns:"1fr 60px 70px 95px 110px",padding:"5px 12px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
+                                <div className="gbf-box">
+                                <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 60px 70px 95px 110px",padding:"5px 12px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
                                   {["Description","Unit","Qty","Rate","Amount"].map(h => (
                                     <span key={h} style={{fontSize:9,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px"}}>{h}</span>
                                   ))}
@@ -2508,6 +2511,7 @@ function TabEstimate({ project }) {
                                     </div>
                                   );
                                 })}
+                                </div>
                               </div>
                             );
                           })}
@@ -2671,7 +2675,8 @@ function TabEstimate({ project }) {
                       🗑
                     </button>
                   </div>
-                  <div style={{display:"grid",gridTemplateColumns:EG,padding:"5px 12px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
+                  <div className="gbf-box">
+                  <div className="gbf-head" style={{display:"grid",gridTemplateColumns:EG,padding:"5px 12px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
                     {["Description","Unit","Qty","Rate","Amount",""].map(h => (
                       <span key={h} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px"}}>{h}</span>
                     ))}
@@ -2788,6 +2793,7 @@ function TabEstimate({ project }) {
                       </React.Fragment>
                     );
                   })}
+                  </div>
                   <div style={{padding:"6px 12px",background:T.surfaceB,borderTop:"1px solid "+T.b1,display:"flex",gap:8}}>
                     {/* A category exists only as the [prefix] on its items, so
                         "add category" = seed its first row with that prefix. */}
@@ -2933,7 +2939,7 @@ function TabEstimate({ project }) {
                     <button onClick={()=>removeSection(si)} style={{background:T.redL,color:T.red,border:"none",borderRadius:5,padding:"4px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}}>{t("estimate.remove_section")}</button>
                   )}
                 </div>
-                <div style={{display:"grid",gridTemplateColumns:"24px 1fr 104px 80px 100px 32px",gap:6,marginBottom:6}}>
+                <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"24px 1fr 104px 80px 100px 32px",gap:6,marginBottom:6,background:T.surfaceB}}>
                   {["","Description","Unit","Qty","Rate",""].map((h,hi) => <span key={hi} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase"}}>{h}</span>)}
                 </div>
                 {sec.items.map((it, ii) => (
@@ -3692,8 +3698,8 @@ function TabEstimate({ project }) {
                 </div>
               </div>
               {/* Line items grid */}
-              <div style={{border:"1px solid "+T.b1,borderRadius:8,overflow:"hidden",marginBottom:14}}>
-                <div style={{display:"grid",gridTemplateColumns:"1.7fr 1fr 60px 75px 90px 100px",padding:"7px 12px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
+              <div className="gbf-box" style={{border:"1px solid "+T.b1,borderRadius:8,overflow:"hidden",marginBottom:14}}>
+                <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1.7fr 1fr 60px 75px 90px 100px",padding:"7px 12px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
                   {["Item","Milestone","Unit","Qty","Rate","Amount"].map((h,i) => (
                     <span key={h} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",textAlign: i>=2 ? "right" : "left", paddingRight: i===2||i===3||i===4 ? 8 : 0}}>{h}</span>
                   ))}

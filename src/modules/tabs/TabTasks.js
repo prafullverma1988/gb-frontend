@@ -5115,8 +5115,8 @@ function PTWeightModal({projectId,task,roots,projMode,onClose,onSaved}){
           {t(eff==="amount"?"tasks.weight_warn_amount":"tasks.weight_warn_manual")}
         </div>}
 
-        <div style={{border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
-          <table style={{width:"100%",borderCollapse:"collapse"}}>
+        <div className="gbf-box" style={{border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
+          <table className="gbf" style={{width:"100%",borderCollapse:"collapse"}}>
             <thead><tr style={{background:T.surface}}>
               <th style={{...TH,textAlign:"left"}}>{t("tasks.weight_col_task")}</th>
               <th style={TH}>{t("tasks.weight_col_days")}</th>

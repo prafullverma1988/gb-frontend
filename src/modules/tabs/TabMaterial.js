@@ -1072,7 +1072,7 @@ function TabMaterial({ project }) {
                   </div>
                 ):(
                   <div>
-                    <div style={{display:"grid",gridTemplateColumns:"85px 1fr 75px 90px 1fr 32px",background:"#1E293B",padding:"7px 16px",gap:8}}>
+                    <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"85px 1fr 75px 90px 1fr 32px",background:"#1E293B",padding:"7px 16px",gap:8}}>
                       {["Date","Material","Qty","Used By","Remark/Task",""].map((h,hi)=>(
                         <div key={hi} style={{fontSize:9,fontWeight:700,color:"rgba(255,255,255,.5)",textTransform:"uppercase",letterSpacing:".4px"}}>{h}</div>
                       ))}
@@ -1434,6 +1434,7 @@ function TabMaterial({ project }) {
         {/* LIST VIEW */}
         {viewMode==="list"&&(
           <Panel>
+            <div className="gbf-box">
             <THead cols="2fr 90px 110px 130px 110px 110px" headers={["Material","Qty","Stage","Vendor","Requested By","Amount"]}/>
             {filtered.map(m=>{
               const ss=STAGE_S[m.stage]||STAGE_S["Requested"];
@@ -1456,6 +1457,7 @@ function TabMaterial({ project }) {
               );
             })}
             {filtered.length===0&&<div style={{padding:"40px",textAlign:"center",color:T.t4}}>{t("material.no_materials_found")}</div>}
+            </div>
           </Panel>
         )}
       </>)}
@@ -1646,9 +1648,9 @@ function TabMaterial({ project }) {
                           </div>
                         )}
 
-                      <div style={{overflowX:"auto"}}>
+                      <div className="gbf-box" style={{overflowX:"auto"}}>
                         {/* Column headers */}
-                        <div style={{display:"grid",gridTemplateColumns:"85px 130px 85px 1fr 85px 85px 85px 85px 90px 36px",background:"#1E293B",padding:"7px 14px",gap:8,minWidth:936}}>
+                        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"85px 130px 85px 1fr 85px 85px 85px 85px 90px 36px",background:"#1E293B",padding:"7px 14px",gap:8,minWidth:936}}>
                           {["Date","Vendor","Challan","Remark / Task","Ref#","Cr (In)","Dr (Out)","Balance","By",""].map((h,hi)=>(
                             <div key={hi} style={{fontSize:9,fontWeight:700,color:"rgba(255,255,255,.5)",textTransform:"uppercase",letterSpacing:".5px",textAlign:hi>=5&&hi<=7?"right":"left"}}>{h}</div>
                           ))}

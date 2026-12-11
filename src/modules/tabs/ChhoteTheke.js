@@ -261,8 +261,8 @@ function ChhoteThekeModal({ projectId, project, onClose, onCount }) {
 
           {rows === null && <div style={{ padding: 20, textAlign: "center", color: T.t4, fontSize: 12 }}>{t("common.loading")}</div>}
           {rows && !list.length && <div style={{ padding: 20, textAlign: "center", color: T.t4, fontSize: 12.5 }}>{tab === "open" ? t("theka.empty", { limit: rs(limit) }) : t("theka.empty_band")}</div>}
-          {list.length > 0 && (
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          {list.length > 0 && (<div className="gbf-box">
+            <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr>
                 <th style={th}>{t("theka.col_aadmi")}</th><th style={th}>{t("theka.kaam")}</th><th style={th}>{t("theka.col_theka")}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t("theka.kaam_hua")}</th><th style={{ ...th, textAlign: "right" }}>{t("theka.diya")}</th>
@@ -306,7 +306,7 @@ function ChhoteThekeModal({ projectId, project, onClose, onCount }) {
                 })}
               </tbody>
             </table>
-          )}
+          </div>)}
           <div style={{ fontSize: 11.5, color: T.t4, marginTop: 12, lineHeight: 1.5 }}>{t("theka.pay_hint")}</div>
         </div>
       </div>

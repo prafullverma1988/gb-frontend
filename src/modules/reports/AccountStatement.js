@@ -167,7 +167,8 @@ export default function AccountStatement() {
           </PickSelect>
           {filtered && <button onClick={() => { setFUser("all"); setFType("all"); setQ(""); }} style={{ border: "none", background: "none", color: T.red, fontSize: 11.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{t("acctstmt.clear")}</button>}
         </div>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <div className="gbf-box">
+        <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr>
             <th style={th}>{t("common.date")}</th><th style={th}>{t("common.type")}</th><th style={th}>{t("common.party")}</th><th style={th}>{t("common.note")}</th>
             <th style={{ ...th, textAlign: "right" }}>{t("acctstmt.col_in")}</th><th style={{ ...th, textAlign: "right" }}>{t("acctstmt.col_out")}</th>
@@ -198,6 +199,7 @@ export default function AccountStatement() {
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

@@ -292,7 +292,7 @@ export default function GstBillReport() {
         )}
 
         {/* Vendor table */}
-        <div style={{ ...card, padding: 0, overflow: "auto" }}>
+        <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
           {!rows.length ? (
             <div style={{ padding: "22px 14px", fontSize: 12.5, color: T.t4, textAlign: "center" }}>
               {onlyBill && allCount ? (<>
@@ -301,7 +301,7 @@ export default function GstBillReport() {
               </>) : t("gstr.empty")}
             </div>
           ) : (
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1080 }}>
+            <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 1080 }}>
               <thead><tr>
                 <th style={{ ...th, textAlign: "left" }}>{t("gstr.col_vendor")}</th>
                 <th style={{ ...th, textAlign: "left" }}>GSTIN</th>

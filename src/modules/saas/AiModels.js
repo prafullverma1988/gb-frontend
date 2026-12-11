@@ -231,8 +231,8 @@ export function AiUsagePanel({ companyId }) {
               </div>
             ))}
           </div>
-          <div style={{ ...tb.wrap, overflowX: "auto" }}>
-            <table style={tb.table}>
+          <div className="gbf-box" style={{ ...tb.wrap, overflowX: "auto" }}>
+            <table className="gbf gbf-c1" style={tb.table}>
               <thead><tr>
                 <th style={th}>Kaam</th><th style={th}>Model</th><th style={th}>Key</th>
                 <th style={numTh}>Call</th><th style={numTh}>Fail</th>

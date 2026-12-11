@@ -2602,7 +2602,8 @@ function QuoteBuilderModal({ lead, quoteId: editQuoteId, onClose, onSaved }){
 
                             {/* Items */}
                             {!catCollapsed && (
-                              <table style={{ width:"100%", borderCollapse:"collapse" }}>
+                              <div className="gbf-box">
+                              <table className="gbf" style={{ width:"100%", borderCollapse:"collapse" }}>
                                 <thead>
                                   <tr style={{ background:"#FAFAFA" }}>
                                     <th style={{ padding:"7px 12px", textAlign:"left", fontSize:10, fontWeight:700, color:"#64748B", textTransform:"uppercase" }}>{t("common.item")}</th>
@@ -2715,6 +2716,7 @@ function QuoteBuilderModal({ lead, quoteId: editQuoteId, onClose, onSaved }){
                                   })}
                                 </tbody>
                               </table>
+                              </div>
                             )}
                             {/* + Add Item per category — only in edit mode */}
                             {!catCollapsed && canEdit && (
@@ -3695,8 +3697,8 @@ function TemplateBuilderModal({onClose}){
               <div style={{fontSize:11,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:".4px"}}>{t("common.line_items")}</div>
               <button onClick={addRow} style={{padding:"4px 10px",borderRadius:5,border:`1px solid ${T.bluM}`,background:T.bluL,color:T.blu,fontSize:11,fontWeight:600,cursor:"pointer"}}>{t("common.add_row")}</button>
             </div>
-            <div style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
-              <div style={{display:"grid",gridTemplateColumns:"1fr 70px 70px 90px 90px 30px",padding:"6px 10px",background:T.sb}}>
+            <div className="gbf-box" style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 70px 70px 90px 90px 30px",padding:"6px 10px",background:T.sb}}>
                 {["Description","Qty","Unit","Rate","Amount",""].map((h,i)=>(
                   <span key={i} style={{fontSize:9,fontWeight:700,color:"rgba(255,255,255,0.4)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
                 ))}

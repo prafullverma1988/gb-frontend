@@ -619,8 +619,8 @@ const GrnReceive = forwardRef(function GrnReceive({
           </div>
           {tiles}
           <div style={{ fontSize: 10.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", margin: "12px 0 4px" }}>{t("grn_ord.review_title")}</div>
-          <div style={{ background: T.surface, border: "1px solid " + T.b1, borderRadius: 8, padding: "4px 14px 10px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: cols, gap: 7, padding: "6px 0", fontSize: 9, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".3px" }}>
+          <div className="gbf-box" style={{ background: T.surface, border: "1px solid " + T.b1, borderRadius: 8, padding: "4px 14px 10px" }}>
+            <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: cols, gap: 7, padding: "6px 0", fontSize: 9, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: ".3px", background: T.surface }}>
               <span>{t("material.mr_no")}</span><span>{t("common.material")}</span>
               <span style={{ textAlign: "right" }}>{t("common.pending")}</span>
               <span style={{ textAlign: "right" }}>{t("material.receive_qty")}</span><span></span>

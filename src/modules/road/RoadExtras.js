@@ -284,8 +284,8 @@ export function RoadActualCut({ design, reloadKey, onImport, onData }) {
               {open ? t("road.ac_hide_rows") : t("road.ac_show_rows", { n: (data.sections || []).length })}
             </button>
             {open && (
-              <div style={{ overflowX: "auto", marginTop: 8 }}>
-                <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
+              <div className="gbf-box" style={{ overflowX: "auto", marginTop: 8 }}>
+                <table className="gbf gbf-c1" style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
                   <thead><tr>{[t("road.ac_c_ch"), t("road.ac_c_width"), t("road.ac_c_plan"), t("road.ac_c_actual"), t("road.ac_c_over"), t("road.ac_c_baaki")].map((h, i) => (
                     <th key={i} style={{ ...S.th, textAlign: "right" }}>{h}</th>))}</tr></thead>
                   <tbody>

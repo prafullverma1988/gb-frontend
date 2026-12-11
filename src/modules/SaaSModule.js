@@ -446,7 +446,7 @@ function TabUsers() {
       {toast && <Toast {...toast} onClose={() => setToast(null)}/>}
 
       {loading ? <Card><Skeleton rows={8}/></Card> : (
-        <div style={tb.wrap}>
+        <div className="gbf-box" style={tb.wrap}>
           <TableHeader columns={["Name","Email","Company","Role","Status","Last Login"]} gridCols={cols}/>
           {filtered.length === 0 && <EmptyState Icon={IcUsers} title="No users found"/>}
           {filtered.map((u, i) => (
@@ -585,7 +585,7 @@ function TabAuditLogs({ companies }) {
       </Toolbar>
 
       {loading ? <Card><Skeleton rows={10}/></Card> : (
-        <div style={tb.wrap}>
+        <div className="gbf-box" style={tb.wrap}>
           <TableHeader columns={["Time","User","Action","Entity","Details","Company","IP"]} gridCols={cols}/>
           {logs.length === 0 && <EmptyState Icon={IcActivity} title="No audit logs found"/>}
           {logs.map((l, i) => {
@@ -1040,8 +1040,8 @@ function TabSanchalan({ onOpenDetail }) {
       {Object.entries(grouped).map(([label, list]) => (
         <Card key={label} title={label} right={<span style={{ fontSize:12, color:T.t3 }}>{list.length} {list.length === 1 ? "company" : "companies"}</span>}
           pad={0} style={{ marginBottom:16, overflow:"hidden" }}>
-          <div style={{ overflowX:"auto" }}>
-          <table style={tb.table}>
+          <div className="gbf-box" style={{ overflowX:"auto" }}>
+          <table className="gbf gbf-c1" style={tb.table}>
             <thead>
               <tr>
                 <th style={th}>Name</th>

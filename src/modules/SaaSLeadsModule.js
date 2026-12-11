@@ -277,8 +277,8 @@ function ListView({ leads, onOpen }) {
   if (!leads.length) return <div style={tb.wrap}><EmptyState Icon={IcUsers} text="No leads yet. They'll appear here as the demo form is submitted."/></div>;
   return (
     <div style={tb.wrap}>
-      <div style={{ overflowX:"auto" }}>
-        <table style={tb.table}>
+      <div className="gbf-box" style={{ overflowX:"auto" }}>
+        <table className="gbf gbf-c1" style={tb.table}>
           <thead>
             <tr>
               {["Lead","Stage","Plan","Value","Assigned","Demo","Created"].map(h=>(

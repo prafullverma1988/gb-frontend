@@ -213,8 +213,8 @@ export function LibPreview({ sel, saved, works }) {
               {status === "changed" && badge(t("stage_lib.pv_badge_changed"), T.amb, T.ambL)}
             </div>
             {parts.length === 1 && <div style={{ fontSize: 11, color: T.t3, padding: "0 10px 6px" }}>{t("stage_lib.pv_one_stage")}</div>}
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
+              <table className="gbf" style={{ borderCollapse: "collapse", width: "100%" }}>
                 <thead><tr>
                   <th style={{ ...thS, width: 26 }}>#</th><th style={thS}>{t("stage_lib.pv_col_stage")}</th><th style={thS}>{t("stage_lib.pv_col_group")}</th>
                   <th style={{ ...thS, textAlign: "right" }}>%</th><th style={{ ...thS, textAlign: "right" }}>{t("stage_lib.pv_col_cum")}</th>

@@ -411,8 +411,8 @@ function DocList({ items, arch, canRemove, busy, onRemove, onRestore, folderOf, 
   }
   const cols = "1fr 160px 116px 128px";
   return (
-    <>
-      <div style={{ display: "grid", gridTemplateColumns: cols, padding: "7px 14px",
+    <div className="gbf-box">
+      <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: cols, padding: "7px 14px",
         background: T.surfaceB, borderBottom: `1px solid ${T.b1}`, fontSize: 9.5, fontWeight: 700,
         color: T.t4, textTransform: "uppercase", letterSpacing: ".5px" }}>
         <span>{t("common.naam")}</span><span>{t("project_files.folder")}</span><span>{t("project_files.kisne_kab")}</span><span style={{ textAlign: "right" }}>{t("project_files.kaam")}</span>
@@ -462,7 +462,7 @@ function DocList({ items, arch, canRemove, busy, onRemove, onRestore, folderOf, 
           </div>
         );
       })}
-    </>
+    </div>
   );
 }
 

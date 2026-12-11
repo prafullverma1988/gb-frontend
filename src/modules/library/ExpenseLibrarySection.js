@@ -223,8 +223,8 @@ export default function ExpenseLibrarySection() {
         </div>
       </div>
       {err && <div style={{ padding: "8px 12px", fontSize: 12, color: T.red, background: T.redL, borderRadius: 7, marginBottom: 10 }}>{err}</div>}
-      <div style={{ border: `1px solid ${T.b1}`, borderRadius: 9, overflow: "auto", background: T.surface }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
+      <div className="gbf-box" style={{ border: `1px solid ${T.b1}`, borderRadius: 9, overflow: "auto", background: T.surface }}>
+        <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
           <thead style={{ background: T.surfaceB }}>
             <tr>
               <th style={th}>{t("elib.col_name")}</th><th style={th}>{t("elib.col_where")}</th><th style={th}>{t("elib.col_who")}</th>

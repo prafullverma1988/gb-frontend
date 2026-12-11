@@ -489,8 +489,8 @@ function DataTable({ view }) {
           {view.title}
         </div>
       )}
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+      <div className="gbf-box" style={{ overflowX: "auto" }}>
+        <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
           <thead>
             <tr>
               {view.columns.map((c) => (

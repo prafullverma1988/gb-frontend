@@ -41,7 +41,7 @@ const VarianceTable = ({ rows }) => {
   const list = rows || [];
   if (!list.length) return <div style={{ padding: "10px 14px", fontSize: 11.5, color: T.t4 }}>{t("rmc.no_variance")}</div>;
   return (
-    <Scroll minWidth={560}>
+    <Scroll minWidth={560} nested>
       <Row cols="1fr 110px 110px 110px 90px" head>
         <span>{t("rmc.material")}</span>
         <span style={{ textAlign: "right" }}>{t("rmc.actual_kg")}</span>

@@ -370,8 +370,8 @@ export default function RoadDesignDetail({ designId, onBack, onChanged, tenderMo
               <span style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("road.zones_table")}</span>
               {mayEdit && <button onClick={addZone} style={btn("ghost", { height: 28, fontSize: 11.5, color: T.ind, borderColor: T.indL })}>+ {t("road.zones_add")}</button>}
             </div>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
+              <table className="gbf" style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
                 <thead>
                   <tr>
                     {[t("road.col_from_ch"), t("road.col_to_ch"), t("road.col_case"), t("road.col_reuse"), t("road.notes"), ""].map((h, i) => (
@@ -610,8 +610,8 @@ export default function RoadDesignDetail({ designId, onBack, onChanged, tenderMo
               <span style={{ fontSize: 11, color: T.t4, marginLeft: 8 }}>{t("road.runs_hint")}</span>
             </div>
             {!runs.length ? <Empty text={t("road.runs_empty")} /> : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
+              <div className="gbf-box" style={{ overflowX: "auto" }}>
+                <table className="gbf" style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
                   <thead>
                     <tr>{[t("road.col_rev"), t("common.date"), t("road.col_by"),
                       t("road.tot_cut"), t("road.tot_buy_loose"), t("road.notes")].map((h, i) => (

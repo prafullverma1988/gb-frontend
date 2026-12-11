@@ -281,9 +281,9 @@ function TdsAdvisory({ startMonth, hideDeposit = false }) {
             {stat(t("tdsr.st_year", { fy: data.fy_label }), inr(sum(year, "tds")), t("tdsr.st_year_sub"))}
           </div>
           {!hideDeposit && <DepositBox key={month} data={data} tds={tds} canEdit={canDep} onSaved={() => load(true)} />}
-          <div style={{ ...card, padding: 0, overflow: "auto" }}>
+          <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
             {!rows.length ? none(t("tdsr.empty_month")) : (
-              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
+              <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
                 {heads([[t("tdsr.c_party")], ["PAN"], [t("tdsr.c_rate"), 1], [t("tdsr.c_base"), 1], ["TDS", 1], [t("tdsr.c_ra_cut"), 1], [t("tdsr.c_year"), 1]])}
                 <tbody>{rows.map((r) => line(r, <>
                   <td style={{ ...td, ...right }}>{inr(r.base)}</td>
@@ -295,8 +295,8 @@ function TdsAdvisory({ startMonth, hideDeposit = false }) {
             )}
           </div>
         </>) : (<>
-          <div style={{ ...card, padding: 0, overflow: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
+          <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
               {heads([[t("tdsr.month")], [t("tdsr.c_base"), 1], ["TDS", 1], [t("tdsr.c_due_date")], [t("tdsr.c_deposit")]])}
               <tbody>{months.map((m) => (
                 <tr key={m.month}>
@@ -311,9 +311,9 @@ function TdsAdvisory({ startMonth, hideDeposit = false }) {
               ))}</tbody>
             </table>
           </div>
-          <div style={{ ...card, padding: 0, overflow: "auto" }}>
+          <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
             {!year.length ? none(t("tdsr.empty_year")) : (
-              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
+              <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
                 {heads([[t("tdsr.c_party")], ["PAN"], [t("tdsr.c_rate"), 1], [t("tdsr.c_year"), 1], ["TDS", 1], [t("tdsr.c_ra_cut"), 1], [t("tdsr.c_state")]])}
                 <tbody>{year.map((r) => line(r, <>
                   <td style={{ ...td, ...right, fontWeight: 600, color: T.t1 }}>{inr(r.liable)}</td>

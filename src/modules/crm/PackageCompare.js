@@ -156,8 +156,8 @@ export default function PackageCompare({ packages, initialA, initialB, onBack, o
             </label>
           </div>
           {!(data.rows || []).length ? <div style={{ ...card, fontSize: 13, color: T.t3 }}>{t("sales_pkg_ui.compare_none")}</div> : (
-            <div style={{ background: T.surface, border: "1px solid " + T.b1, borderRadius: 12, overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-              <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }} data-testid="cmp-table">
+            <div className="gbf-box" style={{ background: T.surface, border: "1px solid " + T.b1, borderRadius: 12, overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+              <table className="gbf gbf-c1" style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }} data-testid="cmp-table">
                 <thead>
                   <tr style={{ background: T.surfaceB }}>
                     <th style={{ ...cellS, borderTop: "none", textAlign: "left", width: "34%", fontSize: 11, color: T.t3, textTransform: "uppercase" }}>{t("sales_pkg_ui.cmp_item")}</th>

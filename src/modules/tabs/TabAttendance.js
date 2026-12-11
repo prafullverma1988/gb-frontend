@@ -970,6 +970,7 @@ function TabAttendance({ project, onRequestPayment }) {
                   )}
                 </div>
               )}
+              <div className="gbf-box">
               <THead cols="2fr 1fr 160px 95px 100px" headers={["Name","Role","Status","Daily Rate","Action"]}/>
               {todayEntries.map((e,idx)=>{
                 const isLocked = !!e.status;
@@ -1064,6 +1065,7 @@ function TabAttendance({ project, onRequestPayment }) {
                 </div>
                 );
               })}
+              </div>
             </div>;
         })()}
 
@@ -1342,8 +1344,8 @@ function TabAttendance({ project, onRequestPayment }) {
                       {(rec.entries||[]).length===0
                         ?<div style={{textAlign:"center",color:T.t4,fontSize:12,padding:"10px"}}>{t("attendance.no_entries_recorded")}</div>
                         :recMode==="name"
-                          ?<>
-                            <div style={{display:"grid",gridTemplateColumns:"2fr 1.2fr 90px 65px 60px 90px",gap:8,padding:"6px 8px",borderBottom:`1px solid ${T.b1}`,fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px"}}>
+                          ?<div className="gbf-box">
+                            <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 1.2fr 90px 65px 60px 90px",gap:8,padding:"6px 8px",borderBottom:`1px solid ${T.b1}`,fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px",background:T.surfaceB}}>
                               <div>{t("common.name_2")}</div><div>{t("attendance.role")}</div><div style={{textAlign:"center"}}>{t("common.status")}</div><div style={{textAlign:"center"}}>{t("machinery.hours")}</div><div style={{textAlign:"center"}}>OT</div><div style={{textAlign:"right"}}>{t("master_library.daily_rate")}</div>
                             </div>
                             {rec.entries.map((e,ei)=>(
@@ -1361,7 +1363,7 @@ function TabAttendance({ project, onRequestPayment }) {
                                 )}
                               </div>
                             ))}
-                          </>
+                          </div>
                           :<>
                             <div style={{display:"grid",gridTemplateColumns:"2fr 1fr 1fr 1fr",gap:8,padding:"6px 8px",borderBottom:`1px solid ${T.b1}`,fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".4px"}}>
                               <div>{t("master_library.skill_role")}</div><div style={{textAlign:"center"}}>{t("common.present")}</div><div style={{textAlign:"right"}}>{t("common.rate")}</div><div style={{textAlign:"right"}}>{t("attendance.wages")}</div>

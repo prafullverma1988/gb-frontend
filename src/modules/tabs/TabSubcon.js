@@ -1122,8 +1122,8 @@ function TabSubcon({ projectId, project }) {
                           </div>
                         )}
                         {/* Items table */}
-                        <div style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
-                          <div style={{display:"grid",gridTemplateColumns:"2fr 50px 64px 64px 64px 70px 80px",background:"#1E293B",padding:"7px 10px",gap:6}}>
+                        <div className="gbf-box" style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
+                          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 50px 64px 64px 64px 70px 80px",background:"#1E293B",padding:"7px 10px",gap:6}}>
                             {["Description","Unit","WO Qty","Prev Cum","This Bill","Rate","Amount"].map((h,i)=>(
                               <div key={h} style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.55)",textAlign:i>1?"right":"left",textTransform:"uppercase"}}>{h}</div>
                             ))}
@@ -1648,7 +1648,7 @@ function TabSubcon({ projectId, project }) {
                 </button>
               </div>
               {/* Header row */}
-              <div style={{display:"grid",gridTemplateColumns:"2fr 80px 80px 90px 28px",gap:6,padding:"5px 8px",background:"#1E293B",borderRadius:"6px 6px 0 0"}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 80px 80px 90px 28px",gap:6,padding:"5px 8px",background:"#1E293B",borderRadius:"6px 6px 0 0"}}>
                 {["Description","Qty","Rate (₹)","Amount",""].map((h,i)=>(
                   <div key={h} style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.6)",textTransform:"uppercase",textAlign:i>=1&&i<=3?"right":"left"}}>{h}</div>
                 ))}
@@ -1786,8 +1786,8 @@ function TabSubcon({ projectId, project }) {
                   <div style={{fontSize:11,fontWeight:700,color:T.t2,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>
                    {t("subcon.item_quantities_cumulative")}
                   </div>
-                  <div style={{border:"1px solid "+T.b1,borderRadius:7,overflow:"hidden"}}>
-                    <div style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 85px 90px",gap:6,padding:"6px 10px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
+                  <div className="gbf-box" style={{border:"1px solid "+T.b1,borderRadius:7,overflow:"hidden"}}>
+                    <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 85px 90px",gap:6,padding:"6px 10px",background:T.surfaceB,borderBottom:"1px solid "+T.b1}}>
                       {["Description","Unit","Prev Cum","This Cum ▼","This Bill Amt"].map((h,i)=>(
                         <span key={h} style={{fontSize:9,fontWeight:700,color:T.t4,textTransform:"uppercase",textAlign:i>=2?"right":"left"}}>{h}</span>
                       ))}
@@ -2826,8 +2826,8 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                                     <span style={{color:"#64748B"}}>{t("common.total")} <strong style={{color:"#059669"}}>{t("subcon.rs_math", { Math: Math.round(catTotal).toLocaleString("en-IN") })}</strong></span>
                                   </div>
                                 </div>
-                                {!catCol&&(
-                                  <table style={{width:"100%",borderCollapse:"collapse"}}>
+                                {!catCol&&(<div className="gbf-box">
+                                  <table className="gbf" style={{width:"100%",borderCollapse:"collapse"}}>
                                     <thead>
                                       <tr style={{background:"#FAFAFA"}}>
                                         <th style={{padding:"7px 12px",textAlign:"left",fontSize:10,fontWeight:700,color:"#64748B",textTransform:"uppercase"}}>{t("common.item")}</th>
@@ -2906,7 +2906,7 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                                       })}
                                     </tbody>
                                   </table>
-                                )}
+                                </div>)}
                                 {/* + Add Item button — only in edit mode */}
                                 {pkgEditMode&&!catCol&&(
                                   <button onClick={()=>setPkgAddItemForm({sid:sec.id,catId:cat.id,catName:cat.category_name,secName:sec.name,perItem,
@@ -3237,8 +3237,8 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                                   </div>
 
                                   {/* Item table */}
-                                  {!catCollapsed && (
-                                    <table style={{width:"100%",borderCollapse:"collapse"}}>
+                                  {!catCollapsed && (<div className="gbf-box">
+                                    <table className="gbf" style={{width:"100%",borderCollapse:"collapse"}}>
                                       <thead>
                                         <tr style={{background:"#FAFAFA"}}>
                                           <th style={{padding:"7px 12px",textAlign:"left",fontSize:10,fontWeight:700,color:"#64748B",textTransform:"uppercase"}}>{t("common.item")}</th>
@@ -3300,7 +3300,7 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                                         })}
                                       </tbody>
                                     </table>
-                                  )}
+                                  </div>)}
                                 </div>
                               );
                             })}
@@ -3337,8 +3337,8 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
 
                   {/* Picked library items */}
                   {Object.keys(iwPicked).length>0 && (
-                    <div style={{border:`1px solid ${T.b1}`,borderRadius:7,overflow:"hidden",marginBottom:8}}>
-                      <div style={{background:"#1E293B",padding:"5px 10px",display:"grid",gridTemplateColumns:"2fr 55px 68px 80px 80px 22px",gap:5}}>
+                    <div className="gbf-box" style={{border:`1px solid ${T.b1}`,borderRadius:7,overflow:"hidden",marginBottom:8}}>
+                      <div className="gbf-head" style={{background:"#1E293B",padding:"5px 10px",display:"grid",gridTemplateColumns:"2fr 55px 68px 80px 80px 22px",gap:5}}>
                         {["Item","Unit","Rate","Qty","Amount",""].map(h=><span key={h} style={{fontSize:8,fontWeight:700,color:"rgba(255,255,255,.5)",textTransform:"uppercase"}}>{h}</span>)}
                       </div>
                       {Object.entries(iwPicked).map(([id,qty])=>{
@@ -3367,8 +3367,8 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
 
                   {/* Manual items rows */}
                   {iwManualItems.length>0 && (
-                    <div style={{border:`1.5px dashed #C4B5FD`,borderRadius:7,overflow:"hidden",marginBottom:8}}>
-                      <div style={{background:"#F3E8FF",padding:"5px 10px",display:"grid",gridTemplateColumns:"2fr 80px 80px 80px 80px 22px",gap:5,borderBottom:"1px solid #DDD6FE"}}>
+                    <div className="gbf-box" style={{border:`1.5px dashed #C4B5FD`,borderRadius:7,overflow:"hidden",marginBottom:8}}>
+                      <div className="gbf-head" style={{background:"#F3E8FF",padding:"5px 10px",display:"grid",gridTemplateColumns:"2fr 80px 80px 80px 80px 22px",gap:5,borderBottom:"1px solid #DDD6FE"}}>
                         {["Manual Item","Unit","Rate","Qty","Amount",""].map(h=><span key={h} style={{fontSize:8,fontWeight:700,color:"#6D28D9",textTransform:"uppercase"}}>{h}</span>)}
                       </div>
                       {iwManualItems.map((it,idx)=>{
@@ -3652,7 +3652,8 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
 
                 {/* Items — hidden when collapsed */}
                 {!secCollapsed[si]&&(<div style={{padding:"10px 12px"}}>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 90px 84px 28px",gap:6,marginBottom:5}}>
+                  <div className="gbf-box">
+                  <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 90px 84px 28px",gap:6,marginBottom:5,background:T.surfaceB}}>
                     {["Description","Unit","Qty","Rate/Unit","Amt",""].map(h=><div key={h} style={{fontSize:8.5,color:T.t4,fontWeight:700,textTransform:"uppercase"}}>{h}</div>)}
                   </div>
                   {sec.items.map((it,ii)=>{
@@ -3698,6 +3699,7 @@ function NewWOModal({ subcons, setSubcons, projectId, project, fmtC, inpStyle, l
                       </React.Fragment>
                     );
                   })}
+                  </div>
                   <button onClick={()=>addItem(si)}
                     style={{background:"none",border:"1px dashed "+T.b1,color:T.blu,cursor:"pointer",fontSize:11,fontWeight:600,padding:"5px 10px",borderRadius:5,width:"100%",marginTop:2}}>
                    {t("common.add_item")}
@@ -4135,7 +4137,8 @@ function EditWOModal({ wo, subcons, projectId, fmtC, inpStyle, lblStyle, onClose
                 </div>
 
                 {isOpen&&(<div style={{padding:"10px 12px"}}>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 90px 34px 28px",gap:6,marginBottom:5}}>
+                  <div className="gbf-box">
+                  <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 90px 34px 28px",gap:6,marginBottom:5,background:T.surfaceB}}>
                     {["Description","Unit","Qty","Rate/Unit","Amt",""].map(h=><div key={h} style={{fontSize:8.5,color:T.t4,fontWeight:700,textTransform:"uppercase"}}>{h}</div>)}
                   </div>
                   {sec.items.map((it,ii)=>{
@@ -4159,6 +4162,7 @@ function EditWOModal({ wo, subcons, projectId, fmtC, inpStyle, lblStyle, onClose
                       </div>
                     );
                   })}
+                  </div>
                   <button onClick={()=>addItem(si)}
                     style={{background:"none",border:"1px dashed "+T.b1,color:T.blu,cursor:"pointer",fontSize:11,fontWeight:600,padding:"5px 10px",borderRadius:5,width:"100%",marginTop:2}}>
                    {t("common.add_item")}
@@ -4379,8 +4383,8 @@ function WoItemsTable({ woId, fmtC }) {
               <span style={{fontSize:12,fontWeight:700,color:"#4ADE80"}}>{fmtC(secTotal)}</span>
             </div>
             {/* Items — hidden when collapsed */}
-            {isOpen&&(<>
-              <div style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 90px 90px",background:"#374151",padding:"5px 12px",gap:8}}>
+            {isOpen&&(<div className="gbf-box">
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 70px 80px 90px 90px",background:"#374151",padding:"5px 12px",gap:8}}>
                 {["Description","Unit","Qty","Rate","Amount"].map((h,i)=>(
                   <div key={h} style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.4)",textTransform:"uppercase",textAlign:i>1?"right":"left"}}>{h}</div>
                 ))}
@@ -4394,7 +4398,7 @@ function WoItemsTable({ woId, fmtC }) {
                   <div style={{fontSize:12,fontWeight:700,color:T.grn,textAlign:"right"}}>{fmtC(it.amount)}</div>
                 </div>
               ))}
-            </>)}
+            </div>)}
           </div>
         );
       })}
@@ -5091,8 +5095,8 @@ function MatLinesTable({ lines, mode, fmtC }) {
   const head = [t("subcon.mat_col_issue"), t("subcon.mat_col_material"), t("subcon.mat_col_aaya"), t("subcon.mat_col_wapas"),
     t("subcon.mat_col_kami"), t("subcon.mat_col_rate"), mode === "deduct" ? t("subcon.mat_col_baaki") : t("subcon.mat_col_kami_amt")];
   return (
-    <div style={{marginTop:8,border:"1px solid "+T.b1,borderRadius:6,overflow:"hidden",background:T.surface}}>
-      <div style={{display:"grid",gridTemplateColumns:cols,gap:6,padding:"5px 8px",background:T.surfaceB}}>
+    <div className="gbf-box" style={{marginTop:8,border:"1px solid "+T.b1,borderRadius:6,overflow:"hidden",background:T.surface}}>
+      <div className="gbf-head" style={{display:"grid",gridTemplateColumns:cols,gap:6,padding:"5px 8px",background:T.surfaceB}}>
         {head.map((h,i) => <span key={i} style={{fontSize:9,fontWeight:700,color:T.t4,textTransform:"uppercase",textAlign:i>=2?"right":"left"}}>{h}</span>)}
       </div>
       {lines.map(l => {

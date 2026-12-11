@@ -353,7 +353,7 @@ export function BatchModal({ id, onClose }) {
                 <span style={{ color: T.red }}>−{inr(b.total_out)}</span>
                 {b.account_after != null && b.status !== "approved" && <span>{t("stmt.pv_acc_after")}: <b>{inr(b.account_after)}</b></span>}
               </div>
-              <table style={{ width: "100%", borderCollapse: "collapse", border: `1px solid ${T.b1}`, borderRadius: 8, marginBottom: 12 }}>
+              <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", border: `1px solid ${T.b1}`, borderRadius: 8, marginBottom: 12 }}>
                 <thead><tr><th style={th}>{t("stmt.pv_party")}</th><th style={{ ...th, textAlign: "right" }}>{t("stmt.pv_col_count")}</th>
                   <th style={{ ...th, textAlign: "right" }}>{t("stmt.pv_col_in")}</th><th style={{ ...th, textAlign: "right" }}>{t("stmt.pv_col_out")}</th>
                   <th style={{ ...th, textAlign: "right" }}>{t("stmt.pv_col_old")}</th><th style={{ ...th, textAlign: "right" }}>{t("stmt.pv_col_new")}</th></tr></thead>

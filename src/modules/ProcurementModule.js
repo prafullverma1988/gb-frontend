@@ -2202,9 +2202,9 @@ function SplitOrderModal({po,dbProjects,initLineId,onClose,onDone}){
           </div>
 
           {/* Har line — Yahin + har jagah ki qty */}
-          <div style={{border:`1px solid ${T.b1}`,borderRadius:8,overflowX:"auto"}}>
+          <div className="gbf-box" style={{border:`1px solid ${T.b1}`,borderRadius:8,overflowX:"auto"}}>
             <div style={{minWidth:300+(dests.length+1)*100}}>
-              <div style={{display:"grid",gridTemplateColumns:gridCols,gap:6,padding:"6px 10px",background:T.surfaceB}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:gridCols,gap:6,padding:"6px 10px",background:T.surfaceB}}>
                 <span style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase"}}>{t("procurement.so_col_item")}</span>
                 <span style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",textAlign:"right"}}>{t("procurement.so_col_here")}</span>
                 {dests.map((d,i)=>(
@@ -2323,8 +2323,8 @@ function DivertPOModal({po,dbProjects,onClose,onDone}){
           </Fld>
           {key&&!pv&&!err&&<div style={{marginTop:10,fontSize:11.5,color:T.t3}}>{t("common.loading")}</div>}
           {pv&&(
-            <div style={{marginTop:12,border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
-              <div style={{display:"grid",gridTemplateColumns:cols,gap:6,padding:"6px 10px",background:T.surfaceB}}>
+            <div className="gbf-box" style={{marginTop:12,border:`1px solid ${T.b1}`,borderRadius:8,overflow:"hidden"}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:cols,gap:6,padding:"6px 10px",background:T.surfaceB}}>
                 {[t("procurement.divert_col_item"),t("procurement.divert_col_go"),t("procurement.divert_col_stay")].map((h,i)=>(
                   <span key={i} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".3px",textAlign:i?"right":"left"}}>{h}</span>
                 ))}
@@ -3374,7 +3374,7 @@ function ProcurementModule(){
               {mrTab==="Ordered"&&(
                 <>
                   {filteredMRs.length===0&&<div style={{textAlign:"center",padding:"48px",color:T.t4}}><IcTruck size={30} color={T.b2}/><div style={{marginTop:10,fontSize:13,color:T.t3}}>{t("procurement.no_ordered_items")}</div></div>}
-                  <div style={{display:"grid",gridTemplateColumns:"70px 1fr 90px 80px 1fr 120px",padding:"7px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
+                  <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"70px 1fr 90px 80px 1fr 120px",padding:"7px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
                     {["MR#","Material","Qty","Unit","Vendor · ETA","Action"].map((h,i)=><span key={i} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase"}}>{h}</span>)}
                   </div>
                   {filteredMRs.map(m=>(
@@ -3446,7 +3446,7 @@ function ProcurementModule(){
               {mrTab==="Received"&&(
                 <>
                   {filteredMRs.length===0&&<div style={{textAlign:"center",padding:"48px",color:T.t4}}><IcChk size={30} color={T.b2}/><div style={{marginTop:10,fontSize:13,color:T.t3}}>{t("procurement.no_received_items")}</div></div>}
-                  <div style={{display:"grid",gridTemplateColumns:"70px 1fr 90px 1fr 140px",padding:"7px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
+                  <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"70px 1fr 90px 1fr 140px",padding:"7px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
                     {["MR#","Material","Qty","Project","Status"].map((h,i)=><span key={i} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase"}}>{h}</span>)}
                   </div>
                   {filteredMRs.map(m=>{
@@ -3585,7 +3585,7 @@ function ProcurementModule(){
             </div>
             {/* PO list */}
             <div style={{flex:1,overflowY:"auto",overflowX:"hidden",background:T.surface,borderRadius:8,border:`1px solid ${T.b1}`}}>
-              <div style={{display:"grid",gridTemplateColumns:"90px 160px 1fr 130px 90px 100px 110px 106px",padding:"7px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`,position:"sticky",top:0,zIndex:10}}>
+              <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"90px 160px 1fr 130px 90px 100px 110px 106px",padding:"7px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`,position:"sticky",top:0,zIndex:10}}>
                 {["PO#","Vendor","Project","Site","Status","Approval","Amount","Actions"].map((h,i)=><span key={i} style={{fontSize:9.5,fontWeight:700,color:T.t4,textTransform:"uppercase"}}>{h}</span>)}
               </div>
               {filteredPOs.map(po=>{

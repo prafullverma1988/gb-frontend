@@ -84,8 +84,8 @@ function ConsolidatedStock({ activeId, onGoto }) {
       <div style={{ fontSize: 11.5, color: T.t4, marginBottom: 10 }}>{t("warehouse.all_hint")}</div>
       {d._err && <div style={{ padding: "8px 11px", background: T.redL, borderRadius: 6, color: T.red, fontSize: 12, marginBottom: 10 }}>{d._err}</div>}
 
-      <div style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "hidden", background: T.surface }}>
-        <div style={{ display: "grid", gridTemplateColumns: COLS, gap: 8, padding: "9px 14px", background: "#1E293B" }}>
+      <div className="gbf-box" style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "hidden", background: T.surface }}>
+        <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: COLS, gap: 8, padding: "9px 14px", background: "#1E293B" }}>
           {[[t("warehouse.all_col_material"), 0], [t("warehouse.all_col_total"), 1], [t("warehouse.all_col_godowns"), 1], [t("warehouse.all_col_value"), 1], [t("warehouse.all_col_low"), 1]].map(([h, r], i) => (
             <div key={i} style={{ fontSize: 9.5, fontWeight: 700, color: "rgba(255,255,255,.55)", textTransform: "uppercase", letterSpacing: ".4px", textAlign: r ? "right" : "left" }}>{h}</div>
           ))}

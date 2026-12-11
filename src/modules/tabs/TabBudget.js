@@ -440,8 +440,8 @@ export default function TabBudget({ project }) {
         </div>
       ) : (
         <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 12, overflow: "hidden" }}>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr style={{ background: T.surfaceB }}>
                 {["Task", "Unit", "Scope amt", "Estimate", "Earned", "Actual", "Variance", ""].map((h, i) => (
                   <th key={i} style={{ ...th, textAlign: i >= 2 && i <= 6 ? "right" : "left" }}>{h}</th>
@@ -540,7 +540,7 @@ export default function TabBudget({ project }) {
                     ))}
                   </div>
                   <fieldset disabled={!canWriteTask} style={{ border: "none", margin: 0, padding: 0, minWidth: 0 }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <table className="gbf" style={{ width: "100%", borderCollapse: "collapse" }}>
                     <thead><tr>{["Item", "Unit", "Qty/unit", "Qty", "Rate ₹", "Amount ₹", ""].map((h, i) => <th key={i} style={{ ...th, textAlign: i >= 3 && i <= 5 ? "right" : "left" }}>{h}</th>)}</tr></thead>
                     <tbody>
                       {lines.map((l, idx) => l.category === cat && (

@@ -318,8 +318,9 @@ function TabTransaction({projectId, projectName}) {
       <div style={{fontSize:11,color:T.t4,marginBottom:6}}>{filtered.length} transaction{filtered.length!==1?"s":""}</div>
 
       <Panel>
+        <div className="gbf-box">
         {/* Column header — Amount + Status right-aligned to match the cells */}
-        <div style={{display:"grid",gridTemplateColumns:TXN_GRID,padding:"8px 15px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`,alignItems:"center"}}>
+        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:TXN_GRID,padding:"8px 15px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`,alignItems:"center"}}>
           {["Date","Party","Note","Type","Account","Amount","Status"].map((h,i)=>(
             <span key={i} style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".6px",textAlign:i>=5?"right":"left"}}>{h}</span>
           ))}
@@ -351,6 +352,7 @@ function TabTransaction({projectId, projectName}) {
             </div>
           );
         })}
+        </div>
       </Panel>
 
       <TransactionDetailDrawer

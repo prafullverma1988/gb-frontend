@@ -366,9 +366,9 @@ export default function FlagCenterModule({ onNavigate }) {
       )}
 
       {/* list */}
-      <div style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 12, overflow: "hidden" }}>
+      <div className="gbf-box" style={{ background: T.surface, border: `1px solid ${T.b1}`, borderRadius: 12, overflow: "hidden" }}>
         {!narrow && (
-          <div style={{ display: "grid", gridTemplateColumns: rowCols, gap: 10, padding: "9px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`,
+          <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: rowCols, gap: 10, padding: "9px 14px", background: T.surfaceB, borderBottom: `1px solid ${T.b1}`,
             fontSize: 10.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", alignItems: "center" }}>
             <span>{canTick && <input type="checkbox" checked={allOn} onChange={toggleAll} disabled={!selectable.length} />}</span>
             <span>{t("flagc.col_kya")}</span><span>{t("flagc.col_byora")}</span><span>{t("flagc.col_kiska")}</span>

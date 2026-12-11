@@ -616,8 +616,8 @@ function TabSite({ project }) {
 
         {/* ── WORK DONE ── */}
         {view === "work" && (
-          <div style={{ ...card, overflow: "hidden" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 150px 90px 70px 120px 60px", padding: "8px 14px", background: T.surfaceB, borderBottom: `2px solid ${T.b1}` }}>
+          <div className="gbf-box" style={{ ...card, overflow: "hidden" }}>
+            <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: "1fr 150px 90px 70px 120px 60px", padding: "8px 14px", background: T.surfaceB, borderBottom: `2px solid ${T.b1}` }}>
               {[t("site.col_task"), t("site.col_stretch"), t("site.col_today"), t("site.col_log"), t("site.col_to_date"), "%"]
                 .map((h, i) => <span key={i} style={{ fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase" }}>{h}</span>)}
             </div>
@@ -646,7 +646,7 @@ function TabSite({ project }) {
                 <span style={{ flex: 1 }}>{t("site.machine")}</span>
                 {a.fuel?.total_l ? <span style={{ color: T.t3 }}>{t("site.diesel_n", { n: fq(a.fuel.total_l) })}</span> : null}
               </div>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <div className="gbf-box"><table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <thead>
                   <tr>
                     {[t("site.machine"), t("site.operator"), t("site.ghante"), t("site.meter"), t("site.kya_kaam"), t("site.diesel")].map((h, i) => (
@@ -684,7 +684,7 @@ function TabSite({ project }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
 
             {(a.photos?.items || []).some(p => p.src === "equipment") && (

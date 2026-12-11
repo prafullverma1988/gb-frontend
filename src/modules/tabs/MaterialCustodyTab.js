@@ -390,7 +390,7 @@ function CustodyDrawer({ issueId, onClose, onChanged, onReceive }) {
                 : <button style={btn(T.grn, true)} onClick={() => post(`/material-custody/issue/${d.id}/accept`)}>{t("custody.btn_accept")}</button>}
             </div>
           )}
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead><tr style={{ color: T.t4, textAlign: "right" }}>
               <th style={{ width: 22 }} />
               <th style={{ textAlign: "left", padding: "4px 0" }}>{t("common.material")}</th>
@@ -556,7 +556,8 @@ export default function MaterialCustodyTab({ projectId, onReceive }) {
       {rows === null && <div style={{ color: T.t4, fontSize: 12 }}>{t("common.loading")}</div>}
       {rows && rows.length === 0 && !err && <div style={{ color: T.t4, fontSize: 12, padding: "20px 0", textAlign: "center" }}>{t("custody.empty")}</div>}
       {rows && rows.length > 0 && (
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+        <div className="gbf-box">
+        <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead><tr style={{ color: T.t4, textAlign: "left", borderBottom: `1px solid ${T.b1}` }}>
             {["custody.col_issue", "custody.zimmedar", "custody.col_baaki", "custody.col_since", "common.status"].map((k) => <th key={k} style={{ padding: "6px 4px" }}>{t(k)}</th>)}
           </tr></thead>
@@ -577,6 +578,7 @@ export default function MaterialCustodyTab({ projectId, onReceive }) {
             );
           })}</tbody>
         </table>
+        </div>
       )}
       {open && <CustodyDrawer issueId={open} onClose={() => setOpen(null)} onChanged={() => { load(); loadIncoming(); }} onReceive={onReceive} />}
     </div>

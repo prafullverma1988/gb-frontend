@@ -1443,7 +1443,8 @@ export default function EstimateBuilderModal({
 
                             {/* Items */}
                             {!catCollapsed && (
-                              <table style={{ width:"100%", borderCollapse:"collapse" }}>
+                              <div className="gbf-box">
+                              <table className="gbf" style={{ width:"100%", borderCollapse:"collapse" }}>
                                 <thead>
                                   <tr style={{ background:"#FAFAFA" }}>
                                     <th style={{ padding:"7px 12px", textAlign:"left", fontSize:10, fontWeight:700, color:"#64748B", textTransform:"uppercase" }}>{t("common.item")}</th>
@@ -1586,6 +1587,7 @@ export default function EstimateBuilderModal({
                                   })}
                                 </tbody>
                               </table>
+                              </div>
                             )}
                             {/* + Add Item per category — only in edit mode */}
                             {!catCollapsed && canEdit && (

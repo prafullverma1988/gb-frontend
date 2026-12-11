@@ -1610,8 +1610,8 @@ function DashboardModule(){
           <PickSelect value={selProject} onChange={e=>setSelProject(e.target.value)} style={{padding:"4px 8px",borderRadius:6,border:`1px solid ${T.b1}`,fontSize:11.5,color:T.t2,background:T.surface,outline:"none",fontFamily:"inherit"}}>{projects.map(p=>(<option key={p}>{p}</option>))}</PickSelect>
         </div>} style={{marginBottom:12}}>
         {finProjView==="realtime" ? <RealtimeFinancials projects={finProjData}/> : (
-        <div style={{overflowX:"auto"}}>
-          <table style={{width:"100%",borderCollapse:"collapse"}}>
+        <div className="gbf-box" style={{overflowX:"auto"}}>
+          <table className="gbf" style={{width:"100%",borderCollapse:"collapse"}}>
             <thead><tr style={{display:"grid",gridTemplateColumns:"2fr 1.2fr 110px 80px 90px 90px 90px 70px 80px 40px",padding:"8px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
               {["Project","Client","Status","Progress","BOQ","Spent","Margin","Margin%","PM",""].map((h,i)=>(<th key={i} style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:"0.5px",textAlign:"left"}}>{h}</th>))}
             </tr></thead>
@@ -1853,9 +1853,9 @@ function RealtimeFinancials({projects}){
     </div>
   );
   return(
-    <div style={{overflowX:"auto"}}>
+    <div className="gbf-box" style={{overflowX:"auto"}}>
       {/* header */}
-      <div style={{display:"grid",gridTemplateColumns:GC,padding:"8px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
+      <div className="gbf-head" style={{display:"grid",gridTemplateColumns:GC,padding:"8px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`}}>
         {["Project","Progress","Billed","Cost","Realized Margin","Health",""].map((h,i)=>(<span key={i} style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".5px",textAlign:i>=1&&i<=3?"center":"left"}}>{h}</span>))}
       </div>
       {projects.map(p=>{
@@ -2517,6 +2517,21 @@ function App(){
         img{loading:lazy}
         img[loading="lazy"]{content-visibility:auto}
         table{width:100%}
+        /* Freeze pane (Excel jaisa) — lambi list me heading line ruki rahe, chaudi table me pehla column bhi.
+           .gbf-box   = list ka apna scroll dabba (screen se lamba na ho), heading isi ke upar rukti hai
+           .gbf-head  = div-grid list ki heading line (sticky)
+           table.gbf  = <table> ki <thead> ruki rahe;  table.gbf-c1 = pehla column bhi ruka rahe
+           Khaali background wali heading ke peeche safed, taaki rows aar-paar na dikhein. */
+        .gbf-box{overflow:auto!important;max-height:calc(100vh - 150px)}
+        .gbf-head{position:sticky!important;top:0;z-index:3}
+        table.gbf>thead{position:sticky;top:0;z-index:3;background-color:#fff}
+        table.gbf>thead>tr{background-color:inherit}
+        table.gbf>thead>tr>th{background-color:inherit}
+        table.gbf>thead>tr:last-child>th{box-shadow:inset 0 -1px 0 #E2E8F0}
+        table.gbf-c1>tbody>tr{background-color:#fff}
+        table.gbf-c1>tbody>tr>td:first-child:not([colspan]),table.gbf-c1>tfoot>tr>td:first-child:not([colspan]){position:sticky;left:0;z-index:2;background-color:inherit;box-shadow:inset -1px 0 0 #E2E8F0}
+        table.gbf-c1>thead>tr>th:first-child{position:sticky;left:0;z-index:4;box-shadow:inset -1px -1px 0 #E2E8F0}
+        @media print{.gbf-box{max-height:none;overflow:visible!important}.gbf-head,table.gbf>thead{position:static!important}}
         @media(max-width:768px){
           .hide-mobile{display:none!important}
           table{font-size:12px}

@@ -152,8 +152,8 @@ export default function RoadLevels({ project, tender, pick, defaultName }) {
             )}
           </div>
           {!templates.length ? <Empty text={t("road.lib_empty")} /> : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 600 }}>
+            <div className="gbf-box" style={{ overflowX: "auto" }}>
+              <table className="gbf gbf-c1" style={{ borderCollapse: "collapse", width: "100%", minWidth: 600 }}>
                 <thead>
                   <tr>{[t("road.tpl_name"), t("road.col_carriageway"), t("road.col_camber"), t("road.col_layer_count"), ""].map((h, i) => (
                     <th key={i} style={{ ...S.th, textAlign: i >= 1 && i <= 3 ? "right" : "left" }}>{h}</th>
@@ -242,8 +242,8 @@ export default function RoadLevels({ project, tender, pick, defaultName }) {
         ) : !designs.length ? (
           <Empty text={tenderId ? t("road.designs_empty_tender") : t("road.designs_empty")} />
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}>
+            <table className="gbf" style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
               <thead>
                 <tr>{[t("road.design_name"), t("road.col_chainages"), t("road.col_rev"), t("common.created"), ""].map((h, i) => (
                   <th key={i} style={{ ...S.th, textAlign: i >= 1 && i <= 2 ? "right" : "left" }}>{h}</th>

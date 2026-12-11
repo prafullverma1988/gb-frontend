@@ -177,8 +177,8 @@ function PartnerDetail({ partnerId, onBack, setToast }) {
         sub="Client ka bill paid hote hi line banti hai · rakam GST chhod kar · tick karke settle karo">
         {lines.length === 0 && <EmptyState text="Abhi koi line nahi."/>}
         {lines.length > 0 && (
-          <div style={{ overflowX:"auto" }}>
-            <table style={tb.table}>
+          <div className="gbf-box" style={{ overflowX:"auto" }}>
+            <table className="gbf" style={tb.table}>
               <thead><tr>
                 {["", "Client paid", "Client / bill", "Bill (GST se pehle)", "Commission", "Kis taraf", "Rakam", "Status", ""].map((h, i) =>
                   <th key={i} style={NUM_COLS.includes(h) ? { ...tb.th, ...tb.num } : tb.th}>{h}</th>)}

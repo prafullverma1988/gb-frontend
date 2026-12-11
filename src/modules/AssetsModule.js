@@ -315,7 +315,7 @@ const Panel = ({ title, action, children, style }) => (
 );
 
 const Row = ({ cols, children, head, onClick, style }) => (
-  <div onClick={onClick}
+  <div className={head ? "gbf-head" : undefined} onClick={onClick}
     style={{
       display: "grid", gridTemplateColumns: cols, gap: 8, alignItems: "center",
       padding: head ? "9px 14px" : "10px 14px",
@@ -332,7 +332,7 @@ const Row = ({ cols, children, head, onClick, style }) => (
 );
 // Table jo screen se chaudi ho to apne andar scroll kare — page kabhi side me na khisake.
 const Scroll = ({ children, minWidth }) => (
-  <div style={{ overflowX: "auto" }}><div style={{ minWidth: minWidth || 0 }}>{children}</div></div>
+  <div className="gbf-box" style={{ overflowX: "auto" }}><div style={{ minWidth: minWidth || 0 }}>{children}</div></div>
 );
 
 const Empty = ({ children }) => (
@@ -4301,7 +4301,7 @@ function VerificationDrawer({ id, me, isAdmin, canApprove, onClose, onChanged, o
           </div>
           <div style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflow: "hidden", background: T.surface }}>
             <Scroll minWidth={760}>
-              <div style={{ display: "grid", gridTemplateColumns: cols, gap: 6, padding: "8px 14px", background: "#1E293B" }}>
+              <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: cols, gap: 6, padding: "8px 14px", background: "#1E293B" }}>
                 {[t("assets.item"), t("assets.verify_h_system"), t("assets.verify_h_good"), t("assets.verify_h_damaged"), t("assets.verify_h_diff"), t("assets.verify_h_note")].map((h, i) => (
                   <div key={i} style={{ fontSize: 9.5, fontWeight: 700, color: "rgba(255,255,255,.6)", textTransform: "uppercase", letterSpacing: ".3px", textAlign: i >= 2 && i <= 4 ? "right" : "left" }}>{h}</div>
                 ))}

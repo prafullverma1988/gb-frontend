@@ -251,8 +251,8 @@ function GstLog() {
     {rows === null && <div style={{ fontSize: 12.5, color: T.t4, textAlign: "center", padding: 20 }}>{t("common.loading")}</div>}
     {rows && !rows.length && !err && <div style={{ fontSize: 12.5, color: T.t4, textAlign: "center", padding: 24 }}>{search ? t("gstup.log_none") : t("gstup.log_empty")}</div>}
     {rows && rows.length > 0 && (
-      <div style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflowX: "auto", flexShrink: 0 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
+      <div className="gbf-box" style={{ border: `1px solid ${T.b1}`, borderRadius: 10, overflowX: "auto", flexShrink: 0 }}>
+        <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
           <thead><tr>{[t("gstup.c_when"), t("gstup.c_mat"), t("gstup.c_gst"), t("gstup.c_hsn"), t("gstup.c_src"), t("gstup.c_who")].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id}>

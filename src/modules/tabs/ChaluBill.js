@@ -199,8 +199,8 @@ function EstimateBoq({ rows, estimateId, canTick, onReload, prev, showBilled }) 
         <button type="button" onClick={() => { setClosed(new Set()); setOpen(new Set(allRows.filter(r => r.split).map(r => r.key))); }} style={{ ...btnS(), padding: "2px 9px" }}>{t("chalu_bill.open_all")}</button>
         <button type="button" onClick={() => { setOpen(new Set()); setClosed(new Set(secs.map(x => x.key))); }} style={{ ...btnS(), padding: "2px 9px" }}>{t("chalu_bill.close_all")}</button>
       </div>
-      <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-        <table data-testid="rb-boq" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: showBilled ? 640 : 540 }}>
+      <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+        <table data-testid="rb-boq" className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: showBilled ? 640 : 540 }}>
           <thead><tr>
             <th style={thS}>{t("chalu_bill.col_work")}</th><th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_contract")}</th>
             <th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_done")}</th>{showBilled && <th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_billed")}</th>}
@@ -513,8 +513,8 @@ export function ChaluBillView({ estimateId, onChanged }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
         <div style={{ minWidth: 0 }}>
           <H3>{t("chalu_bill.h_payments")}</H3>
-          <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+          <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
               <thead><tr><th style={thS}>{t("chalu_bill.date")}</th><th style={thS}>{t("chalu_bill.mode")}</th><th style={{ ...thS, textAlign: "right" }}>₹</th></tr></thead>
               <tbody>
                 {(d.payments || []).map((p, i) => (
@@ -555,8 +555,8 @@ export function ChaluBillView({ estimateId, onChanged }) {
         </div>
         {(d.extras || []).length > 0 && <div style={{ minWidth: 0 }}>
           <H3>{t("chalu_bill.h_extras")}</H3>
-          <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+          <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
               <thead><tr><th style={thS}>{t("chalu_bill.col_work")}</th><th style={thS}>{t("chalu_bill.ref")}</th><th style={{ ...thS, textAlign: "right" }}>₹</th></tr></thead>
               <tbody>
                 {(d.extras || []).map((x) => (
@@ -572,8 +572,8 @@ export function ChaluBillView({ estimateId, onChanged }) {
       {(d.history || []).length > 0 && (
         <div>
           <H3>{t("chalu_bill.h_history")}</H3>
-          <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 520 }}>
+          <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, minWidth: 520 }}>
               <thead><tr>
                 <th style={thS}>{t("chalu_bill.rb_col")}</th><th style={thS}>{t("chalu_bill.date")}</th><th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.col_done")}</th>
                 <th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.l_received")}</th><th style={{ ...thS, textAlign: "right" }}>{t("chalu_bill.l_net_due")}</th><th style={thS} />
@@ -612,8 +612,8 @@ export function ProjectChaluView({ projectId, onOpen }) {
   if (!d) return <div style={{ padding: 16, color: T.t4, fontSize: 12 }}>{t("common.loading")}</div>;
   const cols = [["grand", "chalu_bill.l_grand"], ["done", "chalu_bill.col_done"], ["received", "chalu_bill.l_received"], ["net_due", "chalu_bill.l_net_due"], ["grand_due", "chalu_bill.l_grand_due"]];
   return (
-    <div style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 720 }}>
+    <div className="gbf-box" style={{ overflowX: "auto", border: "1px solid " + T.b1, borderRadius: 8 }}>
+      <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 720 }}>
         <thead><tr>
           <th style={thS}>{t("chalu_bill.client")}</th>
           {cols.map(([k, l]) => <th key={k} style={{ ...thS, textAlign: "right" }}>{t(l)}</th>)}

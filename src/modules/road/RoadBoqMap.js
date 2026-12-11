@@ -91,8 +91,8 @@ export default function RoadBoqMap({ design, onSaved }) {
           </div>
         )}
       </div>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
+      <div className="gbf-box" style={{ overflowX: "auto" }}>
+        <table className="gbf gbf-c1" style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
           <thead>
             <tr>{[t("road.col_work"), t("road.boq_col_item"), t("common.unit"), t("common.rate")].map((h, i) => (
               <th key={i} style={{ ...S.th, textAlign: i === 3 ? "right" : "left" }}>{h}</th>

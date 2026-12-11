@@ -82,8 +82,8 @@ export default function InvoiceDetailBody({ inv }) {
 
         {/* Lines */}
         <div style={head}>{t("estimate.line_items_items", { items: items.length })}</div>
-        <div data-testid="inv-detail-lines" style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden", marginBottom: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: cols, padding: "7px 12px", background: T.surfaceB, borderBottom: "1px solid " + T.b1 }}>
+        <div data-testid="inv-detail-lines" className="gbf-box" style={{ border: "1px solid " + T.b1, borderRadius: 8, overflow: "hidden", marginBottom: 14 }}>
+          <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: cols, padding: "7px 12px", background: T.surfaceB, borderBottom: "1px solid " + T.b1 }}>
             {[t("inv_detail.col_item"), t("inv_detail.col_milestone"), t("inv_detail.col_qty"), t("inv_detail.col_rate"), t("inv_detail.col_amount")].map((h, i) => (
               <span key={i} style={{ fontSize: 9.5, fontWeight: 700, color: T.t4, textTransform: "uppercase", textAlign: i >= 2 ? "right" : "left", paddingRight: (i === 2 || i === 3) ? 6 : 0 }}>{h}</span>
             ))}

@@ -76,9 +76,9 @@ function TabFiles({ projectId }) {
         </div>
 
         {/* ── File list ── */}
-        <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden",alignSelf:"start"}}>
+        <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden",alignSelf:"start"}}>
           {/* Header */}
-          <div style={{display:"grid",gridTemplateColumns:"28px 1fr 130px 50px 90px",padding:"8px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`,fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".5px"}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"28px 1fr 130px 50px 90px",padding:"8px 14px",background:T.surfaceB,borderBottom:`1px solid ${T.b1}`,fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:".5px"}}>
             <span>#</span><span>{t("files.file_name")}</span><span>{t("files.used_in")}</span><span>{t("common.type")}</span><span>{t("common.actions")}</span>
           </div>
           {filtered.length===0&&(

@@ -609,8 +609,8 @@ export default function DesignModule() {
       <div style={S.hint}>{filteredDrawings.length} drawings</div>
 
       {/* Table */}
-      <div style={S.card}>
-        <div style={{display:"grid",gridTemplateColumns:"2fr 120px 120px 60px 100px 100px 70px",padding:"8px 14px",background:T.surfaceB,borderBottom:"1px solid "+T.b1,gap:8}}>
+      <div className="gbf-box" style={S.card}>
+        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 120px 120px 60px 100px 100px 70px",padding:"8px 14px",background:T.surfaceB,borderBottom:"1px solid "+T.b1,gap:8}}>
           {["Title","Project","Category","Ver.","Type","Status","Size"].map((h,i)=>(
             <span key={i} style={{fontSize:10,fontWeight:700,color:T.t4,textTransform:"uppercase",letterSpacing:"0.3px",textAlign:i===3?"center":"left"}}>{h}</span>
           ))}
@@ -1298,8 +1298,8 @@ export default function DesignModule() {
 
         <div style={S.hint}>{t("design.histdrawings_drawings_latest_changes_first", { histDrawings: histDrawings.length })}</div>
 
-        <div style={S.card}>
-          <div style={{display:"grid",gridTemplateColumns:"2fr 130px 110px 60px 100px 100px 70px 90px",padding:"8px 14px",background:T.surfaceB,borderBottom:"1px solid "+T.b1,gap:8}}>
+        <div className="gbf-box" style={S.card}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 130px 110px 60px 100px 100px 70px 90px",padding:"8px 14px",background:T.surfaceB,borderBottom:"1px solid "+T.b1,gap:8}}>
             {["Title","Project","Category","Ver.","Type","Status","Size","Last Updated"].map((h,i)=>(
               <span key={i} style={S.colHead}>{h}</span>
             ))}
@@ -1391,8 +1391,8 @@ export default function DesignModule() {
       {dueDateItems.length===0&&<div style={S.empty50}><div style={{fontSize:32,marginBottom:8}}>📅</div><div style={{fontSize:13,color:T.t2}}>{t("design.koi_due_date_nahi")}</div></div>}
 
       {/* Table */}
-      <div style={S.card}>
-        <div style={{display:"grid",gridTemplateColumns:"60px 2fr 150px 110px 100px 100px 90px",padding:"7px 14px",background:T.surfaceB,borderBottom:"1px solid "+T.b1,gap:8}}>
+      <div className="gbf-box" style={S.card}>
+        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"60px 2fr 150px 110px 100px 100px 90px",padding:"7px 14px",background:T.surfaceB,borderBottom:"1px solid "+T.b1,gap:8}}>
           {["Source","Drawing Request","Project / Lead","Category","Due Date","Priority","Status"].map((h,i)=>(
             <span key={i} style={S.colHead}>{h}</span>
           ))}

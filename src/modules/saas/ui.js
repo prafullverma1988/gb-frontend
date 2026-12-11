@@ -350,7 +350,7 @@ function Card({ title, sub, right, children, pad = 16, style: sx, bodyStyle }) {
 
 function TableHeader({ columns, gridCols }) {
   return (
-    <div style={tb.head(gridCols)}>
+    <div className="gbf-head" style={tb.head(gridCols)}>
       {columns.map((h, i) => <div key={i}>{h}</div>)}
     </div>
   );

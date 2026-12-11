@@ -590,7 +590,7 @@ function TabParty({ projectId, projectName }) {
                 ))}
                 <div style={{marginLeft:"auto", fontSize:10.5, color:T.t4, fontStyle:"italic"}}>{t("party.ledger_for_this_project_only_selp", { selP: selP.txnRows.length })}</div>
               </div>
-              <div style={{flex:1, overflowY:"auto"}}>
+              <div className="gbf-box" style={{flex:1, overflowY:"auto"}}>
                 {(() => {
                   // 7-column grid: Date | Project | Note | Type | CR | DR | Balance
                   const COLS = "72px 110px 1fr 105px 92px 92px 118px";

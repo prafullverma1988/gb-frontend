@@ -728,8 +728,8 @@ function LeaveTab({staff,month,year,isAdmin,onAttendanceChanged,holidays,setHoli
 
       {/* ─── ALL LEAVES list ─── */}
       {!loading && subTab==="all" && (
-        <div style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:9,overflow:"hidden"}}>
-          <div style={{display:"grid",gridTemplateColumns:"160px 140px 90px 110px 110px 90px 100px",padding:"8px 14px",background:T.sb,color:"rgba(255,255,255,.55)",fontSize:9.5,fontWeight:700,textTransform:"uppercase",letterSpacing:".3px"}}>
+        <div className="gbf-box" style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:9,overflow:"hidden"}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"160px 140px 90px 110px 110px 90px 100px",padding:"8px 14px",background:T.sb,color:"rgba(255,255,255,.55)",fontSize:9.5,fontWeight:700,textTransform:"uppercase",letterSpacing:".3px"}}>
             {["Staff","Type","Days","From","To","Status","Actions"].map((h,i)=><span key={i}>{h}</span>)}
           </div>
           {myApps.length===0&&<div style={{padding:"30px 14px",textAlign:"center",color:T.t4,fontSize:12.5}}>{t("payroll.no_leave_applications_yet")}</div>}
@@ -829,8 +829,8 @@ function LeaveTab({staff,month,year,isAdmin,onAttendanceChanged,holidays,setHoli
                 style={{padding:"6px 12px",borderRadius:7,background:T.purL,border:`1px solid ${T.pur}33`,color:T.pur,fontSize:11.5,fontWeight:600,cursor:"pointer"}}>{t("payroll.carry_forward_year_year2", { year: year-1, year2: year })}</button>
             </div>
           )}
-          <div style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:9,overflow:"hidden"}}>
-            <div style={{display:"grid",gridTemplateColumns:"180px 80px 1fr 70px 70px 70px 80px",padding:"8px 14px",background:T.sb,color:"rgba(255,255,255,.55)",fontSize:9.5,fontWeight:700,textTransform:"uppercase",letterSpacing:".3px"}}>
+          <div className="gbf-box" style={{background:T.surface,border:`1px solid ${T.b1}`,borderRadius:9,overflow:"hidden"}}>
+            <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"180px 80px 1fr 70px 70px 70px 80px",padding:"8px 14px",background:T.sb,color:"rgba(255,255,255,.55)",fontSize:9.5,fontWeight:700,textTransform:"uppercase",letterSpacing:".3px"}}>
               {["Staff","Type","Name","Allocated","Used","Carried","Balance"].map((h,i)=><span key={i}>{h}</span>)}
             </div>
             {myBalances.length===0&&<div style={{padding:"30px 14px",textAlign:"center",color:T.t4,fontSize:12.5}}>{t("payroll.no_balances_allocated_yet")}</div>}
@@ -2299,7 +2299,7 @@ function ApprovalQueueModal({onClose,onProcessed}){
             </div>
             {req.reason&&<div style={{fontSize:11.5,color:T.t2,padding:"6px 10px",background:T.surface,borderLeft:`3px solid ${T.amb}`,borderRadius:4,marginBottom:8}}><b>{t("common.reason_2")}</b> {req.reason}</div>}
             <div style={{maxHeight:140,overflowY:"auto",border:`1px solid ${T.b1}`,borderRadius:6,background:T.surface,marginBottom:8}}>
-              <table style={{width:"100%",fontSize:11,borderCollapse:"collapse"}}>
+              <table className="gbf" style={{width:"100%",fontSize:11,borderCollapse:"collapse"}}>
                 <thead><tr style={{background:T.surfaceB}}><th style={{padding:"5px 8px",textAlign:"left"}}>{t("payroll.worker")}</th><th style={{padding:"5px 8px"}}>{t("common.date")}</th><th style={{padding:"5px 8px"}}>{t("payroll.old_new")}</th></tr></thead>
                 <tbody>
                   {(req.changes||[]).map((c,i)=>(
@@ -3317,8 +3317,8 @@ function MonthlySalaryTab({staff,month,year,onViewSlip,workingDays,isAdmin,isApp
       {filtered.length===0&&search&&<EmptyState icon={<IcSearch size={32} color={T.b2}/>} message={`No results for "${search}"`}/>}
 
       {/* Table */}
-      <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-        <div style={{display:"grid",gridTemplateColumns:"210px 100px 90px 110px 70px 70px 80px 100px 110px 110px",padding:"7px 14px",background:"#0D1B2A"}}>
+      <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"210px 100px 90px 110px 70px 70px 80px 100px 110px 110px",padding:"7px 14px",background:"#0D1B2A"}}>
           {["Employee","Pay Type","Basic","Gross","PF","ESI","TDS","Net Pay","Status","Actions"].map((h,i)=>(
             <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
           ))}
@@ -3598,8 +3598,8 @@ function AdvancesTab({advances,setAdvances,staff,isAdmin}){
         </div>
       )}
 
-      <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-        <div style={{display:"grid",gridTemplateColumns:"90px 1fr 100px 120px 1fr 120px",padding:"7px 14px",background:T.sb}}>
+      <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"90px 1fr 100px 120px 1fr 120px",padding:"7px 14px",background:T.sb}}>
           {["Adv ID","Employee","Amount","Date","Reason","Status"].map((h,i)=>(
             <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
           ))}
@@ -3873,8 +3873,8 @@ function ManualSalaryTab({salaryRecords,setSalaryRecords,defaultDueDays,month,ye
       )}
 
       {/* SALARY LIST for this month */}
-      <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-        <div style={{display:"grid",gridTemplateColumns:"100px 1fr 100px 120px 120px 120px 100px",padding:"7px 14px",background:T.sb}}>
+      <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"100px 1fr 100px 120px 120px 120px 100px",padding:"7px 14px",background:T.sb}}>
           {["Sal ID","Name / Role","Category","Amount","Salary Date","Due Date","Status"].map((h,i)=>(
             <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
           ))}
@@ -4032,8 +4032,8 @@ function SalaryLedgerTab({salaryRecords,setSalaryRecords,month,year}){
       </div>
 
       {/* Table */}
-      <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 90px 110px 110px 110px 120px 90px",padding:"7px 14px",background:T.sb}}>
+      <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+        <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"1fr 90px 110px 110px 110px 120px 90px",padding:"7px 14px",background:T.sb}}>
           {["Name / Role","Amount","Salary Date","Due Date","Days","Bank","Status"].map((h,i)=>(
             <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
           ))}
@@ -4670,8 +4670,8 @@ function DailyWorkersTab({workers,setWorkers,isAdmin}){
 
       {/* Table */}
       {filtered.length>0&&(
-        <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-          <div style={{display:"grid",gridTemplateColumns:"2fr 1.2fr 1fr 1fr 1.3fr 1fr 100px",padding:"8px 14px",background:"#0D1B2A"}}>
+        <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 1.2fr 1fr 1fr 1.3fr 1fr 100px",padding:"8px 14px",background:"#0D1B2A"}}>
             {["Worker","Skill","Rate/Day","OT Rate","Contractor","Phone","Actions"].map((h,i)=>(
               <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
             ))}
@@ -5056,8 +5056,8 @@ function DailyPaymentsTab({workers,isAdmin,attMonth,month,year}){
       {/* Payments table */}
       {loading ? <LoadingSpinner/> :
         payments.length===0 ? <EmptyState icon={<div style={{fontSize:40}}>💰</div>} message="No payments in this period" sub={t("payroll.click_generate_payments_to_create_from")}/> :
-        <div style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
-          <div style={{display:"grid",gridTemplateColumns:"2fr 1.3fr 0.8fr 0.8fr 1.1fr 1.1fr 1fr 140px",padding:"8px 14px",background:"#0D1B2A"}}>
+        <div className="gbf-box" style={{background:T.surface,borderRadius:9,border:`1px solid ${T.b1}`,overflow:"hidden"}}>
+          <div className="gbf-head" style={{display:"grid",gridTemplateColumns:"2fr 1.3fr 0.8fr 0.8fr 1.1fr 1.1fr 1fr 140px",padding:"8px 14px",background:"#0D1B2A"}}>
             {["Worker","Period","Days","OT hrs","Gross","Net","Status","Actions"].map((h,i)=>(
               <span key={i} style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,0.45)",textTransform:"uppercase",letterSpacing:".3px"}}>{h}</span>
             ))}
@@ -5810,7 +5810,8 @@ function PayrollRunWizard({month,year,isAdmin,workingDays,setTab,onChanged}){
             </RWCard>
           )}
           <RWCard style={{overflowX:"auto"}}>
-            <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5,minWidth:820}}>
+            <div className="gbf-box">
+            <table className="gbf" style={{width:"100%",borderCollapse:"collapse",fontSize:12.5,minWidth:820}}>
               <thead><tr style={{background:T.surfaceB}}>
                 {["Employee","Present","GPS 📍","Half","Paid Lv","LOP","Absent","OT Hrs","Payable","Action"].map(h=>(
                   <th key={h} style={{textAlign:h==="Employee"?"left":"center",padding:"10px 12px",fontSize:10.5,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:.4,borderBottom:`1px solid ${T.b1}`}}>{h}</th>
@@ -5837,6 +5838,7 @@ function PayrollRunWizard({month,year,isAdmin,workingDays,setTab,onChanged}){
                 {!summary.length&&<tr><td colSpan={10} style={{textAlign:"center",padding:"24px",color:T.t4}}>{t("payroll.koi_salary_enabled_staff_nahi_mila")}</td></tr>}
               </tbody>
             </table>
+            </div>
           </RWCard>
           <div style={{fontSize:11.5,color:T.t3,marginTop:10}}>{t("payroll.payable_present_half_0_5_paid", { workingDays: workingDays||26 })}</div>
         </div>
@@ -5916,7 +5918,8 @@ function RunSalaryPreview({preview,adjs,setAdjs,workingDays}){
         <RWKpi label={t("payroll.net_payout")} value={`₹${fmtN(tot.n)}`} color={T.grn} bg={T.grnL}/>
       </div>
       <RWCard style={{overflowX:"auto"}}>
-        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5,minWidth:820}}>
+        <div className="gbf-box">
+        <table className="gbf" style={{width:"100%",borderCollapse:"collapse",fontSize:12.5,minWidth:820}}>
           <thead><tr style={{background:T.surfaceB}}>
             {["Employee","Type","Days","Gross","OT","Deductions","Adjust (±)","Net",""].map(h=>(
               <th key={h} style={{textAlign:h==="Employee"?"left":"center",padding:"10px 12px",fontSize:10.5,fontWeight:700,color:T.t3,textTransform:"uppercase",letterSpacing:.4,borderBottom:`1px solid ${T.b1}`}}>{h}</th>
@@ -5928,6 +5931,7 @@ function RunSalaryPreview({preview,adjs,setAdjs,workingDays}){
             ))}
           </tbody>
         </table>
+        </div>
       </RWCard>
       <div style={{fontSize:11.5,color:T.t3,marginTop:10}}>{t("payroll.adjustment_me_one_time_bonus_ya")}</div>
     </div>

@@ -73,7 +73,8 @@ function BudgetSection({ budgets, months, onChanged, card, inr, monthName }) {
         </div>
       )}
       {!budgets.length ? <div style={{ padding: "4px 14px 14px", fontSize: 12.5, color: T.t4 }}>{t("cxr.b_empty")}</div> : (
-        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 220 + months.length * 110 }}>
+        <div className="gbf-box">
+        <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", minWidth: 220 + months.length * 110 }}>
           <thead><tr>
             <th style={{ ...th, textAlign: "left" }}>{t("cxr.b_line")}</th>
             {months.map((m) => <th key={m} style={th}>{monthName(m)}</th>)}
@@ -115,6 +116,7 @@ function BudgetSection({ budgets, months, onChanged, card, inr, monthName }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       <div style={{ padding: "8px 14px", fontSize: 11, color: T.t4, borderTop: `1px solid ${T.b1}` }}>{t("cxr.b_note")}</div>
     </div>
@@ -245,10 +247,10 @@ export default function CompanyExpenseReport() {
         </div>
 
         {/* Mahine-dar table */}
-        <div style={{ ...card, padding: 0, overflow: "auto" }}>
+        <div className="gbf-box" style={{ ...card, padding: 0, overflow: "auto" }}>
           <div style={{ padding: "10px 14px", fontSize: 13, fontWeight: 700, color: T.t1 }}>{t("cxr.t_title", { g: t("cxr.group_" + group) })}</div>
           {!pivot.length ? <div style={{ padding: "16px 14px", fontSize: 12.5, color: T.t4 }}>{t("cxr.t_empty")}</div> : (
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 120 + months.length * 90 }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", minWidth: 120 + months.length * 90 }}>
               <thead><tr>
                 <th style={{ ...th, textAlign: "left", position: "sticky", left: 0 }}>{t("cxr.group_" + group)}</th>
                 {months.map((m) => <th key={m} style={th}>{monthName(m)}</th>)}

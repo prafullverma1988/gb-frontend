@@ -2170,8 +2170,8 @@ function RolesAccess({ focus, page = "roles" } = {}) {
               <IcShield size={15} color={T.amber} /> Admin role has full access. Permissions cannot be modified.
             </div>
           )}
-          <div style={{ overflowX: "auto", marginTop: 8 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <div className="gbf-box" style={{ overflowX: "auto", marginTop: 8 }}>
+            <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr>
                   <th style={{ textAlign: "left", padding: "10px 12px", fontSize: 12, fontWeight: 600, color: T.textLight, borderBottom: `2px solid ${T.border}`, minWidth: 130 }}>Module</th>
@@ -2457,8 +2457,8 @@ function RolesAccess({ focus, page = "roles" } = {}) {
                 {isOpen && (() => {
                   const tallHead = g.list.length > 6;   // khada naam sirf bhare hue matrix me
                   return (
-                  <div style={{ overflowX: "auto", border: oneGroup ? "none" : `1.5px solid ${T.blue}`, borderTop: "none", borderRadius: "0 0 8px 8px", padding: oneGroup ? 0 : "0 8px 8px" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+                  <div className="gbf-box" style={{ overflowX: "auto", border: oneGroup ? "none" : `1.5px solid ${T.blue}`, borderTop: "none", borderRadius: "0 0 8px 8px", padding: oneGroup ? 0 : "0 8px 8px" }}>
+                    <table className="gbf gbf-c1" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
                       <thead>
                         {activeStores.length > 0 && (
                           <tr>
@@ -5130,8 +5130,8 @@ function WalletSettings({ onGoto }) {
         {!limits ? (
           <div style={{ fontSize: 12.5, color: T.textLight }}>{t("settings.wallet_limits_load_failed")}</div>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <div className="gbf-box" style={{ overflowX: "auto" }}>
+            <table className="gbf" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr>
                   <th style={{ textAlign: "left", padding: "8px 10px", color: T.textLight, fontWeight: 600, borderBottom: `1px solid ${T.borderLight}` }}>{t("settings.wallet_limits_role")}</th>
@@ -5914,8 +5914,8 @@ function GpsIntegrations() {
                 </button>
               </div>
               {logFor === a.id && (
-                <div style={{ marginTop: 10, border: `1px solid ${T.border}`, borderRadius: 8, overflow: "hidden" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "130px 80px 50px 60px 60px 60px 70px 1fr", gap: 8, padding: "7px 10px", background: T.borderLight, fontSize: 10.5, fontWeight: 700, color: T.textMid, textTransform: "uppercase" }}>
+                <div className="gbf-box" style={{ marginTop: 10, border: `1px solid ${T.border}`, borderRadius: 8, overflow: "hidden" }}>
+                  <div className="gbf-head" style={{ display: "grid", gridTemplateColumns: "130px 80px 50px 60px 60px 60px 70px 1fr", gap: 8, padding: "7px 10px", background: T.borderLight, fontSize: 10.5, fontWeight: 700, color: T.textMid, textTransform: "uppercase" }}>
                     <span>{t("settings.tg_l_samay")}</span><span>{t("settings.tg_l_kism")}</span><span></span>
                     <span>{t("settings.tg_l_call")}</span><span>{t("settings.tg_l_unit")}</span><span>{t("settings.tg_l_event")}</span>
                     <span>{t("settings.tg_l_der")}</span><span>{t("settings.tg_l_galti")}</span>
