@@ -66,7 +66,7 @@ export const ITEMS = [
 
   ["company", "Company Profile", { kw: "company naam" }],
   ["company", k("settings.logo_title"), { g: "Company Profile", kw: "logo photo upload nishaan लोगो" }],
-  ["company", k("settings.lk_letterhead"), { kw: "letterhead quotation package pdf header लेटरहेड" }],
+  ["company", k("settings.co_letterhead_title"), { g: "Company Profile", kw: "letterhead quotation package invoice dpr pdf header rang colour लेटरहेड" }],
   ["company", "Legal Name", { g: "Company Profile" }],
   ["company", "GSTIN", { g: "Company Profile", kw: "gst number" }],
   ["company", "PAN", { g: "Company Profile", kw: "pan number" }],

@@ -945,7 +945,7 @@ function CompanySettings() {
   const [company, setCompany] = useState({
     name: "", legalName: "", gstin: "", pan: "", tan: "",
     address: "", city: "", state: "", pincode: "",
-    phone: "", email: "", website: "",
+    phone: "", email: "", website: "", pdfAccent: "",
   });
   const [loading, setLoading] = useState(true);
   const upd = (k, v) => setCompany(p => ({ ...p, [k]: v }));
@@ -989,6 +989,8 @@ function CompanySettings() {
         pan: company.pan, tan: company.tan, address: company.address, city: company.city,
         state: company.state, pincode: company.pincode, phone: company.phone,
         email: company.email, website: company.website,
+        // Letterhead ka rang (11 Dec 2026) — '' = default. Har PDF yahi padhta hai.
+        pdf_accent: company.pdfAccent,
       });
       if (r && r.success) {
         setSaveMsg("✓ Saved");
@@ -1016,6 +1018,7 @@ function CompanySettings() {
           name: d.name || "", legalName: d.legal_name || "", gstin: d.gstin || "", pan: d.pan || "", tan: d.tan || "",
           address: d.address || "", city: d.city || "", state: d.state || "", pincode: d.pincode || "",
           phone: d.phone || "", email: d.email || "", website: d.website || "", logo_url: d.logo_url || "",
+          pdfAccent: d.pdf_accent || "",
         });
       }
       setLoading(false);
@@ -1072,6 +1075,20 @@ function CompanySettings() {
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
           <FormField label="Email" value={company.email} onChange={v => upd("email", v)} half />
           <FormField label="Website" value={company.website} onChange={v => upd("website", v)} half />
+        </div>
+        {/* PDF letterhead (11 Dec 2026, Prafull: "letter head company profile ka hi part hai").
+            Alag letterhead screen nahi — upar ka naam, logo, pata, phone, GSTIN hi har PDF par. */}
+        <div data-testid="co-letterhead" style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${T.borderLight}` }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{t("settings.co_letterhead_title")}</div>
+          <div style={{ fontSize: 12, color: T.textMid, marginTop: 2, marginBottom: 10, lineHeight: 1.5 }}>{t("settings.co_letterhead_d")}</div>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 12.5, fontWeight: 600, color: T.textMid }}>
+            {t("settings.co_pdf_accent")}
+            <input type="color" data-testid="co-pdf-accent" value={company.pdfAccent || "#2B3175"} onChange={e => upd("pdfAccent", e.target.value)}
+              style={{ width: 44, height: 30, padding: 0, border: `1px solid ${T.border}`, borderRadius: 6, background: "white", cursor: "pointer" }} />
+            <span style={{ fontFamily: "monospace", fontWeight: 500 }}>{(company.pdfAccent || "#2B3175").toUpperCase()}</span>
+          </label>
+          {company.pdfAccent ? <button type="button" onClick={() => upd("pdfAccent", "")}
+            style={{ marginLeft: 10, padding: "4px 10px", borderRadius: 6, border: "none", background: "transparent", fontSize: 12, fontWeight: 600, color: T.textMid, cursor: "pointer", fontFamily: "inherit" }}>{t("settings.co_pdf_accent_reset")}</button> : null}
         </div>
       </SectionCard>
 
@@ -5961,7 +5978,7 @@ function PageBody({ id, isAdmin, focus, goPage, onOpenModule }) {
   switch (id) {
     case "profile":       return <><MyProfile /><UIPreferences /></>;
     case "notifications": return <MyNotificationPrefs focus={focus} />;
-    case "company":       return <><CompanySettings />{links("letterhead")}</>;
+    case "company":       return <CompanySettings />;
     case "locations":     return <><LocationsSettings />{isAdmin && links("geofence")}</>;
     case "bank":          return <BankDetails />;
     case "users": case "roles": case "access":
