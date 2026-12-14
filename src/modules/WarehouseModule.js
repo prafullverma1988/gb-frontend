@@ -23,6 +23,7 @@ import IssueSlipNo, { useIssueSlip } from "../components/IssueSlipNo";
 import { receiveWithSiteUnit } from "../utils/siteUnitAsk";
 import { darjRowSuffix, darjDetailLine } from "../utils/darjTime";
 import { fetchEditMode, editUi, saveWithEditRule } from "../utils/entryEdit";
+import ExpenseStockDialog from "./ExpenseStockDialog";
 
 // ── ICONS ──────────────────────────────────────────────────────────────
 const Ic=({d,size=18,color="currentColor",sw=1.8,fill="none"})=>(
@@ -4526,6 +4527,7 @@ function WarehouseModule({deepLink,onDeepLinkDone}={}){
   const [transferNewOpen,setTransferNewOpen]=useState(false);
   const [issueFromMR,setIssueFromMR]=useState(null);    // {mr} when issuing against MR
   const [matDetail,setMatDetail]=useState(null);
+  const [expStock,setExpStock]=useState(null);   // { material, info } — stock kharche ki entry se bana tha
   const [grncPending,setGrncPending]=useState([]);   // [{material_name, cancel_pending}] — GRN hatane ki khuli request
   const [transferDetail,setTransferDetail]=useState(null);
   const [orderMR,setOrderMR]=useState(null);       // Tab 1: place order modal target
@@ -4737,6 +4739,7 @@ function WarehouseModule({deepLink,onDeepLinkDone}={}){
     if(!await window.confirmAsync(t("warehouse.name_ko_delete_karein_movements_hue", { name: m.name }))) return;
     const res=await api.del(`/warehouse/materials/${m.id}`);
     if(res.success){setMatDetail(null);loadAll();if(res.message)alert(res.message);} // soft delete — server batata hai "Hataye hue" se wapas aayega
+    else if(res.code==="EXPENSE_STOCK"&&res.data) setExpStock({material:m,info:res.data});
     else alert(res.message||"Delete failed");
   };
 
@@ -4973,6 +4976,10 @@ function WarehouseModule({deepLink,onDeepLinkDone}={}){
           onIssue={whEntry?(m)=>{setMatDetail(null);setIssueTarget(m);}:undefined}
           onAddStock={whCreate?(m)=>{setMatDetail(null);setAddStockTarget(m);}:undefined}
           isAdmin={isAdmin} focusGrnId={matDetail._focusGrn||null} onChanged={()=>loadAll()}/>
+      )}
+      {expStock&&(
+        <ExpenseStockDialog T={T} material={expStock.material} info={expStock.info} onClose={()=>setExpStock(null)}
+          onDone={(m)=>{setExpStock(null);setMatDetail(null);loadAll();if(m)alert(m);}}/>
       )}
       {matModalOpen&&(
         <MaterialFormModal material={matModalOpen.material} library={library} onClose={()=>setMatModalOpen(null)} onSaved={()=>loadAll()}/>
