@@ -131,3 +131,52 @@ test("Main Store par Jagah lagao: form usi ke neeche, purana store hi judta hai"
   expect(b.parentElement.parentElement.contains(forms()[0])).toBe(true);
   expect(forms()).toHaveLength(1);
 });
+
+describe("Sites badlo: city filter + sab select", () => {
+  const P = [[1, "Dev Ashish", "Raipur"], [2, "Ajay", "Raipur"], [3, "Rahul", "Bhilai"], [4, "Saurabh", "Bhilai"], [5, "test", null]]
+    .map(([id, name, city_name]) => ({ id, name, city_name }));
+  const start = async (projects = P) => {
+    const base = api.get.getMockImplementation();
+    api.get.mockImplementation((u) => (u === "/projects" ? Promise.resolve({ success: true, data: projects })
+      : u.startsWith("/warehouse/store-projects") ? Promise.resolve({ success: true, data: { 80: [3] } }) : base(u)));
+    whs.push({ id: 80, name: "Bhilai office", geofence_id: 55, is_active: 1, incharges: [], incharge_user_ids: [] });
+    await open();
+    await click(btn(row(55), /^Sites badlo$/));
+  };
+  const chipBtn = (re) => btn(host.querySelector('[data-testid="site-cities"]'), re);
+  const all = () => host.querySelector('[data-testid="site-all"]');
+  const save = () => click(btn(row(55), /^Save \(/));
+  const sent = () => api.put.mock.calls.find((c) => c[0] === "/warehouse/warehouses/80/projects")[1].project_ids.sort();
+
+  test("chip ginti ke saath, bina city wala aakhir me", async () => {
+    await start();
+    expect([...host.querySelectorAll('[data-testid="site-cities"] button')].map((b) => b.textContent))
+      .toEqual(["Sab city (5)", "Bhilai (2)", "Raipur (2)", "City nahi lagi (1)"]);
+    expect(all().indeterminate).toBe(true);
+  });
+
+  test("Raipur + sab select: Bhilai ka purana tick bana rehta hai", async () => {
+    await start();
+    await click(chipBtn(/^Raipur/));
+    expect(row(55).textContent).not.toContain("Saurabh");
+    await click(all());
+    expect(all().checked).toBe(true);
+    await save();
+    expect(sent()).toEqual([1, 2, 3]);
+  });
+
+  test("sab select dobara: sirf dikh rahi city ke tick hatte hain", async () => {
+    await start();
+    await click(all());
+    await click(chipBtn(/^Bhilai/));
+    await click(all());
+    await save();
+    expect(sent()).toEqual([1, 2, 5]);
+  });
+
+  test("ek hi city ho to chip nahi", async () => {
+    await start(P.slice(2, 4));
+    expect(host.querySelector('[data-testid="site-cities"]')).toBeNull();
+    expect(all()).not.toBeNull();
+  });
+});

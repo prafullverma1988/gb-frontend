@@ -583,12 +583,25 @@ function StoreSitesLine({ wh, projects, linked, onSaved }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState([]);
   const [q, setQ] = useState("");
+  const [city, setCity] = useState(null);   // null = sab city; "" = jin site par city nahi lagi
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const names = (linked || []).map(id => (projects.find(p => String(p.id) === String(id)) || {}).name).filter(Boolean);
-  const start = () => { setSel((linked || []).map(String)); setQ(""); setErr(""); setOpen(true); };
+  const start = () => { setSel((linked || []).map(String)); setQ(""); setCity(null); setErr(""); setOpen(true); };
   const ql = q.trim().toLowerCase();
-  const list = projects.filter(p => !ql || String(p.name || "").toLowerCase().includes(ql));
+  // City chip (15 Dec 2026): naam ke hisaab se, bina city wale sabse aakhir me.
+  const ck = (p) => String(p.city || "").trim().toLowerCase();
+  const cities = [...projects.reduce((m, p) => {
+    const c = m.get(ck(p)) || { key: ck(p), name: String(p.city || "").trim(), n: 0 };
+    c.n += 1; return m.set(c.key, c);
+  }, new Map()).values()].sort((a, b) => (a.key === "") - (b.key === "") || a.name.localeCompare(b.name));
+  const list = projects.filter(p => (city === null || ck(p) === city) && (!ql || String(p.name || "").toLowerCase().includes(ql)));
+  // "Sab select karo" sirf saamne dikh rahi list par — doosri city ke tick waise hi rehte hain.
+  const shown = list.map(p => String(p.id));
+  const onCount = shown.filter(i => sel.includes(i)).length;
+  const allOn = shown.length > 0 && onCount === shown.length;
+  const toggleAll = () => setSel(x => allOn ? x.filter(i => !shown.includes(i)) : [...new Set([...x, ...shown])]);
+  const chip = (on) => ({ padding: "4px 11px", borderRadius: 14, border: `1px solid ${on ? T.blue : T.border}`, background: on ? T.blueSoft : "white", color: on ? T.blue : T.textMid, fontSize: 11.5, fontWeight: on ? 700 : 600, cursor: "pointer", fontFamily: "inherit" });
   const save = async () => {
     setBusy(true); setErr("");
     const r = await api.put("/warehouse/warehouses/" + wh.id + "/projects", { project_ids: sel.map(Number) }).catch(() => ({ success: false }));
@@ -610,9 +623,23 @@ function StoreSitesLine({ wh, projects, linked, onSaved }) {
       {open && (
         <div style={{ marginTop: 6, padding: "10px 12px", border: `1px solid ${T.border}`, borderRadius: 8, background: T.bg }}>
           <div style={{ fontSize: 11.5, color: T.textMid, marginBottom: 6, lineHeight: 1.45 }}>{t("settings.wh_sites_help")}</div>
+          {cities.length > 1 && (
+            <div data-testid="site-cities" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+              <button type="button" aria-pressed={city === null} onClick={() => setCity(null)} style={chip(city === null)}>{t("settings.wh_sites_city_all")} ({projects.length})</button>
+              {cities.map(c => (
+                <button key={c.key || "_none"} type="button" aria-pressed={city === c.key} onClick={() => setCity(c.key)} style={chip(city === c.key)}>{c.name || t("settings.wh_sites_city_none")} ({c.n})</button>
+              ))}
+            </div>
+          )}
           {projects.length > 8 && (
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("settings.wh_sites_search")} aria-label={t("settings.wh_sites_search")}
               style={{ width: "100%", padding: "7px 10px", borderRadius: 7, border: `1.5px solid ${T.border}`, fontSize: 12.5, marginBottom: 6, boxSizing: "border-box", fontFamily: "inherit" }}/>
+          )}
+          {list.length > 1 && (
+            <label style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 4px", fontSize: 12.5, fontWeight: 700, color: T.text, cursor: "pointer", borderBottom: `1px solid ${T.border}`, marginBottom: 2 }}>
+              <input type="checkbox" data-testid="site-all" checked={allOn} ref={el => { if (el) el.indeterminate = onCount > 0 && !allOn; }} onChange={toggleAll} style={{ accentColor: T.blue }}/>
+              {t("settings.wh_sites_all", { n: list.length })}
+            </label>
           )}
           <div style={{ maxHeight: 220, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
             {list.map(p => {
@@ -620,7 +647,8 @@ function StoreSitesLine({ wh, projects, linked, onSaved }) {
               return (
                 <label key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 4px", fontSize: 12.5, color: T.text, cursor: "pointer" }}>
                   <input type="checkbox" checked={on} onChange={() => setSel(x => on ? x.filter(i => i !== String(p.id)) : [...x, String(p.id)])} style={{ accentColor: T.blue }}/>
-                  {p.name}
+                  <span style={{ flex: 1, minWidth: 0 }}>{p.name}</span>
+                  {city === null && cities.length > 1 && p.city && <span style={{ fontSize: 11, color: T.textLight, paddingRight: 6 }}>{p.city}</span>}
                 </label>
               );
             })}
@@ -691,7 +719,7 @@ function LocationsSettings() {
     api.get("/projects/team-members").then(r => { if (r.success) setStaff(r.data || []); }).catch(()=>{});
     api.get("/library/cities").then(r => { if (r && r.success) setCities((r.data || []).filter(c => Number(c.is_active) !== 0)); }).catch(()=>{});
     api.get("/warehouse/store-projects").then(r => { if (r && r.success) setSiteLinks(r.data || {}); }).catch(()=>{});
-    api.get("/projects").then(r => { if (r && r.success) setProjList((r.data || []).map(p => ({ id: p.id, name: p.name }))); }).catch(()=>{});
+    api.get("/projects").then(r => { if (r && r.success) setProjList((r.data || []).map(p => ({ id: p.id, name: p.name, city: p.city_name || p.city || "" }))); }).catch(()=>{});
   };
   const reloadLinks = () => api.get("/warehouse/store-projects").then(r => { if (r && r.success) setSiteLinks(r.data || {}); }).catch(()=>{});
   useEffect(load, []);
