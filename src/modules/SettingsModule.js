@@ -650,7 +650,7 @@ function LocationsSettings() {
   ];
   // whId = wo stock-side godown jise jagah di ja rahi hai (uska geofence
   // abhi nahi hai). Isse save naya godown nahi banata, purane ko jodta hai.
-  const blank = { id: null, whId: null, kind: "office", label: "", address: "", lat: "", lng: "", radius: 100, incharges: [], city: "" };
+  const blank = { id: null, whId: null, kind: "office", label: "", address: "", lat: "", lng: "", radius: 100, incharges: [], city: "", stock: false };
   const [rows, setRows] = useState([]);
   // City Library — office / store kis city ka (company kharche ki city isi se, 21 Oct 2026)
   const [cities, setCities] = useState([]);
@@ -670,6 +670,13 @@ function LocationsSettings() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [showMap, setShowMap] = useState(false);
+  // Edit ka form usi row ke neeche khulta hai (14 Dec 2026). Pehle wo page ke sabse
+  // neeche tha — Edit dabane par saamne kuch nahi badalta tha, lagta tha button band hai.
+  const editRef = useRef(null);
+  const [okId, setOkId] = useState(null);   // abhi-abhi save hui row — wahin "✓ Saved"
+  useEffect(() => {
+    if ((form.id || form.whId) && editRef.current && editRef.current.scrollIntoView) editRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [form.id, form.whId]);
 
   const load = () => {
     setLoading(true);
@@ -693,6 +700,10 @@ function LocationsSettings() {
   // Chalu store pehle — ek hi location se pehle koi band store bhi juda ho sakta hai.
   const whFor = (g) => whs.find(w => String(w.geofence_id) === String(g.id) && Number(w.is_active) !== 0)
     || whs.find(w => String(w.geofence_id) === String(g.id)) || null;
+  // Is jagah ka CHALU store. Office ka bhi ho sakta hai ("yahan saamaan bhi rehta hai"):
+  // stock aur asset sirf store (wh_warehouses) par chadhte hain, office ki apni
+  // location sirf punch-in ke liye hai — isliye tick par office se ek store judta hai.
+  const storeOf = (g) => { const w = whFor(g); return w && Number(w.is_active) !== 0 ? w : null; };
 
   // Jo godown Settings me kabhi nahi dikhte the: multi-warehouse ke backfill
   // ne purane `location` naamon se ye bana diye the, inka koi geofence nahi
@@ -737,41 +748,45 @@ function LocationsSettings() {
     if (!form.label.trim()) { setMsg("Name required"); return; }
     const lat = parseFloat(form.lat), lng = parseFloat(form.lng);
     if (isNaN(lat) || isNaN(lng)) { setMsg("Valid lat/lng required (or use current location)"); return; }
+    const wantStore = form.kind === "warehouse" || form.stock;
     setBusy(true); setMsg("");
     try {
+      // Office se saamaan ka tick hata — pehle store band karo. Usme abhi stock / asset
+      // ho to server mana karta hai; tab kuch bhi save nahi hota, wajah dikhti hai.
+      const was = form.id ? storeOf({ id: form.id }) : null;
+      if (was && !wantStore) {
+        const c = await api.patch("/warehouse/warehouses/" + was.id, { is_active: 0 }).catch(() => null);
+        if (!c || !c.success) { setMsg((c && c.message) || t("settings.wh_close_failed")); setBusy(false); return; }
+      }
       const body = { project_id: null, kind: form.kind, label: form.label.trim(),
                      address: form.address || null, center_lat: lat, center_lng: lng, radius_m: Number(form.radius) || 100,
                      city_id: form.city ? Number(form.city) : null };
       const r = form.id ? await api.put("/geofences/" + form.id, body) : await api.post("/geofences", body);
-      // Purana godown ko jagah mili — naya godown mat banao, usi ko jod do,
-      // warna wahi stock do godown me bat jaata.
-      if (r.success && form.whId) {
-        await api.patch("/warehouse/warehouses/" + form.whId, {
-          geofence_id: r.data?.id || form.id || null,
-          name: form.label.trim(), address: form.address || null,
-          incharge_user_ids: form.incharges.map(Number),
-          // Purana server sirf ek incharge_user_id samajhta hai — naya list ko hi maanta hai.
-          incharge_user_id: form.incharges.length ? Number(form.incharges[0]) : null,
-        }).catch(()=>{});
-      }
-      // Warehouse hai to uska incharge bhi save karo. Naya warehouse abhi
-      // bana ho to backend ne wh_warehouses row abhi tak nahi jodi —
-      // isliye pehle naam se bana/dhoondh kar incharge lagate hain.
-      if (r.success && form.kind === "warehouse" && !form.whId) {
-        const existing = form.id ? whFor({ id: form.id }) : null;
+      if (!r || !r.success) { setMsg((r && r.message) || "Save failed"); setBusy(false); return; }
+      const geoId = form.id || r.data?.id || null;
+      if (wantStore) {
         const inch = form.incharges.map(Number);
-        if (existing) {
-          await api.patch("/warehouse/warehouses/" + existing.id,
-            { name: form.label.trim(), address: form.address || null, incharge_user_ids: inch, incharge_user_id: inch[0] || null }).catch(()=>{});
-        } else {
-          await api.post("/warehouse/warehouses", {
-            name: form.label.trim(), address: form.address || null,
-            geofence_id: r.data?.id || form.id || null, incharge_user_ids: inch, incharge_user_id: inch[0] || null,
-          }).catch(()=>{});
+        // Purana server sirf ek incharge_user_id samajhta hai — naya list ko hi maanta hai.
+        const sb = { name: form.label.trim(), address: form.address || null, incharge_user_ids: inch, incharge_user_id: inch[0] || null };
+        const old = !form.whId && form.id ? whFor({ id: form.id }) : null;
+        let s;
+        // Purana godown ko jagah mili — naya godown mat banao, usi ko jod do,
+        // warna wahi stock do godown me bat jaata.
+        if (form.whId) s = await api.patch("/warehouse/warehouses/" + form.whId, { ...sb, geofence_id: geoId }).catch(() => null);
+        // Office ka store pehle band kiya tha — wahi dobara chalu (purani history usi me hai).
+        else if (old) s = await api.patch("/warehouse/warehouses/" + old.id, form.kind === "office" && Number(old.is_active) === 0 ? { ...sb, is_active: 1 } : sb).catch(() => null);
+        else s = await api.post("/warehouse/warehouses", { ...sb, geofence_id: geoId }).catch(() => null);
+        if (!s || !s.success) {
+          // Jagah save ho gayi par store nahi — pehle ye chup-chaap nigal liya jaata tha.
+          // id yaad rakho, warna dobara save par doosri location ban jaati.
+          setForm(f => ({ ...f, id: geoId }));
+          setMsg(t("settings.loc_store_failed", { why: (s && s.message) || "Network error" }));
+          load(); setBusy(false); return;
         }
       }
-      if (r.success) { setMsg("✓ Saved"); setForm(blank); load(); setTimeout(()=>setMsg(""), 2500); }
-      else setMsg(r.message || "Save failed");
+      if (form.id || form.whId) { setOkId(geoId); setTimeout(() => setOkId(null), 2500); }
+      else { setMsg("✓ Saved"); setTimeout(()=>setMsg(""), 2500); }
+      setForm(blank); load();
     } catch (e) { setMsg(e.message || "Network error"); }
     setBusy(false);
   };
@@ -783,13 +798,14 @@ function LocationsSettings() {
   // apni incharges list se.
   const inchargeName = (id) => staff.find(u => String(u.id) === String(id))?.name
     || whs.flatMap(w => w.incharges || []).find(i => String(i.user_id) === String(id))?.name || "#" + id;
-  const edit = (g) => setForm({ id: g.id, kind: g.kind || "office", label: g.label || "", address: g.address || "",
+  const edit = (g) => { setMsg(""); setForm({ id: g.id, kind: g.kind || "office", label: g.label || "", address: g.address || "",
                                 lat: String(g.center_lat), lng: String(g.center_lng), radius: g.radius_m || 100,
-                                incharges: inchargeIds(whFor(g)), city: g.city_id ? String(g.city_id) : "" });
+                                incharges: inchargeIds(whFor(g)), city: g.city_id ? String(g.city_id) : "", stock: !!storeOf(g) }); };
   // Stock-side godown ko jagah dena — naam/incharge wahi rehta hai.
-  const editWh = (w) => setForm({ id: null, whId: w.id, kind: "warehouse", label: w.name || "",
+  const editWh = (w) => { setMsg(""); setForm({ id: null, whId: w.id, kind: "warehouse", label: w.name || "",
                                   address: w.address || "", lat: "", lng: "", radius: 100,
-                                  incharges: inchargeIds(w), city: "" });
+                                  incharges: inchargeIds(w), city: "", stock: true }); };
+  const cancelEdit = () => { setForm(blank); setMsg(""); };
 
   // Hataana nahi, band karna — jisme stock ka kaam pada ho use haath nahi lagate.
   // Server bhi yahi rokta hai (409, saath me kya pada hai).
@@ -816,10 +832,86 @@ function LocationsSettings() {
   const L = { fontSize:10, fontWeight:700, color:T.textLight, textTransform:"uppercase", letterSpacing:".4px", display:"block", marginBottom:4 };
   const I = { width:"100%", padding:"8px 10px", borderRadius:7, border:`1.5px solid ${T.border}`, fontSize:12.5, color:T.text, background:"white", outline:"none", boxSizing:"border-box", fontFamily:"inherit" };
 
+  // Form kahan dikhe: jis row ka Edit / "Jagah lagao" daba usi ke neeche, warna sabse neeche (naya add).
+  const formAt = form.whId && orphanWhs.some(w => w.id === form.whId) ? "w" + form.whId
+    : form.id && rows.some(g => g.id === form.id) ? "g" + form.id : "new";
+  const isEdit = !!(form.id || form.whId);
+  const formBox = (
+    <div data-testid="loc-form" style={{ background:T.bg, border:`1px solid ${T.border}`, borderRadius:10, padding:"14px 16px", marginTop: formAt === "new" ? 0 : 6 }}>
+      <div style={{ fontSize:12.5, fontWeight:800, color:T.text, marginBottom:12 }}>{isEdit ? "✏️ Edit Location" : "➕ Add Office / Store"}</div>
+      <div style={{ display:"flex", gap:8, marginBottom:12 }}>
+        {KINDS.map(k => (
+          <button key={k.v} onClick={()=>setForm(f=>({...f,kind:k.v}))}
+            style={{ flex:1, padding:"9px", borderRadius:8, border:`1.5px solid ${form.kind===k.v?k.c:T.border}`, background:form.kind===k.v?k.c+"12":"white", color:form.kind===k.v?k.c:T.textMid, fontSize:12.5, fontWeight:700, cursor:"pointer" }}>
+            {k.label}
+          </button>
+        ))}
+      </div>
+      <div style={{ marginBottom:10 }}><label style={L}>Name *</label><input value={form.label} onChange={e=>setForm(f=>({...f,label:e.target.value}))} placeholder={form.kind==="office"?"e.g. Head Office":"e.g. Main Store"} style={I}/></div>
+      <div style={{ marginBottom:10 }}><label style={L}>Address</label><input value={form.address} onChange={e=>setForm(f=>({...f,address:e.target.value}))} placeholder="Full address" style={I}/></div>
+      <div style={{ marginBottom:10 }}>
+        <label style={L}>{t("settings.loc_city")}</label>
+        <PickSelect value={form.city} onChange={e=>setForm(f=>({...f,city:String(e.target.value||"")}))} style={{...I, cursor:"pointer"}}>
+          <option value="">{t("settings.loc_city_none")}</option>
+          {cities.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? ` · ${c.state}` : ""}</option>)}
+        </PickSelect>
+        <div style={{ fontSize:10.5, color:T.textLight, marginTop:4 }}>{t("settings.loc_city_help")}</div>
+      </div>
+      {form.kind === "office" && (
+        <label style={{ display:"flex", gap:9, alignItems:"flex-start", marginBottom:12, padding:"10px 12px", background:"white", border:`1px solid ${form.stock ? T.amber + "88" : T.border}`, borderRadius:8, cursor:"pointer" }}>
+          <input type="checkbox" data-testid="loc-stock" checked={!!form.stock} onChange={e=>{ const v = e.target.checked; setForm(f=>({...f,stock:v})); }} style={{ marginTop:2 }}/>
+          <span>
+            <span style={{ display:"block", fontSize:12.5, fontWeight:700, color:T.text }}>{t("settings.loc_stock_too")}</span>
+            <span style={{ display:"block", fontSize:10.5, color:T.textLight, marginTop:2 }}>{t("settings.loc_stock_help")}</span>
+          </span>
+        </label>
+      )}
+      {(form.kind === "warehouse" || form.stock) && (
+        <div style={{ marginBottom:10 }}>
+          <label style={L}>{t("settings.wh_incharges_label")}</label>
+          {/* Ek store ke kai incharge — chune hue chips me, naya jodne ko niche picker. */}
+          <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:6 }}>
+            {form.incharges.length === 0 && <span style={{ fontSize:11.5, color:T.textLight }}>{t("settings.wh_incharge_none")}</span>}
+            {form.incharges.map(id => (
+              <span key={id} style={{ display:"inline-flex", alignItems:"center", gap:6, fontSize:12, fontWeight:600, color:T.text, background:"white", border:`1px solid ${T.border}`, borderRadius:12, padding:"3px 4px 3px 10px" }}>
+                {inchargeName(id)}
+                <button type="button" onClick={()=>setForm(f=>({...f,incharges:f.incharges.filter(x=>x!==id)}))} title={t("common.hatao")}
+                  style={{ border:"none", background:"transparent", color:T.textMid, fontSize:14, lineHeight:1, cursor:"pointer", padding:"0 5px" }}>×</button>
+              </span>
+            ))}
+          </div>
+          <PickSelect value="" onChange={e=>{ const v = String(e.target.value); if (v) setForm(f=>({...f,incharges:f.incharges.includes(v)?f.incharges:[...f.incharges,v]})); }} style={{...I, cursor:"pointer"}}>
+            <option value="">{t("settings.wh_incharge_add")}</option>
+            {staff.filter(u => !form.incharges.includes(String(u.id))).map(u => <option key={u.id} value={u.id}>{u.name}{u.role ? ` · ${u.role}` : ""}</option>)}
+          </PickSelect>
+          <div style={{ fontSize:10.5, color:T.textLight, marginTop:4 }}>
+            {t("settings.wh_incharge_help")}
+          </div>
+        </div>
+      )}
+      <div style={{ display:"flex", gap:8, marginBottom:10 }}>
+        <button onClick={useCurrentLoc} style={{ flex:1, padding:"9px", borderRadius:7, background:"white", border:`1.5px solid ${T.blue}`, color:T.blue, fontSize:12.5, fontWeight:700, cursor:"pointer" }}>📍 Current Location</button>
+        <button onClick={()=>setShowMap(true)} style={{ flex:1, padding:"9px", borderRadius:7, background:"white", border:`1.5px solid ${T.green}`, color:T.green, fontSize:12.5, fontWeight:700, cursor:"pointer" }}>🗺️ Pick from Map</button>
+      </div>
+      {showMap && <MapPicker initial={{lat:form.lat, lng:form.lng}} onClose={()=>setShowMap(false)}
+        onPick={({lat,lng})=>{ setForm(f=>({...f,lat:String(lat),lng:String(lng)})); setMsg("✓ Location captured from map"); }}/>}
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
+        <div><label style={L}>Latitude</label><input value={form.lat} onChange={e=>setForm(f=>({...f,lat:e.target.value}))} placeholder="21.25" style={I}/></div>
+        <div><label style={L}>Longitude</label><input value={form.lng} onChange={e=>setForm(f=>({...f,lng:e.target.value}))} placeholder="81.63" style={I}/></div>
+        <div><label style={L}>Radius (m)</label><input type="number" value={form.radius} onChange={e=>setForm(f=>({...f,radius:e.target.value}))} placeholder="100" style={I}/></div>
+      </div>
+      {msg && <div style={{ fontSize:12, fontWeight:600, color:msg.startsWith("✓")?T.green:msg.startsWith("📍")?T.blue:T.amber, marginBottom:10 }}>{msg}</div>}
+      <div style={{ display:"flex", gap:8 }}>
+        {isEdit && <button onClick={cancelEdit} style={{ flex:1, padding:"10px", borderRadius:8, background:"white", border:`1px solid ${T.border}`, color:T.textMid, fontSize:12.5, fontWeight:700, cursor:"pointer" }}>Cancel</button>}
+        <button onClick={save} disabled={busy} style={{ flex:2, padding:"10px", borderRadius:8, background:busy?T.textLight:T.blue, color:"white", border:"none", fontSize:12.5, fontWeight:700, cursor:busy?"not-allowed":"pointer" }}>{busy?"Saving…":(isEdit?"💾 Update Location":"💾 Add Location")}</button>
+      </div>
+    </div>
+  );
+
   return (
     <SectionCard title="Office & Store Locations" desc="Add company offices and stores with geo-location. Mobile punch-in is geofenced to these sites (alongside project locations).">
       {/* Existing list */}
-      {loading ? <div style={{ padding:"14px 0", color:T.textLight, fontSize:12.5 }}>Loading…</div> :
+      {loading && rows.length === 0 && whs.length === 0 ? <div style={{ padding:"14px 0", color:T.textLight, fontSize:12.5 }}>Loading…</div> :
         rows.length === 0 && orphanWhs.length === 0 ? <div style={{ padding:"18px", textAlign:"center", color:T.textLight, fontSize:12.5, background:T.bg, borderRadius:9, marginBottom:16 }}>Koi office/store location nahi — niche se add karo.</div> :
         <div style={{ marginBottom:18 }}>
           {orphanWhs.length > 0 && (
@@ -828,7 +920,8 @@ function LocationsSettings() {
             </div>
           )}
           {orphanWhs.map(w => (
-            <div key={"wh" + w.id} style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 13px", border:`1px solid ${T.amber}55`, borderRadius:9, marginBottom:8, background:"white" }}>
+            <div key={"wh" + w.id} ref={formAt === "w" + w.id ? editRef : null} style={{ marginBottom:8, scrollMarginTop:12 }}>
+            <div style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 13px", border:`1px solid ${T.amber}55`, borderRadius:9, background:"white" }}>
               <span style={{ fontSize:11, fontWeight:700, color:T.amber, background:T.amber+"15", padding:"3px 9px", borderRadius:12, whiteSpace:"nowrap" }}>📦 Store</span>
               <div style={{ flex:1, minWidth:0 }}>
                 {/* "Default" ka nishaan ab nahi dikhate (3 Oct 2026, Prafull): koi
@@ -846,97 +939,47 @@ function LocationsSettings() {
                 </div>
                 <StoreSitesLine wh={w} projects={projList} linked={siteLinks[w.id] || []} onSaved={reloadLinks}/>
               </div>
-              <button onClick={()=>editWh(w)} style={{ padding:"5px 11px", borderRadius:6, background:T.blueSoft, color:T.blue, border:`1px solid ${T.blue}33`, fontSize:11, fontWeight:700, cursor:"pointer" }}>{t("settings.wh_add_location")}</button>
+              <button onClick={()=>(formAt === "w" + w.id ? cancelEdit() : editWh(w))} aria-expanded={formAt === "w" + w.id} style={{ padding:"5px 11px", borderRadius:6, background:T.blueSoft, color:T.blue, border:`1px solid ${T.blue}33`, fontSize:11, fontWeight:700, cursor:"pointer" }}>{t("settings.wh_add_location")}</button>
               <button onClick={()=>closeWh(w)} title={t("settings.wh_close")} style={{ padding:"5px 9px", borderRadius:6, background:T.redSoft, color:T.red, border:`1px solid ${T.red}33`, fontSize:11, fontWeight:700, cursor:"pointer" }}>✕</button>
+            </div>
+            {formAt === "w" + w.id && formBox}
             </div>
           ))}
           {rows.map(g => {
             const k = KINDS.find(x => x.v === g.kind) || KINDS[0];
+            const st = storeOf(g);
+            const open = formAt === "g" + g.id;
             return (
-              <div key={g.id} style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 13px", border:`1px solid ${T.border}`, borderRadius:9, marginBottom:8, background:"white" }}>
+              <div key={g.id} ref={open ? editRef : null} data-testid={"loc-row-" + g.id} style={{ marginBottom:8, scrollMarginTop:12 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 13px", border:`1px solid ${open ? T.blue : T.border}`, borderRadius:9, background:"white" }}>
                 <span style={{ fontSize:11, fontWeight:700, color:k.c, background:k.c+"15", padding:"3px 9px", borderRadius:12, whiteSpace:"nowrap" }}>{k.label}</span>
                 <div style={{ flex:1, minWidth:0 }}>
                   <div style={{ fontSize:13, fontWeight:700, color:T.text }}>{g.label}{g.city_name ? <span style={{ fontSize:11, fontWeight:600, color:T.textMid }}> · {g.city_name}</span> : null}</div>
                   <div style={{ fontSize:11, color:T.textMid, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{g.address || "—"}</div>
                   <div style={{ fontSize:10.5, color:T.textLight, marginTop:1 }}>📍 {Number(g.center_lat).toFixed(5)}, {Number(g.center_lng).toFixed(5)} · {g.radius_m}m</div>
-                  {g.kind === "warehouse" && (
+                  {g.kind !== "warehouse" && st && (
+                    <div data-testid={"loc-stock-" + g.id} style={{ fontSize:10.5, fontWeight:600, color:T.amber, marginTop:2 }}>📦 {t("settings.loc_stock_chip")}</div>
+                  )}
+                  {(g.kind === "warehouse" || st) && (
                     <div style={{ fontSize:10.5, marginTop:2, color: whFor(g)?.incharge_name ? T.textMid : T.amber, fontWeight:600 }}>
                       👤 {whFor(g)?.incharge_name || "Incharge nahi laga — Edit karke lagao"}
                     </div>
                   )}
-                  {g.kind === "warehouse" && whFor(g) && Number(whFor(g).is_active) !== 0 && (
-                    <StoreSitesLine wh={whFor(g)} projects={projList} linked={siteLinks[whFor(g).id] || []} onSaved={reloadLinks}/>
-                  )}
+                  {st && <StoreSitesLine wh={st} projects={projList} linked={siteLinks[st.id] || []} onSaved={reloadLinks}/>}
                 </div>
-                <button onClick={()=>edit(g)} style={{ padding:"5px 11px", borderRadius:6, background:T.blueSoft, color:T.blue, border:`1px solid ${T.blue}33`, fontSize:11, fontWeight:700, cursor:"pointer" }}>Edit</button>
+                {okId === g.id && <span style={{ fontSize:11.5, fontWeight:700, color:T.green }}>✓ Saved</span>}
+                <button onClick={()=>(open ? cancelEdit() : edit(g))} aria-expanded={open} style={{ padding:"5px 11px", borderRadius:6, background:T.blueSoft, color:T.blue, border:`1px solid ${T.blue}33`, fontSize:11, fontWeight:700, cursor:"pointer" }}>Edit</button>
                 <button onClick={()=>del(g)} style={{ padding:"5px 9px", borderRadius:6, background:T.redSoft, color:T.red, border:`1px solid ${T.red}33`, fontSize:11, fontWeight:700, cursor:"pointer" }}>✕</button>
+              </div>
+              {open && formBox}
               </div>
             );
           })}
         </div>
       }
 
-      {/* Add / edit form */}
-      <div style={{ background:T.bg, border:`1px solid ${T.border}`, borderRadius:10, padding:"14px 16px" }}>
-        <div style={{ fontSize:12.5, fontWeight:800, color:T.text, marginBottom:12 }}>{form.id ? "✏️ Edit Location" : "➕ Add Office / Store"}</div>
-        <div style={{ display:"flex", gap:8, marginBottom:12 }}>
-          {KINDS.map(k => (
-            <button key={k.v} onClick={()=>setForm(f=>({...f,kind:k.v}))}
-              style={{ flex:1, padding:"9px", borderRadius:8, border:`1.5px solid ${form.kind===k.v?k.c:T.border}`, background:form.kind===k.v?k.c+"12":"white", color:form.kind===k.v?k.c:T.textMid, fontSize:12.5, fontWeight:700, cursor:"pointer" }}>
-              {k.label}
-            </button>
-          ))}
-        </div>
-        <div style={{ marginBottom:10 }}><label style={L}>Name *</label><input value={form.label} onChange={e=>setForm(f=>({...f,label:e.target.value}))} placeholder={form.kind==="office"?"e.g. Head Office":"e.g. Main Store"} style={I}/></div>
-        <div style={{ marginBottom:10 }}><label style={L}>Address</label><input value={form.address} onChange={e=>setForm(f=>({...f,address:e.target.value}))} placeholder="Full address" style={I}/></div>
-        <div style={{ marginBottom:10 }}>
-          <label style={L}>{t("settings.loc_city")}</label>
-          <PickSelect value={form.city} onChange={e=>setForm(f=>({...f,city:String(e.target.value||"")}))} style={{...I, cursor:"pointer"}}>
-            <option value="">{t("settings.loc_city_none")}</option>
-            {cities.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? ` · ${c.state}` : ""}</option>)}
-          </PickSelect>
-          <div style={{ fontSize:10.5, color:T.textLight, marginTop:4 }}>{t("settings.loc_city_help")}</div>
-        </div>
-        {form.kind === "warehouse" && (
-          <div style={{ marginBottom:10 }}>
-            <label style={L}>{t("settings.wh_incharges_label")}</label>
-            {/* Ek store ke kai incharge — chune hue chips me, naya jodne ko niche picker. */}
-            <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:6 }}>
-              {form.incharges.length === 0 && <span style={{ fontSize:11.5, color:T.textLight }}>{t("settings.wh_incharge_none")}</span>}
-              {form.incharges.map(id => (
-                <span key={id} style={{ display:"inline-flex", alignItems:"center", gap:6, fontSize:12, fontWeight:600, color:T.text, background:"white", border:`1px solid ${T.border}`, borderRadius:12, padding:"3px 4px 3px 10px" }}>
-                  {inchargeName(id)}
-                  <button type="button" onClick={()=>setForm(f=>({...f,incharges:f.incharges.filter(x=>x!==id)}))} title={t("common.hatao")}
-                    style={{ border:"none", background:"transparent", color:T.textMid, fontSize:14, lineHeight:1, cursor:"pointer", padding:"0 5px" }}>×</button>
-                </span>
-              ))}
-            </div>
-            <PickSelect value="" onChange={e=>{ const v = String(e.target.value); if (v) setForm(f=>({...f,incharges:f.incharges.includes(v)?f.incharges:[...f.incharges,v]})); }} style={{...I, cursor:"pointer"}}>
-              <option value="">{t("settings.wh_incharge_add")}</option>
-              {staff.filter(u => !form.incharges.includes(String(u.id))).map(u => <option key={u.id} value={u.id}>{u.name}{u.role ? ` · ${u.role}` : ""}</option>)}
-            </PickSelect>
-            <div style={{ fontSize:10.5, color:T.textLight, marginTop:4 }}>
-              {t("settings.wh_incharge_help")}
-            </div>
-          </div>
-        )}
-        <div style={{ display:"flex", gap:8, marginBottom:10 }}>
-          <button onClick={useCurrentLoc} style={{ flex:1, padding:"9px", borderRadius:7, background:"white", border:`1.5px solid ${T.blue}`, color:T.blue, fontSize:12.5, fontWeight:700, cursor:"pointer" }}>📍 Current Location</button>
-          <button onClick={()=>setShowMap(true)} style={{ flex:1, padding:"9px", borderRadius:7, background:"white", border:`1.5px solid ${T.green}`, color:T.green, fontSize:12.5, fontWeight:700, cursor:"pointer" }}>🗺️ Pick from Map</button>
-        </div>
-        {showMap && <MapPicker initial={{lat:form.lat, lng:form.lng}} onClose={()=>setShowMap(false)}
-          onPick={({lat,lng})=>{ setForm(f=>({...f,lat:String(lat),lng:String(lng)})); setMsg("✓ Location captured from map"); }}/>}
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
-          <div><label style={L}>Latitude</label><input value={form.lat} onChange={e=>setForm(f=>({...f,lat:e.target.value}))} placeholder="21.25" style={I}/></div>
-          <div><label style={L}>Longitude</label><input value={form.lng} onChange={e=>setForm(f=>({...f,lng:e.target.value}))} placeholder="81.63" style={I}/></div>
-          <div><label style={L}>Radius (m)</label><input type="number" value={form.radius} onChange={e=>setForm(f=>({...f,radius:e.target.value}))} placeholder="100" style={I}/></div>
-        </div>
-        {msg && <div style={{ fontSize:12, fontWeight:600, color:msg.startsWith("✓")?T.green:msg.startsWith("📍")?T.blue:T.amber, marginBottom:10 }}>{msg}</div>}
-        <div style={{ display:"flex", gap:8 }}>
-          {form.id && <button onClick={()=>{setForm(blank);setMsg("");}} style={{ flex:1, padding:"10px", borderRadius:8, background:"white", border:`1px solid ${T.border}`, color:T.textMid, fontSize:12.5, fontWeight:700, cursor:"pointer" }}>Cancel</button>}
-          <button onClick={save} disabled={busy} style={{ flex:2, padding:"10px", borderRadius:8, background:busy?T.textLight:T.blue, color:"white", border:"none", fontSize:12.5, fontWeight:700, cursor:busy?"not-allowed":"pointer" }}>{busy?"Saving…":(form.id?"💾 Update Location":"💾 Add Location")}</button>
-        </div>
-      </div>
+      {/* Naya add — edit ka form apni row ke neeche khulta hai */}
+      {formAt === "new" && formBox}
     </SectionCard>
   );
 }
