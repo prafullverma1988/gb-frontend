@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, createContext, useContext } from "react";
 import ExpenseLibrarySection from "./library/ExpenseLibrarySection";
+import TaskTemplateLibrary from "./library/TaskTemplateLibrary";
 import SubconStdRates from "./library/SubconStdRates";
 import MaterialGstUpdate from "./library/MaterialGstUpdate";
 import { GST_SLABS, GST_MAX, gstText, gstLabel } from "../utils/gstRates";
@@ -7584,6 +7585,8 @@ const masterSections = [
   { id: "expense_head",  get label() { return t("master_library.expense_heads"); },       Icon: IcDollar,    Comp: ExpenseHeadSection,       section: null, countKey: "expense_heads", color: T.amber },
   // Har mahine dohrane wale company kharche (21 Oct 2026) — Finance ka hissa, apni file me
   { id: "expense_library", get label() { return t("master_library.expense_library"); }, Icon: IcClipboard, Comp: ExpenseLibrarySection,    section: null, countKey: null, color: T.amber, perm: { base: "Finance" } },
+  // Ready task template — company tick karke chalu karti hai (16 Dec 2026), apni file me
+  { id: "task_templates", get label() { return t("master_library.task_templates"); }, Icon: IcClipboard, Comp: TaskTemplateLibrary,      section: null, countKey: null, color: T.indigo },
 ];
 
 // openAt = Settings ke "Kholo" card se — section ka id

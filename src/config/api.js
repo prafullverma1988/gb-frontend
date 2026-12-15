@@ -324,6 +324,9 @@ api.recordPhotoPresence = async ({ project_id, photo_url, source }) => {
 // ── Project task templates ───────────────────────────────────
 api.taskTemplates = {
   list:  ()                  => api.get("/project-task-templates"),
+  // Library → Task Templates: sab template + `enabled`; aur tick (haq: Library → Edit)
+  listAll: ()                => api.get("/project-task-templates?all=1"),
+  setEnabled: (slug, enabled) => api.put("/project-task-templates/enabled", { slug, enabled }),
   // read-only: template ke kaam (WBS, duration, predecessors, role) — picker me "Kaam dekho"
   items: (slug)              => api.get(`/project-task-templates/${encodeURIComponent(slug)}/items`),
   // body: { template_id, start_date?, selected_groups?, dry_run?, include_boq? }
