@@ -5,7 +5,7 @@ import TaskTemplateLibrary from "./TaskTemplateLibrary";
 import api from "../../config/api";
 import { loadFullPack } from "../../i18n";
 
-jest.mock("../../config/api", () => ({ __esModule: true, default: { taskTemplates: { listAll: jest.fn(), setEnabled: jest.fn(), items: jest.fn() } } }));
+jest.mock("../../config/api", () => ({ __esModule: true, default: { taskTemplates: { listAll: jest.fn(), setEnabled: jest.fn(), items: jest.fn() }, drawingNeeds: { template: jest.fn(), saveTemplate: jest.fn() } } }));
 let mockMayEdit = true;
 jest.mock("../../utils/perms", () => ({ can: () => mockMayEdit }));
 
@@ -90,4 +90,46 @@ test("Kaam dekho — kaam, din aur 'kiske baad' naam se", async () => {
   expect(list).toContain("Excavation +2");
   expect(list).toContain("Optional");
   expect(list).toContain("Site Engineer");
+});
+
+// ── "Drawing tay karo": template ke saath drawing ki list ──────────────────
+const DRAW = (saved) => ({ success: true, data: { template: "house-g-plus-1", saved, items: [
+  { key: "G.F PLAN", title: "G.F PLAN", category: "HOUSE PLAN", drawing_type: "2D PLAN", title_id: 136, ticked: true },
+  { key: "F.F PLAN", title: "F.F PLAN", category: "HOUSE PLAN", drawing_type: "2D PLAN", title_id: 137, ticked: true },
+  { key: "TOWER DETAIL", title: "TOWER DETAIL", category: "civil structure", drawing_type: "2D PLAN", title_id: 163, ticked: false },
+] } });
+
+test("Drawing tay karo: Library ki list tick ke saath khulti hai, save par sirf tick wali jaati hain", async () => {
+  api.drawingNeeds.template.mockResolvedValue(DRAW(false));
+  api.drawingNeeds.saveTemplate.mockResolvedValue({ success: true, data: { template: "house-g-plus-1", saved: true, count: 2 } });
+  await mount();
+  await click(btns(/Drawing tay karo/)[0]);
+  expect(api.drawingNeeds.template).toHaveBeenCalledWith("house-g-plus-1");
+  expect(host.textContent).toContain("2 tick · kul 3");
+  expect(host.textContent).toContain("Abhi tay nahi");
+  expect(tick("G.F PLAN").checked).toBe(true);
+  expect(tick("TOWER DETAIL").checked).toBe(false);
+  await click(tick("F.F PLAN"));
+  await click(tick("TOWER DETAIL"));
+  await click(btns(/Is template ke liye save karo/)[0]);
+  expect(api.drawingNeeds.saveTemplate).toHaveBeenCalledWith("house-g-plus-1", [
+    { title: "G.F PLAN", category: "HOUSE PLAN", drawing_type: "2D PLAN", title_id: 136 },
+    { title: "TOWER DETAIL", category: "civil structure", drawing_type: "2D PLAN", title_id: 163 },
+  ]);
+  expect(host.textContent).toContain("Save ho gaya — 2 drawing is template ke saath judi");
+  expect(host.textContent).toContain("Ye list is template ke saath judi hai");
+});
+
+test("Drawing tay karo: Library → Edit na ho to tick band aur Save nahi", async () => {
+  mockMayEdit = false;
+  api.drawingNeeds.template.mockResolvedValue(DRAW(true));
+  await mount();
+  await click(btns(/Drawing tay karo/)[0]);
+  expect(tick("G.F PLAN").disabled).toBe(true);
+  expect(btns(/Is template ke liye save karo/).length).toBe(0);
+});
+
+test("Drawing tay karo: purane (hardcoded) template par button nahi", async () => {
+  await mount();
+  expect(btns(/Drawing tay karo/).length).toBe(2);   // 3 template me 2 hi system wale
 });

@@ -11,6 +11,7 @@ import { can, canEntry } from "../../utils/perms";
 import { useRoadAccess } from "../road/roadShared";
 import { t } from "../../i18n";
 import DrawingReview from "../../components/DrawingReview";
+import { ProjectNeedCard } from "./DrawingNeed";
 import { currentUser } from "../../utils/perms";
 // DWG / DXF ke saath PDF zaroori (viewer + mark PDF par; server bhi rokta hai).
 const isCadFile = (f) => !!f && /\.(dwg|dxf)$/i.test(f.name || "");
@@ -985,6 +986,13 @@ function TabDesign({ project, isAdmin }) {
           </button>}
         </div>
       </div>
+
+      {/* Zaroori drawing — kaun si chahiye, kaun si aa gayi. Baaki wali par seedha Upload. */}
+      <ProjectNeedCard projectId={projectId} refreshKey={drawings.map(d=>d.id+":"+d.status).join(",")}
+        onUpload={(it)=>{
+          setUForm(f=>({...f, title:it.title, category:it.category||f.category, drawing_type:it.drawing_type||f.drawing_type}));
+          setShowUpload(true);
+        }}/>
 
       {/* Loading */}
       {loading&&<div style={{textAlign:"center",padding:"40px",color:T.t4,fontSize:13}}>{t("design.loading_drawings")}</div>}

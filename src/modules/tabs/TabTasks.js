@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import PickSelect from "../../components/PickSelect";
+import { TemplateNeedSection } from "./DrawingNeed";
 import { UnitPickOrLock, StockConvLine, cardUnitOptions, needsFactor, factorOf } from "../../components/UnitConv";
 import api from "../../config/api";
 import apiCache from "../../utils/apiCache";
@@ -2289,6 +2290,9 @@ function TaskTemplatePickerModal({ projectId, onClose, onApplied }) {
   const [previewing, setPreviewing] = useState(false);
   const [showItems, setShowItems] = useState(false);
   const [items, setItems] = useState(null);         // read-only kaam ki list
+  // "Is project me kaun si drawing chahiye" — section apna save yahan rakhta hai,
+  // Apply ke baad hum use bulate hain taaki template lagte hi list bhi save ho.
+  const needSaveRef = useRef(null);
 
   useEffect(() => {
     api.taskTemplates.list().then(r => {
@@ -2377,6 +2381,9 @@ function TaskTemplatePickerModal({ projectId, onClose, onApplied }) {
       if (isDbTpl) body.selected_groups = groups;
       const r = await api.taskTemplates.apply(projectId, body);
       if (!r.success) throw new Error(r.message || "Apply failed");
+      // Template lag gaya — drawing ki zaroorat bhi save (fail ho to template nahi rukta;
+      // section apni galti khud dikhata hai aur Design tab se dobara ho sakta hai).
+      try { if (needSaveRef.current) await needSaveRef.current(); } catch (_) {}
       setResult(r.data);
       setTimeout(() => onApplied(), 1500);   // show success briefly
     } catch (e) { setError(e.message); }
@@ -2486,6 +2493,9 @@ function TaskTemplatePickerModal({ projectId, onClose, onApplied }) {
                   {preview.touched && <> — {t("tasks.tpl_preview_touched", { reasons: (preview.touched_reasons || []).join(", ") })}</>}
                 </div>
               )}
+
+              {/* Is project me kaun si drawing chahiye — template ke hisaab se pehle se tick */}
+              <TemplateNeedSection projectId={projectId} template={selected} groups={isDbTpl ? groups : undefined} saveRef={needSaveRef} />
 
               {/* Read-only: template ke kaam */}
               {isDbTpl && (

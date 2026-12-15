@@ -333,6 +333,24 @@ api.taskTemplates = {
   apply: (projectId, body)   => api.post(`/project-task-templates/apply/${projectId}`, body),
 };
 
+// ── Zaroori drawing (project ki drawing requirement) ─────────
+// options: tick wali list (Library ke naam; template do to uske tick `suggested`)
+// template / saveTemplate: Library → Task Templates → "Drawing tay karo" (haq: Library → Edit)
+// save: poori list badalti hai (haq: Design → Edit)
+api.drawingNeeds = {
+  options: (projectId, template, groups) => {
+    let q = "/design/needs/options?project_id=" + encodeURIComponent(projectId);
+    if (template) q += "&template=" + encodeURIComponent(template);
+    if (groups !== undefined && groups !== null) q += "&groups=" + encodeURIComponent(groups);
+    return api.get(q);
+  },
+  list:    (projectId)        => api.get("/design/needs?project_id=" + encodeURIComponent(projectId)),
+  save:    (projectId, items) => api.put("/design/needs", { project_id: projectId, items }),
+  summary: ()                 => api.get("/design/needs/summary"),
+  template:     (slug)        => api.get("/design/needs/template?template=" + encodeURIComponent(slug)),
+  saveTemplate: (slug, items) => api.put("/design/needs/template", { template: slug, items }),
+};
+
 // ── Baseline helpers ─────────────────────────────────────────
 api.baseline = {
   status:    (projectId)               => api.get(`/projects/${projectId}/baseline/status`),

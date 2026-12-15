@@ -60,11 +60,93 @@ function TaskList({ slug }) {
   );
 }
 
+// "Drawing tay karo" — is template me kaun si drawing chahiye. Naam Library →
+// Design se. Yahan ki list template ke saath jud jaati hai: project me template
+// load karte waqt yahi drawing pehle se tick aati hain (user tab bhi badal sakta
+// hai). Server: GET / PUT /design/needs/template (haq: Library → Edit).
+function DrawingPick({ slug, mayEdit }) {
+  const [data, setData] = useState(null);
+  const [picked, setPicked] = useState(() => new Set());
+  const [err, setErr] = useState("");
+  const [msg, setMsg] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.drawingNeeds.template(slug)
+      .then((r) => { if (!live) return; if (r && r.success) { setData(r.data); setPicked(new Set(r.data.items.filter((i) => i.ticked).map((i) => i.key))); } else setErr((r && r.message) || t("tlib.fail")); })
+      .catch((e) => { if (live) setErr(e.message || t("tlib.fail")); });
+    return () => { live = false; };
+  }, [slug]);
+  const cats = useMemo(() => {
+    const m = new Map();
+    for (const it of (data && data.items) || []) { const c = it.category || "—"; if (!m.has(c)) m.set(c, []); m.get(c).push(it); }
+    return [...m.entries()];
+  }, [data]);
+  if (err && !data) return <div style={{ padding: 12, fontSize: 12, color: T.red, borderTop: "1px solid " + T.b1 }}>{err}</div>;
+  if (!data) return <div style={{ padding: 12, fontSize: 12, color: T.t4, borderTop: "1px solid " + T.b1 }}>{t("tlib.loading")}</div>;
+  const toggle = (key) => { setMsg(""); setPicked((p) => { const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n; }); };
+  const save = async () => {
+    setSaving(true); setErr(""); setMsg("");
+    try {
+      const items = data.items.filter((i) => picked.has(i.key)).map((i) => ({ title: i.title, category: i.category || null, drawing_type: i.drawing_type || null, title_id: i.title_id || null }));
+      const r = await api.drawingNeeds.saveTemplate(slug, items);
+      if (!r || !r.success) throw new Error((r && r.message) || t("tlib.fail"));
+      setData((d) => ({ ...d, saved: true })); setMsg(t("dneed.lib_saved_ok", { n: r.data.count }));
+    } catch (e) { setErr(e.message || t("tlib.fail")); }
+    setSaving(false);
+  };
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 11.5, fontWeight: 600, color: T.ind, fontFamily: "inherit" };
+  return (
+    <div data-testid={"tlib-draw-" + slug} style={{ borderTop: "1px solid " + T.b1, background: T.surfaceB, padding: "12px 14px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 12.5, fontWeight: 700, color: T.t1 }}>{t("dneed.lib_head")}</div>
+        <span data-testid={"tlib-draw-count-" + slug} style={{ fontSize: 11.5, fontWeight: 700, color: T.ind }}>{t("dneed.n_ticked", { n: picked.size, total: data.items.length })}</span>
+      </div>
+      <div style={{ fontSize: 11.5, color: data.saved ? T.t3 : T.amb, marginTop: 3, lineHeight: 1.45 }}>{data.saved ? t("dneed.lib_hint_saved") : t("dneed.lib_hint_guess")}</div>
+      {data.items.length === 0 ? <div style={{ fontSize: 12, color: T.t3, marginTop: 8 }}>{t("dneed.lib_empty")}</div> : (
+        <>
+          {mayEdit && <div style={{ display: "flex", gap: 14, marginTop: 7 }}>
+            <button type="button" style={link} onClick={() => { setMsg(""); setPicked(new Set(data.items.map((i) => i.key))); }}>{t("dneed.all")}</button>
+            <button type="button" style={link} onClick={() => { setMsg(""); setPicked(new Set()); }}>{t("dneed.none")}</button>
+          </div>}
+          <div style={{ marginTop: 7, maxHeight: 320, overflowY: "auto", border: "1px solid " + T.b1, borderRadius: 8, background: T.surface }}>
+            {cats.map(([cat, rows]) => (
+              <div key={cat}>
+                <div style={{ padding: "5px 12px", fontSize: 10, fontWeight: 700, color: T.t4, textTransform: "uppercase", letterSpacing: "0.4px", borderBottom: "1px solid " + T.b1, background: T.surfaceB }}>{cat} · {rows.filter((r) => picked.has(r.key)).length}/{rows.length}</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1px 14px", padding: "6px 12px" }}>
+                  {rows.map((it) => (
+                    <label key={it.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: picked.has(it.key) ? T.t1 : T.t3, padding: "3px 0", cursor: mayEdit ? "pointer" : "default", minWidth: 0 }}>
+                      <input type="checkbox" aria-label={it.title} checked={picked.has(it.key)} disabled={!mayEdit || saving} onChange={() => toggle(it.key)} style={{ accentColor: T.ind, margin: 0, flexShrink: 0 }} />
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={it.title}>{it.title}</span>
+                      {it.gone ? <span style={{ fontSize: 10, color: T.amb, flexShrink: 0 }}>({t("dneed.lib_gone")})</span> : null}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          {mayEdit && (
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+              <button type="button" onClick={save} disabled={saving}
+                style={{ padding: "7px 14px", borderRadius: 7, border: "none", background: saving ? T.b2 : T.ind, color: "white", fontSize: 12, fontWeight: 700, cursor: saving ? "not-allowed" : "pointer", fontFamily: "inherit" }}>
+                {saving ? t("dneed.saving") : t("dneed.lib_save")}
+              </button>
+              {msg && <span data-testid={"tlib-draw-msg-" + slug} style={{ fontSize: 12, color: T.grn, fontWeight: 600 }}>{msg}</span>}
+              {err && <span style={{ fontSize: 12, color: T.red }}>{err}</span>}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function TaskTemplateLibrary() {
   const [list, setList] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState({});
   const [open, setOpen] = useState(null);
+  const [openDraw, setOpenDraw] = useState(null);
   const mayEdit = can("Library", "edit");
 
   useEffect(() => {
@@ -129,12 +211,19 @@ export default function TaskTemplateLibrary() {
                     </div>
                   </div>
                   {tpl.is_system !== undefined && (
-                    <button type="button" onClick={() => setOpen(open === tpl.id ? null : tpl.id)}
+                    <button type="button" onClick={() => { setOpenDraw(openDraw === tpl.id ? null : tpl.id); setOpen(null); }}
+                      style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid " + (openDraw === tpl.id ? T.ind : T.b2), background: T.surface, color: openDraw === tpl.id ? T.ind : T.t2, fontSize: 12, fontWeight: 600, cursor: "pointer", flexShrink: 0, fontFamily: "inherit" }}>
+                      {openDraw === tpl.id ? t("dneed.lib_hide") : t("dneed.lib_btn")}
+                    </button>
+                  )}
+                  {tpl.is_system !== undefined && (
+                    <button type="button" onClick={() => { setOpen(open === tpl.id ? null : tpl.id); setOpenDraw(null); }}
                       style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid " + T.b2, background: T.surface, color: T.t2, fontSize: 12, fontWeight: 600, cursor: "pointer", flexShrink: 0, fontFamily: "inherit" }}>
                       {open === tpl.id ? t("tlib.hide") : t("tlib.view")}
                     </button>
                   )}
                 </div>
+                {openDraw === tpl.id && <DrawingPick slug={tpl.id} mayEdit={mayEdit} />}
                 {open === tpl.id && <TaskList slug={tpl.id} />}
               </div>
             ))}

@@ -13,6 +13,7 @@ import { t } from "../i18n";
 import { companyName } from "../utils/companyName";
 import { cld } from "../utils/cloudinary";
 import DrawingReview from "../components/DrawingReview";
+import DesignNeedsTab from "./DesignNeedsTab";
 import { currentUser } from "../utils/perms";
 
 // Drawing ka status badalna = approval ka faisla. Server ise
@@ -1487,6 +1488,9 @@ export default function DesignModule() {
 
   const TABS = [
     {id:"drawings",     label:t("design.all_drawings"),   Icon:IcDraw,   count:drawings.length,         badge:drawings.length>0?"blue":null},
+    // Har project: kitni drawing chahiye, kitni aa gayi, kaun si baaki (Zaroori drawing).
+    // Doosre number par — taaki chhoti screen par bhi hamesha saamne dikhe.
+    {id:"needs",        label:t("dneed.tab"),             Icon:IcDraw,   count:null,                    badge:null},
     {id:"site_req",     label:t("design.site_drawings_2"),  Icon:IcReq,    count:siteOpenCt,              badge:siteOpenCt>0?"amber":null},
     {id:"house_req",    label:t("design.house_plans_2"),    Icon:IcReq,    count:houseOpenCt,             badge:houseOpenCt>0?"amber":null},
     {id:"revision",     label:t("design.revision_queue"), Icon:IcRevise, count:revisionCt,              badge:revisionCt>0?"amber":null},
@@ -1556,6 +1560,8 @@ export default function DesignModule() {
         {activeTab==="approval"   && <ApprovalTab/>}
         {activeTab==="history"   && <HistoryTab/>}
         {activeTab==="duedate"   && <DueDatesTab/>}
+        {activeTab==="needs"     && <DesignNeedsTab refreshKey={drawings.length}
+          onUpload={(p,it)=>{setUploadPrefill({project_id:p.project_id,title:it.title,category:it.category||"",drawing_type:it.drawing_type||"2D",note:""});setShowUpload(true);}}/>}
       </div>
 
       {/* Modals */}
