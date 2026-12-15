@@ -5,6 +5,7 @@ import { T } from "../shared/tokens";
 import { t } from "../../i18n";
 import { cld } from "../../utils/cloudinary";
 import { canEntry, currentUser } from "../../utils/perms";
+import { openAgreementDoc } from "./ProjectAgreement";
 
 /* ────────────────────────────────────────────────────────────────────
    FILES — construction site ka kaagaz-ghar
@@ -82,7 +83,7 @@ export default function TabProjectFiles({ projectId }) {
 
   const load = useCallback(() => {
     setErr("");
-    api.get(`/projects/${projectId}/file-hub${arch ? "?archived=1" : ""}`)
+    api.get(`/projects/${projectId}/file-hub${arch ? "?archived=1" : "?agreement=1"}`)
       .then((r) => setHub(r?.success ? r.data : { documents: [], photos: [], issue_photos: [], cats: [] }))
       .catch(() => setHub({ documents: [], photos: [], issue_photos: [], cats: [] }));
   }, [projectId, arch]);
@@ -105,7 +106,8 @@ export default function TabProjectFiles({ projectId }) {
   // Roles & Access (5 Oct 2026) — server tay karta hai: hub.can_remove = Files →
   // Delete (kisi ki bhi file/photo), item.can_remove = apni aaj ki daali (Files Entry).
   // Design ki drawing (source "design", 27 Oct 2026) Design module ki hai — yahan se nahi hatti.
-  const canRemove = (item) => item?.source !== "design" && (!!hub?.can_remove || !!item?.can_remove);
+  // Agreement (CRM ka quotation / amendment, 15 Dec 2026) bhi apne aap wali entry — hatana / badalna CRM me.
+  const canRemove = (item) => item?.source !== "design" && item?.source !== "agreement" && (!!hub?.can_remove || !!item?.can_remove);
   const canUpload = canEntry("Files");
   // Jagah / tag badalna: Files Edit, ya apni daali file. Task / issue ki photo nahi.
   const me = currentUser();
@@ -312,7 +314,8 @@ export default function TabProjectFiles({ projectId }) {
           ) : (
             <DocList items={shownDocs} arch={arch} canRemove={canRemove} busy={busy}
               onRemove={remove} onRestore={restore} folderOf={(d) => folderById(d.folder_id)} inFolder={!!selFolder}
-              canMove={canMove} onMove={(d) => setMv({ item: d, kind: "document", folder: String(d.folder_id || ""), tags: (d.tags || []).join(", ") })} />
+              canMove={canMove} onMove={(d) => setMv({ item: d, kind: "document", folder: String(d.folder_id || ""), tags: (d.tags || []).join(", ") })}
+              onOpenAgreement={(d) => openAgreementDoc(projectId, d)} />
           )}
         </div>
       </div>
@@ -403,7 +406,7 @@ const TagLine = ({ tags }) => (tags && tags.length ? (
 ) : null);
 
 /* ── documents ki list ── */
-function DocList({ items, arch, canRemove, busy, onRemove, onRestore, folderOf, inFolder, canMove, onMove }) {
+function DocList({ items, arch, canRemove, busy, onRemove, onRestore, folderOf, inFolder, canMove, onMove, onOpenAgreement }) {
   if (!items.length) {
     return <div style={{ padding: "34px 16px", textAlign: "center", color: T.t4, fontSize: 12 }}>
       {arch ? t("project_files.archive_khali_hai") : inFolder ? t("project_files.folder_me_abhi_kuch_nahi") : t("project_files.yahan_abhi_koi_document_nahi_upar")}
@@ -425,7 +428,7 @@ function DocList({ items, arch, canRemove, busy, onRemove, onRestore, folderOf, 
             padding: "8px 14px", borderBottom: `1px solid ${T.b1}`, fontSize: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
               <span style={{ fontSize: 8.5, fontWeight: 800, color: T.t3, background: T.sltL, border: `1px solid ${T.b1}`,
-                borderRadius: 4, padding: "2px 4px", minWidth: 30, textAlign: "center" }}>{extOf(f.url)}</span>
+                borderRadius: 4, padding: "2px 4px", minWidth: 30, textAlign: "center" }}>{f.source === "agreement" ? "PDF" : extOf(f.url)}</span>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600, color: T.t1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {f.title || f.category_label}
@@ -433,6 +436,11 @@ function DocList({ items, arch, canRemove, busy, onRemove, onRestore, folderOf, 
                 {f.source === "design" && (
                   <span style={{ fontSize: 9, fontWeight: 700, color: "#2563EB", background: "#EFF6FF", borderRadius: 10, padding: "0 6px" }}>
                     {t("project_files.design_se")}{f.design_status ? " · " + f.design_status : ""}
+                  </span>
+                )}
+                {f.source === "agreement" && (
+                  <span data-testid="pf-agreement-badge" style={{ fontSize: 9, fontWeight: 700, color: "#4B45C4", background: "#F1F0FF", borderRadius: 10, padding: "0 6px" }}>
+                    {t("project_files.crm_agreement")}
                   </span>
                 )}
                 <TagLine tags={f.tags} />
@@ -444,7 +452,11 @@ function DocList({ items, arch, canRemove, busy, onRemove, onRestore, folderOf, 
               {f.by || "—"}<br />{dt(f.created_at)}
             </span>
             <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
-              <a href={f.url} target="_blank" rel="noreferrer" style={miniBtn(T.blu, T.bluL, T.bluM)}>{t("machinery.kholo")}</a>
+              {f.source === "agreement" ? (
+                <button type="button" onClick={() => onOpenAgreement && onOpenAgreement(f)} style={{ ...miniBtn(T.blu, T.bluL, T.bluM), cursor: "pointer" }}>{t("machinery.kholo")}</button>
+              ) : (
+                <a href={f.url} target="_blank" rel="noreferrer" style={miniBtn(T.blu, T.bluL, T.bluM)}>{t("machinery.kholo")}</a>
+              )}
               {canMove(f) && (
                 <button onClick={() => onMove(f)} title={t("project_files.jagah_badlo")} style={{ ...miniBtn(T.t2, T.surface, T.b1), cursor: "pointer" }}>📁</button>
               )}

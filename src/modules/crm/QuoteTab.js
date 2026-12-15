@@ -143,9 +143,11 @@ export default function QuoteTab({ lead, onOpenProject, onLeadConverted }) {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                     <b style={{ fontSize: 13.5, color: T.t1, overflowWrap: "anywhere" }}>{q.quote_no}</b>
-                    {Number(q.rev_no) > 0 ? <span style={chip(T.sltL, T.slt)}>{t("sales_quote_ui.rev_n", { n: q.rev_no })}</span> : null}
+                    {q.amend_no ? <span style={chip("#F1F0FF", "#4B45C4", "#C7C4F2")}>{t(q.amend_status === "draft" ? "sales_quote_ui.ag_chip_draft" : "sales_quote_ui.ag_chip", { n: q.amend_no })}</span>
+                      : Number(q.rev_no) > 0 ? <span style={chip(T.sltL, T.slt)}>{t("sales_quote_ui.rev_n", { n: q.rev_no })}</span> : null}
                     <QStatusChip status={q.status} />
                     {q.estimate_id ? <span style={chip(T.grnL, T.grn, T.grnM)}>🧾 {t("sales_quote_ui.chip_estimate")}</span> : null}
+                    {q.project_id && q.status === "accepted" ? <span style={chip("#F1F0FF", "#4B45C4", "#C7C4F2")}>📎 {t("sales_quote_ui.ag_chip_project")}</span> : null}
                   </div>
                   <div style={{ fontSize: 12, color: T.t2, marginTop: 3, overflowWrap: "anywhere" }}>{(q.package_name || "—") + " · " + scopeLabel(q.scope)}</div>
                   <div style={{ fontSize: 11, color: T.t4, marginTop: 2 }}>{fmtD(q.accepted_at || q.sent_at || q.updated_at)}</div>

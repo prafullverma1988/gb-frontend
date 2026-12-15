@@ -726,6 +726,8 @@ function LeadDetailDrawer({lead,allLeads,onClose,onUpdate,onWhatsApp,initialTab,
   const cancelConvert = () => { if (!convertSaving) setConvertOpen(false); };
   // Client ke saath final hua estimate + payment schedule hi project me jaata hai (Package Quote)
   const canMakeEstimate = finalQuote?.source === "package" && !finalQuote.used && finalQuotes.canEstimate;
+  // Pehle se bana project (15 Dec 2026): final quote bhi saath jaata hai (project ka Agreement); Draft / Sent par tick zaroori
+  const cvFqBlocked = convertForm.mode === "existing" && (finalQuotes.busy || (!!finalQuote && finalQuote.status !== "accepted" && !finalAccept));
   const confirmConvertWithProject = async () => {
     const existing = convertForm.mode === "existing";
     if (existing ? !convertForm.existing_project_id : !convertForm.project_name?.trim()) return;
@@ -739,7 +741,7 @@ function LeadDetailDrawer({lead,allLeads,onClose,onUpdate,onWhatsApp,initialTab,
         start_date:   convertForm.start_date || null,
         end_date:     convertForm.end_date || null,
       };
-      if (!existing && finalQuote) body.final_quote = { source: finalQuote.source, id: finalQuote.id, total: finalQuote.total, ...(finalQuote.status !== "accepted" ? { accept: finalAccept } : {}) };
+      if (finalQuote) body.final_quote = { source: finalQuote.source, id: finalQuote.id, total: finalQuote.total, ...(finalQuote.status !== "accepted" ? { accept: finalAccept } : {}) };
       else if (!existing) body.boq_value = Number(convertForm.boq_value) || 0;
       if (!existing && canMakeEstimate) body.make_estimate = true;
       const r = await api.post("/crm/leads/" + lead.id + "/convert-to-project", body);
@@ -1579,6 +1581,15 @@ function LeadDetailDrawer({lead,allLeads,onClose,onUpdate,onWhatsApp,initialTab,
                       {convertProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </PickSelect>
                     <div style={{fontSize:10.5,color:"#64748B",marginTop:4}}>{t("crm.cv_existing_hint")}</div>
+                    {/* Final quote → is project ka Agreement (estimate yahan nahi banta — project me pehle se ho sakta hai) */}
+                    {finalQuotes.busy ? <div style={{fontSize:12,color:T.t3,padding:"10px 0"}}>{t("crm.fq_loading")}</div>
+                      : !finalQuotes.failed && finalQuotes.quotes.length ? (
+                      <div style={{marginTop:12}} data-testid="cv-existing-quote">
+                        <ConvertFinalQuote quotes={finalQuotes.quotes} canAccept={finalQuotes.canAccept} selected={finalQuote} accept={finalAccept} budget={lead.budget}
+                          onSelect={q=>{setFinalQuote(q);setFinalAccept(false);}} onAccept={setFinalAccept}/>
+                        <div style={{fontSize:10.5,color:"#64748B",marginTop:4}}>{t("crm.cv_existing_quote_hint")}</div>
+                      </div>
+                    ) : null}
                   </div>
                 ):finalQuotes.busy?(
                   <div style={{fontSize:12,color:T.t3,padding:"10px 0"}}>{t("crm.fq_loading")}</div>
@@ -1674,11 +1685,11 @@ function LeadDetailDrawer({lead,allLeads,onClose,onUpdate,onWhatsApp,initialTab,
                     </button>;
                   })():(
                   <button onClick={confirmConvertWithProject} data-testid="cv-go"
-                    disabled={convertSaving || (convertForm.mode==="existing" ? !convertForm.existing_project_id : !convertForm.project_name?.trim())}
+                    disabled={convertSaving || (convertForm.mode==="existing" ? (!convertForm.existing_project_id || cvFqBlocked) : !convertForm.project_name?.trim())}
                     style={{flex:2,padding:"9px",borderRadius:7,
-                            background:(convertSaving||(convertForm.mode==="existing"?!convertForm.existing_project_id:!convertForm.project_name?.trim()))?"#9CA3AF":"#10B981",
+                            background:(convertSaving||(convertForm.mode==="existing"?(!convertForm.existing_project_id||cvFqBlocked):!convertForm.project_name?.trim()))?"#9CA3AF":"#10B981",
                             color:"white",border:"none",fontSize:12.5,fontWeight:700,
-                            cursor:(convertSaving||(convertForm.mode==="existing"?!convertForm.existing_project_id:!convertForm.project_name?.trim()))?"not-allowed":"pointer"}}>
+                            cursor:(convertSaving||(convertForm.mode==="existing"?(!convertForm.existing_project_id||cvFqBlocked):!convertForm.project_name?.trim()))?"not-allowed":"pointer"}}>
                     {convertSaving ? t("common.creating") : convertForm.mode==="existing" ? t("crm.cv_link_btn") : t("crm.create_project_convert")}
                   </button>
                   )}

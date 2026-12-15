@@ -21,6 +21,7 @@ import AmendDiffView, { AmendTotals, BoqTotalBar, boqTotals, diffFromApplied, di
 import { groupWorks, expandWork } from "./boqWorks";
 import { useDefaultGst } from "../../utils/defaultGst";
 import UnitSelect, { DEFAULT_UNIT, isLumpUnit, withUnit } from "../crm/EstimateUnit";
+import { EstimateAmendNotice } from "./ProjectAgreement";
 
 function TabEstimate({ project }) {
   // Roles & Access (5 Oct 2026) — har button usi Estimate tick se jo server
@@ -1597,6 +1598,8 @@ function TabEstimate({ project }) {
 
       {/* RIGHT — Detail */}
       <div style={{flex:1,overflow:"hidden",display:"flex",flexDirection:"column"}}>
+        {/* Quotation ka Amendment hua → estimate apne aap nahi badalta; yahan "dekh lo" (15 Dec 2026) */}
+        <EstimateAmendNotice pid={project?.id}/>
         {!selEst && (
           <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100%",color:T.t4,flexDirection:"column",gap:8}}>
             <svg width={36} height={36} viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" strokeWidth={1.5}><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>

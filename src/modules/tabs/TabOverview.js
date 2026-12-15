@@ -7,6 +7,7 @@ import { canSeeFinancials, can, canAny, canEntry } from "../../utils/perms";
 import { todayISO } from "../../utils/today";
 import { cld } from "../../utils/cloudinary";
 import ProjectDashboard from "./ProjectDashboard";
+import { AgreementCard } from "./ProjectAgreement";
 
 /* ────────────────────────────────────────────────────────────────────
    Project Overview — mirrors the company dashboard's depth at the
@@ -280,6 +281,9 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
           </button>
         )}
       </div>
+
+      {/* Agreement — client ke saath kya tay hua (CRM ka quotation, 15 Dec 2026). Juda quote na ho to kuch nahi. */}
+      <AgreementCard pid={proj?.id}/>
 
       {/* ══════════════════ OPERATIONS & TEAM ══════════════════ */}
       {view==="operations" && (<>

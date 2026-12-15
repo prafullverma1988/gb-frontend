@@ -10,7 +10,10 @@
 // PDF, Send (jam jaata hai), Share, Revision, Accept, Lost, Delete (draft),
 // Estimate banao (accept ke baad — lead ka project, warna lead → project).
 // Sent / Accepted = sirf padhna. Number server ke `computed` se.
-// Server: gb-backend routes/sales-quotes.js, routes/sales-quotes-ai.js.
+// 15 Dec 2026: "Is client ke badlaav" (+ Admin "Package me bhi lagao"), "Project ka
+// agreement banao", Accepted par Revision ki jagah "Amendment banao" (…/A1 draft copy →
+// "Client ne maan liya" se lagti hai) — crm/QuoteAgreement.js.
+// Server: gb-backend routes/sales-quotes.js, routes/sales-quotes-ai.js, routes/sales-quote-agreement.js.
 // ════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../../config/api";
@@ -25,6 +28,7 @@ import QuoteLines from "./QuoteLines";
 import QuoteSchedule from "./QuoteSchedule";
 import QuoteDocPanel from "./QuoteDocPanel";
 import QuoteShare from "./QuoteShare";
+import { useQuoteChanges, ClientChangesCard, AgreementSheet, AmendDraftPanel, AmendmentsCard } from "./QuoteAgreement";
 
 const fromQ = (q) => ({ header: { ...(q.header || {}) }, scope: q.scope, lines: q.lines || {}, schedule: q.schedule || {}, content: q.content });
 const sameHeader = (a, b) => JSON.stringify(normHeader(a)) === JSON.stringify(normHeader(b));
@@ -130,7 +134,7 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
   const [badLines, setBadLines] = useState(() => new Set());
   const [badSched, setBadSched] = useState(() => new Set());
   const [lh, setLh] = useState(null);
-  const [panel, setPanel] = useState(null);     // share | convert
+  const [panel, setPanel] = useState(null);     // share | convert | agreement
   const [est, setEst] = useState(null);         // { id, no }
 
   const load = useCallback(async () => {
@@ -173,6 +177,7 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
     for (const g of (d && d.content && d.content.rate_schedule && d.content.rate_schedule.groups) || []) for (const r of g.rows || []) m[g.key + "." + r.key] = r.description;
     return m;
   }, [d]);
+  const [chg, reloadChg] = useQuoteChanges(q);
 
   if (err && !q) {
     return (
@@ -189,6 +194,8 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
   const canEst = can("Estimate", "create");
   const isDraft = q.status === "draft";
   const editable = isDraft && canEdit;
+  const am = q.amendment || null;                    // ye copy kisi agreement ka Amendment (A1…) hai
+  const isAmendDraft = !!(am && am.status === "draft");
   const lead = { ...(leadProp || {}), ...(q.lead || {}) };
   const phone = lead.phone || "";
   const builtupSum = Math.round((comp.rows || []).filter((r) => r.kind === "package" && r.qty).reduce((s, r) => s + Number(r.qty), 0) * 100) / 100;
@@ -245,11 +252,22 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
     else window.toast?.error?.((r && r.message) || t("sales_quote_ui.save_failed"));
   };
   const remove = async () => {
-    if (!(await ask(t("sales_quote_ui.confirm_delete", { no: q.quote_no })))) return;
+    if (!(await ask(t(isAmendDraft ? "sales_quote_ui.ag_confirm_cancel" : "sales_quote_ui.confirm_delete", { no: q.quote_no, n: am && am.amend_no })))) return;
     const r = await api.del(`${QBASE}/${q.id}`);
     if (r && r.success) { window.toast?.success?.(t("sales_quote_ui.deleted")); onChanged && onChanged(); onClose(); }
     else window.toast?.error?.((r && r.message) || t("sales_quote_ui.save_failed"));
   };
+  // Accept ke baad badlaav: Amendment ki draft copy (ya khuli hui kholo)
+  const amend = async () => {
+    if (q.open_amendment) { onOpenQuote && onOpenQuote(q.open_amendment.quote_id); return; }
+    if (!(await ask(t("sales_quote_ui.ag_amend_ask", { no: q.quote_no })))) return;
+    setAct("amend");
+    const r = await api.post(`${QBASE}/${q.id}/amend`, {});
+    setAct("");
+    if (r && r.success && r.data) { window.toast?.success?.(t("sales_quote_ui.ag_amend_made", { no: r.data.quote_no })); onChanged && onChanged(); onOpenQuote && onOpenQuote(r.data.id); }
+    else window.toast?.error?.((r && r.message) || t("sales_quote_ui.save_failed"));
+  };
+  const afterServer = (data) => { merge(data); setPanel(null); reloadChg(); onChanged && onChanged(); };
   const pdf = async () => {
     if (dirty) { window.toast?.warning?.(t("sales_quote_ui.pdf_save_first")); setNotice(t("sales_quote_ui.pdf_save_first")); return; }
     setAct("pdf");
@@ -304,18 +322,22 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
     </button>
   );
   B("pdf", "📄 " + t("sales_quote_ui.pdf"), "plain", pdf);
-  if (editable) B("send", "📤 " + t("sales_quote_ui.send"), "green", () => status("send", "sales_quote_ui.confirm_send", "sales_quote_ui.sent_ok"));
+  if (editable && !isAmendDraft) B("send", "📤 " + t("sales_quote_ui.send"), "green", () => status("send", "sales_quote_ui.confirm_send", "sales_quote_ui.sent_ok"));
   if (["sent", "accepted"].includes(q.status)) B("share", "🔗 " + t("sales_quote_ui.share"), "wa", () => setPanel("share"));
   if (q.status === "sent" && canAccept) B("accept", "✓ " + t("sales_quote_ui.accept"), "green", () => status("accept", "sales_quote_ui.confirm_accept", "sales_quote_ui.accepted_ok"));
   if (q.status === "accepted" && !q.estimate_id && canEst) B("estimate", "🧾 " + t("sales_quote_ui.make_estimate"), "primary", estimate);
   if (q.status === "accepted" && q.estimate_id && q.project_id && onOpenProject) B("project", "↗ " + t("sales_quote_ui.open_project"), "soft", () => onOpenProject(q.project_id, "estimate"));
-  if (!isDraft && canEdit) B("revise", "↻ " + t("sales_quote_ui.revise"), "soft", revise);
-  if ((isDraft || q.status === "sent") && canEdit) B("lost", t("sales_quote_ui.mark_lost"), "plain", () => status("lost", "sales_quote_ui.confirm_lost", "sales_quote_ui.lost_ok"));
+  // Lead ka project hai par quote us se juda nahi → project ka Agreement (estimate pehle se ho to wahi)
+  const canAgree = ["draft", "sent", "accepted"].includes(q.status) && !isAmendDraft && !q.project_id && !!lead.converted_project_id && canAccept && comp.total > 0;
+  if (canAgree) B("agreement", "📎 " + t("sales_quote_ui.ag_make_open"), "soft", () => setPanel("agreement"));
+  if (["sent", "lost"].includes(q.status) && canEdit) B("revise", "↻ " + t("sales_quote_ui.revise"), "soft", revise);
+  if (q.status === "accepted" && canEdit) B("amend", q.open_amendment ? "✎ " + t("sales_quote_ui.ag_open_amend", { n: q.open_amendment.amend_no }) : "＋ " + t("sales_quote_ui.ag_amend_btn"), "soft", amend);
+  if ((isDraft || q.status === "sent") && canEdit && !isAmendDraft) B("lost", t("sales_quote_ui.mark_lost"), "plain", () => status("lost", "sales_quote_ui.confirm_lost", "sales_quote_ui.lost_ok"));
   if (editable) B("delete", "🗑 " + t("sales_quote_ui.delete"), "danger", remove);
 
   const lockMsg = q.status === "sent" ? t("sales_quote_ui.locked_sent", { at: fmtDT(q.sent_at) })
     : q.status === "accepted" ? t("sales_quote_ui.locked_accepted", { at: fmtDT(q.accepted_at) })
-    : q.status === "lost" ? t("sales_quote_ui.locked_lost") : !canEdit ? t("sales_quote_ui.no_edit_perm") : "";
+    : q.status === "lost" ? t("sales_quote_ui.locked_lost") : q.status === "superseded" ? t("sales_quote_ui.ag_locked_superseded") : !canEdit ? t("sales_quote_ui.no_edit_perm") : "";
   const pkg = q.package || {};
 
   return (
@@ -325,7 +347,8 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
           <div style={{ flex: "1 1 150px", minWidth: 0 }}>
             <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
               <b style={{ fontSize: 15, color: T.t1, overflowWrap: "anywhere" }} data-testid="qt-no">{q.quote_no}</b>
-              {revLabel(q) ? <span style={chip(T.sltL, T.slt)}>{t("sales_quote_ui.rev_n", { n: q.rev_no })}</span> : null}
+              {am ? <span data-testid="qt-amend-chip" style={chip("#F1F0FF", "#4B45C4", "#C7C4F2")}>{t("sales_quote_ui.ag_chip", { n: am.amend_no })}</span>
+                : revLabel(q) ? <span style={chip(T.sltL, T.slt)}>{t("sales_quote_ui.rev_n", { n: q.rev_no })}</span> : null}
               <QStatusChip status={q.status} />
               {dirty ? <span data-testid="qt-unsaved" style={chip("#FFF7ED", "#C2410C", "#FDBA74")}>● {t("sales_quote_ui.unsaved")}</span> : null}
             </div>
@@ -350,6 +373,16 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
           🔒 {lockMsg}
         </div>
       ) : null}
+      {q.project_id && q.project && ["accepted", "superseded"].includes(q.status) ? (
+        <div data-testid="qt-agreement" style={{ background: "#F1F0FF", border: "1px solid #C7C4F2", borderRadius: 12, padding: "10px 12px", marginBottom: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 200px", fontSize: 13, color: "#4B45C4", fontWeight: 700, lineHeight: 1.45 }}>
+            📎 {t(q.status === "accepted" ? "sales_quote_ui.ag_linked" : "sales_quote_ui.ag_linked_old", { name: q.project.name })}
+            <div style={{ fontSize: 11.5, color: T.t3, fontWeight: 400 }}>{t("sales_quote_ui.ag_linked_hint")}</div>
+          </div>
+          {onOpenProject ? <button type="button" onClick={() => onOpenProject(q.project_id, "overview")} style={btn("soft")}>↗ {t("sales_quote_ui.open_project")}</button> : null}
+        </div>
+      ) : null}
+      {isAmendDraft ? <AmendDraftPanel q={q} data={chg} dirty={dirty} canAccept={canAccept} onConfirmed={afterServer} /> : null}
       {q.estimate_id ? (
         <div data-testid="qt-estimate" style={{ background: T.grnL, border: "1px solid " + T.grnM, borderRadius: 12, padding: "10px 12px", marginBottom: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 200px", fontSize: 13, color: T.grn, fontWeight: 700, lineHeight: 1.45 }}>
@@ -366,6 +399,8 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
         badKeys={badLines} total={comp.total} preview={dirtyNums} baseDesc={baseDesc} />
       <QuoteSchedule quoteId={q.id} rows={comp.rows} schedule={d.schedule} onSchedule={(s) => { set({ schedule: s }); setBadSched(new Set()); }} editable={editable} canEdit={canEdit}
         badKeys={badSched} preview={dirtyNums} scope={d.scope} />
+      <ClientChangesCard q={q} data={chg} dirty={dirty} onReload={async () => { await load(); reloadChg(); onChanged && onChanged(); }} />
+      <AmendmentsCard q={q} />
       <QuoteDocPanel quoteId={q.id} content={d.content} letterhead={lh} editable={editable} dirty={dirty}
         fill={{ header: { ...normHeader(d.header), quotation_no: q.quote_no }, scope: d.scope, computed: comp }}
         onContent={(c) => set({ content: c })} onReload={async () => { await load(); onChanged && onChanged(); }} />
@@ -375,6 +410,7 @@ export default function QuoteEditor({ quoteId, lead: leadProp, onClose, onChange
 
       {panel === "share" ? <QuoteShare quote={q} phone={phone} onClose={() => setPanel(null)} /> : null}
       {panel === "convert" ? <ConvertSheet lead={lead} quote={q} onClose={() => setPanel(null)} onDone={afterConvert} /> : null}
+      {panel === "agreement" ? <AgreementSheet q={q} onClose={() => setPanel(null)} onDone={afterServer} /> : null}
     </Shell>
   );
 }
