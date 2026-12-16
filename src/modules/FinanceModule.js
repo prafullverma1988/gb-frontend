@@ -3162,6 +3162,17 @@ function CreateTransactionModal({type,onClose,preParty,dbParties,dbAccounts,dbPr
               {prefillGRN&&<div style={{padding:"7px 12px",background:T.grnL,borderBottom:"1px solid "+T.grnM,fontSize:11.5,color:T.grn,display:"flex",gap:6,alignItems:"center"}}>
                 <span style={{fontWeight:700}}>{t("finance.grn_se_linked")}</span> {t("finance.material_qty_locked_rate_aur_notes")}
               </div>}
+              {/* GRN ka bill line-wise: jo cheez is bill me nahi wo Unbilled me rehti hai */}
+              {prefillGRN?.leftOver?.length>0&&<div style={{padding:"6px 12px",background:T.ambL,borderBottom:"1px solid "+T.ambM,fontSize:11.5,color:T.amb}}>
+                {t("finance.bill_left_unbilled",{n:prefillGRN.leftOver.length,names:prefillGRN.leftOver.slice(0,4).join(", ")+(prefillGRN.leftOver.length>4?" …":"")})}
+              </div>}
+              {(()=>{
+                const gr=rows.filter(r=>r.fromGRN&&r.material&&r.qty);
+                const blank=gr.filter(r=>!r.rate).length;
+                return blank>0&&blank<gr.length
+                  ?<div style={{padding:"6px 12px",background:T.ambL,borderBottom:"1px solid "+T.ambM,fontSize:11.5,color:T.amb}}>{t("finance.bill_blank_rate_left",{n:blank})}</div>
+                  :null;
+              })()}
               {/* P1: GRN auto-suggest dropdown (only when modal opened WITHOUT prefill + vendor has unbilled GRNs) */}
               {!prefillGRN&&availableGRNs.length>0&&(
                 <div style={{padding:"9px 12px",background:T.ambL,borderBottom:`1px solid ${T.ambM}`,display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
@@ -4452,8 +4463,9 @@ function FinanceModule(){
     // Auto-Bill GRNs, so the bill we just saved drops off automatically.)
     if(savedPrefill){
       // Optimistic local removal first so UI feels instant
+      // (GRN ki kuch cheez baaki ho to GRN list me rehta hai — server ki list hi sahi)
       const grnNum=savedPrefill.grnNumber;
-      if(grnNum) setGrnList(p=>p.filter(g=>g.grn_number!==grnNum));
+      if(grnNum&&!(savedPrefill.leftOver||[]).length) setGrnList(p=>p.filter(g=>g.grn_number!==grnNum));
       // Then authoritative refresh from server
       loadUnbilledGRNs();
     }
@@ -7106,6 +7118,8 @@ Status: ${ledgerRow.status||"unpaid"}`;
               });
               return {
                 issues:pickedIssues,
+                // In GRN ki jo cheez tick nahi hui — bill ke baad bhi Unbilled me rahengi
+                leftOver:grp.items.filter(it=>uniqueGrnIds.includes(it.grn.id)&&!selectedUBItems.has(it.key)).map(it=>it.name),
                 grnNumber:primary.grn_number,
                 grnId:primary.id,
                 grnIds:uniqueGrnIds,
@@ -7265,6 +7279,12 @@ Status: ${ledgerRow.status||"unpaid"}`;
                                     <span title={(it.issues||[]).map(i=>`${issueTypeLabel(i.issue_type)}: ${i.note||""}`).join("\n")}
                                       style={{marginLeft:6,fontSize:9.5,fontWeight:700,color:T.red,background:T.redL,border:`1px solid ${T.redM}`,borderRadius:8,padding:"1px 6px"}}>
                                       ⚠ {it.issues.length}
+                                    </span>
+                                  )}
+                                  {Number(it.grn?.part_billed)===1&&(
+                                    <span title={t("finance.ub_part_tip",{n:(it.grn.billed_lines||[]).length,txn:(it.grn.part_txn_ids||[]).map(x=>"TXN-"+x).join(", ")})}
+                                      style={{marginLeft:6,fontSize:9.5,fontWeight:700,color:T.amb,background:T.ambL,border:`1px solid ${T.ambM}`,borderRadius:8,padding:"1px 6px"}}>
+                                      {t("finance.ub_part_chip")}
                                     </span>
                                   )}
                                 </span>
