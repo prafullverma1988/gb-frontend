@@ -2,6 +2,7 @@ import { recordFailedCall } from "../utils/diag";
 import { t, getLang } from "../i18n";
 import { askBackdateReason, reasonHeader } from "../utils/backdateReason";
 import { askMrOpen } from "../utils/mrOpenAsk";
+import { askGrnMr, askMrGrnSame } from "../utils/grnMrAsk";
 import { clientKind } from "../utils/clientKind";
 
 // ── GB Buildcon API Configuration ──────────────────────────────
@@ -186,10 +187,32 @@ const api = async (endpoint, options={}) => {
   // hai (open_check), phir 409 MR_OPEN_EXISTS par wahi box (9 Dec 2026).
   const isMrCreate = options.method === "POST" && MR_CREATE_RE.test(String(endpoint || ""));
   if (isMrCreate) options = withMrBody(options, { open_check: 1 });
-  const data = await request(endpoint, options);
+  // GRN ↔ khuli MR (16 Dec 2026, utils/grnMrAsk.js): seedhi GRN par mr_check ("ye
+  // material kis MR ka?"), "Maal aa gaya" par dup_check ("pehle hi chadh to nahi gaya?").
+  const ep = String(endpoint || "");
+  const isGrnCreate = options.method === "POST" && GRN_CREATE_RE.test(ep);
+  const isMrReceive = options.method === "PATCH" && MR_RECEIVE_RE.test(ep);
+  if (isGrnCreate) options = withMrBody(options, { mr_check: 1 });
+  if (isMrReceive) options = withMrBody(options, { dup_check: 1 });
+  let data = await request(endpoint, options);
   if (data && data.code === "BACKDATE_REASON_REQUIRED" && !(options.headers && options.headers["X-Backdate-Reason"])) {
     const reason = await askBackdateReason(data.backdate);
-    if (reason) return request(endpoint, { ...options, headers: { ...(options.headers || {}), ...reasonHeader(reason) } });
+    if (!reason) return data;
+    options = { ...options, headers: { ...(options.headers || {}), ...reasonHeader(reason) } };
+    data = await request(endpoint, options);
+  }
+  // Beech me MR badal jaaye (poori aayi / order hui) to server phir poochhta hai — 3 baar tak.
+  for (let i = 0; i < 3 && isGrnCreate && data && data.code === "GRN_MR_OPEN" && data.data; i++) {
+    const links = await askGrnMr(data.data);
+    if (!links) return { ...data, _grnMrCancelled: true, message: t("grnmr.cancelled") };
+    options = withMrBody(options, { mr_links: links });
+    data = await request(endpoint, options);
+  }
+  if (isMrReceive && data && data.code === "MR_GRN_MAYBE_SAME" && data.data) {
+    const ack = await askMrGrnSame(data.data);
+    if (!ack) return { ...data, _mrGrnCancelled: true, message: t("grnmr.same_cancelled") };
+    options = withMrBody(options, { dup_ack: ack });
+    data = await request(endpoint, options);
   }
   if (isMrCreate && data && data.code === "MR_OPEN_EXISTS" && data.data) {
     const ack = await askMrOpen(data.data);
@@ -200,6 +223,8 @@ const api = async (endpoint, options={}) => {
   return data;
 };
 const MR_CREATE_RE = /^\/procurement\/mrs\/?(\?|$)/;
+const GRN_CREATE_RE = /^\/procurement\/grns\/?(\?|$)/;
+const MR_RECEIVE_RE = /^\/procurement\/mrs\/\d+\/mark-received\/?(\?|$)/;
 function withMrBody(options, extra) {
   try { return { ...options, body: JSON.stringify({ ...JSON.parse(options.body || "{}"), ...extra }) }; }
   catch (_) { return options; }
