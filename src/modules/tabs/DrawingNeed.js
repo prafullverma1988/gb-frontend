@@ -13,7 +13,7 @@ import { can } from "../../utils/perms";
 import { T } from "../shared/tokens";
 import { t } from "../../i18n";
 
-const sameKey = (s) => String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
+const sameKey = (s) => String(s || "").toUpperCase().replace(/\./g, "").replace(/\s+/g, " ").trim();   // server ke normKey jaisa — saath badlo
 const toBody = (it) => ({ title: it.title, category: it.category || null, drawing_type: it.drawing_type || null, title_id: it.title_id || null });
 
 // Category-wise tick wali list.
