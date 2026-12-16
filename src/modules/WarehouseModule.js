@@ -806,7 +806,7 @@ function ChallanPhotoField({pol,photos,setPhotos}){
 //   TO   = Project (picker)
 //   Issued To = person (preserved)
 // Source debit immediate, dest pending until site Receive (creates GRN at project)
-function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
+export function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
   // 26 Oct 2026 (Prafull): "Site ka zimmedar" ZAROORI (MR se issue me bhi); "Le gaya (driver)"
   // = issued_to naam + driver_phone, optional — server driver_name / driver_phone me rakhta hai.
   const [f,setF]=useState({date:today(),project_id:prefill?.project_id||null,issued_to:"",driver_phone:"",remarks:prefill?.remarks||"",custodian_user_id:null,custody_party_id:null,task_id:null,wo_id:null});
@@ -823,8 +823,6 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
   useEffect(()=>{ if(fromMR) return;
     api.get("/finance/parties?type=subcontractor").then(r=>{ if(r.success) setSubcons((r.data||[]).map(p=>({id:p.id,name:p.name}))); }).catch(()=>{});
   },[fromMR]);
-  const zimMissing=!f.custodian_user_id;
-  const subconNoZim=!!f.custody_party_id&&!f.custodian_user_id;
   // Phase B (26 Oct 2026): subcon ko diya issue kis Work Order ka — us site par ek hi
   // chalu WO to apne aap, zyada ho to chunna zaroori (RA bill me material katauti isi se).
   const [subWos,setSubWos]=useState([]);
@@ -845,6 +843,14 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
     })
     :[{material_id:null,name:"",unit:"Nos",qty:"",rate:"",selected_batches:null,_rateDirty:false}];
   const [items,setItems]=useState(initial);
+  // Zimmedari kis material ki (16 Dec 2026, Prafull): server har store row par zim_need (1/0) deta hai —
+  // "Sirf keemti" me zimmedar tabhi zaroori jab issue me koi keemti material ho. Purana server (zim_need
+  // nahi) ya "Har material" → hamesha zaroori (pehle jaisa).
+  const keemtiMode=stock.some(s=>s.zim_need===0);
+  const keemtiNames=[...new Set(items.map(it=>it.material_id&&stock.find(s=>s.id===it.material_id)).filter(m=>m&&m.zim_need!==0).map(m=>m.name))];
+  const zimNeed=!keemtiMode||keemtiNames.length>0;
+  const zimMissing=zimNeed&&!f.custodian_user_id;
+  const subconNoZim=zimNeed&&!!f.custody_party_id&&!f.custodian_user_id;
   const ucards=useUnitCards(items.map(it=>it.name));   // unit card (19 Oct 2026)
   // D5 (24 Oct 2026): jis site ko de rahe ho, wahan isi material ka abhi ka stock.
   const siteStock=useSiteStock(f.project_id, items.map(it=>it.name));
@@ -1005,7 +1011,7 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
     if(chPol.mode==="required"&&chPhotos.length===0){ alert(t("warehouse.challan_photo_required")); return; }
     const um=!fromMR&&unitMissingIn(items,ucards);
     if(um){ alert(t("unitcard.need_number",{unit:um.unit})); return; }
-    if(!f.custodian_user_id){ alert(t("warehouse.isz_err")); return; }
+    if(zimMissing){ alert(keemtiMode?t("warehouse.isz_err_keemti",{items:keemtiNames.join(", ")}):t("warehouse.isz_err")); return; }
     if(woMissing){ alert(t("warehouse.iswo_err")); return; }
     const drvPh=String(f.driver_phone||"").replace(/[^\d+]/g,"");
     if(drvPh&&!f.issued_to.trim()){ alert(t("warehouse.drv_err_name")); return; }
@@ -1085,7 +1091,7 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
         </Field>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:11,marginBottom:13}}>
-          <Field label={t("warehouse.isz_title")+" *"}>
+          <Field label={t("warehouse.isz_title")+(zimNeed?" *":" — "+t("warehouse.isz_marzi"))}>
             <SearchSelect compact value={f.custodian_user_id} options={users} onChange={v=>upd("custodian_user_id",v)} placeholder={t("custody.zimmedar_ph")}/>
           </Field>
           {!fromMR&&(
@@ -1094,7 +1100,7 @@ function NewIssueModal({stock,projects,users,onClose,onSaved,prefill,fromMR}){
           </Field>
           )}
           <div style={{gridColumn:"1 / -1",fontSize:11,color:subconNoZim?T.red:T.t4,fontWeight:subconNoZim?700:500,marginTop:-4}}>
-            {subconNoZim?t("custody.zimmedar_required"):t("warehouse.isz_hint")}
+            {subconNoZim?t("custody.zimmedar_required"):!keemtiMode?t("warehouse.isz_hint"):zimNeed?t("warehouse.isz_hint_keemti",{items:keemtiNames.join(", ")}):t("warehouse.isz_hint_none")}
           </div>
           {!fromMR&&subWos.length>1&&(
             <Field label={t("warehouse.iswo_title")+" *"} style={{gridColumn:"1 / -1"}}>
@@ -1984,7 +1990,8 @@ function AddStockModal({material,onClose,onSaved}){
 function QuickIssueModal({material,projects,users=[],onClose,onSaved}){
   // 26 Oct 2026: site par diya to "Site ka zimmedar" zaroori; "Le gaya (driver)" optional.
   const [f,setF]=useState({project_id:null,issued_to:"",driver_phone:"",custodian_user_id:null,qty:"",remarks:""});
-  const needZim=!!f.project_id&&!f.custodian_user_id;
+  const zimNeed=material?.zim_need!==0;   // "Sirf keemti" me keemti nahi → marzi (16 Dec 2026)
+  const needZim=!!f.project_id&&zimNeed&&!f.custodian_user_id;
   const siteStock=useSiteStock(f.project_id, [material?.name]);   // D5 (24 Oct 2026)
   const [saving,setSaving]=useState(false);
   const chPol=useChallanPol();
@@ -2041,7 +2048,7 @@ function QuickIssueModal({material,projects,users=[],onClose,onSaved}){
           <SearchSelect compact value={f.project_id} options={projects} onChange={v=>setF(p=>({...p,project_id:v}))} placeholder={t("warehouse.select_project")}/>
           {f.project_id&&material?.name&&<SiteStockLine info={siteStock.get(siteStockKey(material.name))} unit={material.unit} style={{marginTop:4}}/>}
         </Field>
-        <Field label={t("warehouse.isz_title")+(f.project_id?" *":"")}>
+        <Field label={t("warehouse.isz_title")+(f.project_id?(zimNeed?" *":" — "+t("warehouse.isz_marzi")):"")}>
           <SearchSelect compact value={f.custodian_user_id} options={users} onChange={v=>setF(p=>({...p,custodian_user_id:v}))} placeholder={t("custody.zimmedar_ph")}/>
         </Field>
       </div>

@@ -844,7 +844,7 @@ function MaterialCategorySection() {
 // 2. MATERIAL MASTER
 // ═══════════════════════════════════════════════════════════════════════
 function MaterialMasterSection() {
-  const { items: materials, loading, save: apiSave, del: apiDel, reload } = useSection("materials");
+  const { items: materials, setItems: setMaterials, loading, save: apiSave, del: apiDel, reload } = useSection("materials");
   const { items: matCats } = useSection("material-categories");
   const [search, setSearch] = useState("");
   const [filterCat, setFilterCat] = useState("All");
@@ -854,7 +854,7 @@ function MaterialMasterSection() {
   const [gstOpen, setGstOpen] = useState(false);
   const lc = useLibCan();
   const gstDef = useDefaultGst();   // company ka default GST %; nahi chuna → 18
-  const emptyForm = { name: "", code: "", category: "", unit: "Kg", hsnCode: "", gstRate: String(gstDef ?? 18), baseRate: 0, lastRate: 0, supplier: "", minStock: 0 };
+  const emptyForm = { name: "", code: "", category: "", unit: "Kg", hsnCode: "", gstRate: String(gstDef ?? 18), baseRate: 0, lastRate: 0, supplier: "", minStock: 0, keemti: false };
   const [form, setForm] = useState(emptyForm);
   const upd = (k, v) => setForm(p => ({ ...p, [k]: v }));
   // ── Unit card (19 Oct 2026) — naam se: saved card + sujhaav (TMT / gitti / cement) ──
@@ -908,9 +908,24 @@ function MaterialMasterSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.unit, uoms]);
 
+  // Keemti (16 Dec 2026, Prafull): Settings → "Zimmedari kis material ki" = "Sirf keemti" ho to
+  // store issue par sirf inhi ki zimmedari banti hai. List se ek click me lagao / hatao.
+  const [onlyKeemti, setOnlyKeemti] = useState(false);
+  const [kBusy, setKBusy] = useState(null);
+  const keemtiCount = materials.filter(m => Number(m.is_keemti) === 1).length;
+  const toggleKeemti = async (r, e) => {
+    if (e) e.stopPropagation();
+    if (kBusy) return;
+    setKBusy(r.id);
+    const res = await api.post(`/library/materials/${r.id}/keemti`, { on: Number(r.is_keemti) !== 1 }).catch(() => null);
+    setKBusy(null);
+    if (res && res.success && res.data) setMaterials(p => p.map(x => x.id === r.id ? { ...x, is_keemti: Number(res.data.is_keemti) } : x));
+    else alert((res && res.message) || t("master_library.keemti_fail"));
+  };
   const filtered = materials.filter(m => {
     const cat = m.category || m.category_name || "";
     if (filterCat !== "All" && cat !== filterCat) return false;
+    if (onlyKeemti && Number(m.is_keemti) !== 1) return false;
     if (search && !m.name.toLowerCase().includes(search.toLowerCase()) && !(m.code||"").toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   });
@@ -932,6 +947,7 @@ function MaterialMasterSection() {
       lastRate: m.last_rate ?? m.lastRate ?? 0,
       supplier: m.preferred_supplier || m.supplier || "",
       minStock: m.min_stock ?? m.minStock ?? 0,
+      keemti: Number(m.is_keemti) === 1,
     });
     setShowModal(true);
   };
@@ -969,6 +985,7 @@ function MaterialMasterSection() {
       last_rate: form.lastRate,
       preferred_supplier: form.supplier,
       min_stock: form.minStock,
+      is_keemti: form.keemti ? 1 : 0,
     };
     // GST / HSN chhua hi nahi to bhejo hi nahi: page purana khula ho aur beech me
     // "GST % update" se rate badla ho to ye save use wapas purana na kar de.
@@ -1031,6 +1048,18 @@ function MaterialMasterSection() {
     // Stock ka koi field is API me hai hi nahi — asli stock godown-wise Warehouse me dikhta hai.
     // Yahan master ki apni "Minimum Stock Level" (form wala field).
     { key: "min_stock", label: t("master_library.minimum_stock_level"), minW: 70, align: "right", render: r => <span style={{ fontWeight: 600 }}>{rate2(r.min_stock)}</span> },
+    { key: "is_keemti", label: t("master_library.keemti"), minW: 70, align: "center", render: r => {
+      const on = Number(r.is_keemti) === 1;
+      if (!lc("edit")) return on ? <span style={{ fontSize: 11, fontWeight: 700, color: "#4B45C4" }}>{t("master_library.keemti")}</span> : <span style={{ color: T.textLight }}>—</span>;
+      return (
+        <button type="button" onClick={e => toggleKeemti(r, e)} disabled={kBusy === r.id} title={on ? t("master_library.keemti_off_tt") : t("master_library.keemti_on_tt")}
+          aria-pressed={on} aria-label={t("master_library.keemti") + " — " + r.name}
+          style={{ minWidth: 64, padding: "4px 10px", borderRadius: 12, border: `1px solid ${on ? "#4B45C4" : T.border}`, background: on ? "#EEEDFB" : "white",
+            color: on ? "#4B45C4" : T.textLight, fontSize: 11, fontWeight: 700, cursor: kBusy === r.id ? "wait" : "pointer" }}>
+          {on ? "✓ " + t("master_library.keemti") : t("master_library.keemti_add")}
+        </button>
+      );
+    } },
   ];
 
   return (
@@ -1041,6 +1070,10 @@ function MaterialMasterSection() {
           <div style={{ minWidth: 180 }}>
             <SearchSelect value={filterCat} options={allCats} onChange={setFilterCat} placeholder={t("master_library.filter_category")}/>
           </div>
+          <button type="button" onClick={() => setOnlyKeemti(v => !v)} aria-pressed={onlyKeemti} title={t("master_library.keemti_filter_tt")}
+            style={{ padding: "8px 12px", borderRadius: 8, border: `1.5px solid ${onlyKeemti ? "#4B45C4" : T.border}`, background: onlyKeemti ? "#EEEDFB" : "white", fontSize: 12, fontWeight: 600, color: onlyKeemti ? "#4B45C4" : T.textMid, cursor: "pointer", whiteSpace: "nowrap" }}>
+            {t("master_library.keemti_filter", { n: keemtiCount })}
+          </button>
           {lc("edit") && (
             <button type="button" onClick={() => setGstOpen(true)} style={{ padding: "8px 12px", borderRadius: 8, border: `1.5px solid ${T.border}`, background: "white", fontSize: 12, fontWeight: 600, color: T.textMid, cursor: "pointer", whiteSpace: "nowrap" }}>{t("gstup.open")}</button>
           )}
@@ -1081,6 +1114,13 @@ function MaterialMasterSection() {
           <FormField label={t("master_library.preferred_supplier")} value={form.supplier} onChange={v => upd("supplier", v)} placeholder={t("common.supplier_name")} half />
           <FormField label={t("master_library.minimum_stock_level")} value={form.minStock || ""} onChange={v => upd("minStock", parseInt(v) || 0)} type="number" half />
         </div>
+        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", marginBottom: 14, borderRadius: 8, border: `1px solid ${form.keemti ? "#4B45C4" : T.border}`, background: form.keemti ? "#EEEDFB" : "white", cursor: "pointer" }}>
+          <input type="checkbox" checked={!!form.keemti} onChange={e => upd("keemti", e.target.checked)} style={{ marginTop: 2, accentColor: "#4B45C4" }} />
+          <span>
+            <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: T.text }}>{t("master_library.keemti_label")}</span>
+            <span style={{ display: "block", fontSize: 11.5, color: T.textMid, marginTop: 2, lineHeight: 1.45 }}>{t("master_library.keemti_hint")}</span>
+          </span>
+        </label>
         <div style={{ marginBottom: 14 }}>
           <UnitCardEditor value={card} onChange={(c) => { setCard(c); setCardDirty(true); }} suggested={cardSug}
             baseUnit={form.unit} unitList={baseUnitOpts.map((o) => o.value)} />

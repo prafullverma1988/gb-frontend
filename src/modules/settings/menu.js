@@ -64,13 +64,13 @@ export const resolvePage = (id) => ALIAS[id] || id;
 
 // Server ki pasand (GET /settings/prefs) ka ghar. Jo yahan nahi wo Task aur Site —
 // server par nayi pasand jodo to apne aap wahan dikhti hai; kahin aur honi chahiye to yahan likho.
-const PREF_HOME = { entry_edit_hours: "entrydate", mr_dest_choice: "material", custody_scope: "material",
+const PREF_HOME = { entry_edit_hours: "entrydate", mr_dest_choice: "material", custody_scope: "material", custody_items: "material",
   site_stock_block: "material", po_mr_limit: "material", low_stock_alert: "material", site_low_stock_mr: "material", budget_alert_pct: "money",
   mr_estimate_limit: "material", default_gst_pct: "money", tds_alert: "money", tds_cut: "money", cash_day_limit: "money",
   photo_computer_block: "photo" };
 // Inka apna card hai (WarehouseSettings, AttendanceSettings) — PrefCards dobara na dikhaye.
 // Hazri page par PrefCards sirf "Hazri me kaun se mazdoor" (att_show_*) dikhata hai.
-export const OWN_CARD = new Set(["mr_dest_choice", "custody_scope", "att_company_mode", "att_subcon_mode", "att_vendor_mode"]);
+export const OWN_CARD = new Set(["mr_dest_choice", "custody_scope", "custody_items", "att_company_mode", "att_subcon_mode", "att_vendor_mode"]);
 export const prefHome = (key) => (String(key).startsWith("att_") ? "attendance" : PREF_HOME[key] || "task");
 
 // can = { isAdmin, canAny } — utils/perms se, test me nakli

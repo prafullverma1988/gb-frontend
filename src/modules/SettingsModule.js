@@ -4764,21 +4764,22 @@ function MrDestChoiceCard({ onGoto }) {
 // company_prefs.custody_scope: "use" (lagne / wapas hone tak, default) ya "transit"
 // (sirf raaste tak — site par receive hote hi band). Naam / samjhaana / option server
 // ke PREFS se (routes/settings.js) — user ki bhasha me. Sirf naye store issue par.
-function CustodyScopeCard() {
+// k (16 Dec 2026): wahi card "Zimmedari kis material ki" (custody_items — Har material / Sirf keemti) ke liye bhi.
+function CustodyScopeCard({ k = "custody_scope" }) {
   const [row, setRow] = useState(null);       // null = aa raha hai, false = server par ye setting nahi
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   useEffect(() => {
     api.get("/settings/prefs").then(r => {
-      const p = r?.success && Array.isArray(r.data) ? r.data.find(x => x.key === "custody_scope") : null;
+      const p = r?.success && Array.isArray(r.data) ? r.data.find(x => x.key === k) : null;
       setRow(p || false);
     }).catch(() => setRow(false));
-  }, []);
+  }, [k]);
   if (!row) return null;
   const pick = async (v) => {
     if (v === row.value || busy) return;
     setBusy(true); setMsg("");
-    const r = await api.put("/settings/prefs", { custody_scope: v }).catch(() => ({ success: false }));
+    const r = await api.put("/settings/prefs", { [k]: v }).catch(() => ({ success: false }));
     setBusy(false);
     if (r && r.success !== false) { setRow(p => ({ ...p, value: v })); setMsg(t("mrd.set_saved")); setTimeout(() => setMsg(""), 2000); }
     else setMsg((r && r.message) || t("mrd.set_fail"));
@@ -4790,7 +4791,7 @@ function CustodyScopeCard() {
           const on = row.value === opt.v;
           return (
             <label key={opt.v} style={{ display: "flex", gap: 10, padding: "12px 14px", borderRadius: 9, border: `1.5px solid ${on ? "#2563EB" : "#E5E7EB"}`, background: on ? "#EFF6FF" : "white", cursor: "pointer", alignItems: "flex-start" }}>
-              <input type="radio" name="custody_scope" checked={on} disabled={busy} onChange={() => pick(opt.v)} style={{ marginTop: 3, accentColor: "#2563EB" }}/>
+              <input type="radio" name={k} checked={on} disabled={busy} onChange={() => pick(opt.v)} style={{ marginTop: 3, accentColor: "#2563EB" }}/>
               <div style={{ flex: 1, fontSize: 13, fontWeight: on ? 700 : 500, color: on ? "#1D4ED8" : "#111827", lineHeight: 1.5 }}>{opt.l}</div>
             </label>
           );
@@ -4913,6 +4914,7 @@ function WarehouseSettings({ onGoto }) {
       <MrDestChoiceCard onGoto={onGoto}/>
 
       <CustodyScopeCard/>
+      <CustodyScopeCard k="custody_items"/>
 
     </div>
   );
