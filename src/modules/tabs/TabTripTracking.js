@@ -10,6 +10,54 @@ import { cld } from "../../utils/cloudinary";
 import SearchSelect from "../../components/SearchSelect";
 import { BackClose } from "../../utils/backNav";
 
+// ── Trip ka task — kahan ka kaam (16 Dec 2026, Ratna Naya Raipur) ──────────
+// Ek project me 16 sadak, har sadak me "Excavation": list me sirf naam tha,
+// 26 "Excavation" ek jaise aur 27 me 23 route ek hi sadak ke task par lag gaye.
+// Ab picker tree ke kram me, upar ke task <optgroup> heading (khoj usme bhi);
+// list / route / report me "Excavation · Sector 6 RD 2" (server task_path).
+const TASK_PATH_SEP = " › ";
+function taskTreeOrder(tasks) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  const nm = (tk) => String(tk.name || tk.title || "").trim() || ("#" + tk.id);
+  const byId = new Map(list.map((tk) => [Number(tk.id), tk]));
+  const kids = new Map();
+  const roots = [];
+  for (const tk of list) {
+    const p = Number(tk.parent_id);
+    if (p > 0 && p !== Number(tk.id) && byId.has(p)) {
+      if (!kids.has(p)) kids.set(p, []);
+      kids.get(p).push(tk);
+    } else roots.push(tk);
+  }
+  const out = [];
+  const seen = new Set();
+  const walk = (tk, trail) => {
+    const id = Number(tk.id);
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, name: nm(tk), path: trail.length ? trail.join(TASK_PATH_SEP) : null });
+    for (const c of kids.get(id) || []) walk(c, [...trail, nm(tk)]);
+  };
+  roots.forEach((r) => walk(r, []));
+  list.forEach((tk) => walk(tk, []));   // ghoom wala parent — jo bacha wo aakhir me
+  return out;
+}
+function taskOptions(tasks) {
+  const rows = taskTreeOrder(tasks);
+  const out = [];
+  let i = 0;
+  while (i < rows.length) {
+    const p = rows[i].path;
+    if (!p) { out.push(<option key={rows[i].id} value={rows[i].id}>{rows[i].name}</option>); i++; continue; }
+    const grp = [];
+    while (i < rows.length && rows[i].path === p) { grp.push(rows[i]); i++; }
+    out.push(<optgroup key={"g" + grp[0].id} label={p}>{grp.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>);
+  }
+  return out;
+}
+const taskPathOf = (tasks, id) => { const r = taskTreeOrder(tasks).find((x) => x.id === Number(id)); return r ? r.path : null; };
+const taskLabel = (name, path) => (name ? (path ? name + " · " + path : name) : "");
+
 // ── Kaun kya kar sakta hai (is tab ka apna — module independence) ──
 // 3 Oct 2026 se Trip Tracking Roles & Access ki "Equipment" row se chalta hai
 // (pehle Machinery). Niyam wahi jo server routes/trips.js lagata hai — button
@@ -486,7 +534,7 @@ function MonitorTab({ projectId, onChange }) {
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 12, color: T.t2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item4.route_name || "—"}</div>
-                      {item4.task_name && <div style={{ fontSize: 10.5, color: T.t4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item4.task_name}</div>}
+                      {item4.task_name && <div title={taskLabel(item4.task_name, item4.task_path)} style={{ fontSize: 10.5, color: T.t4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{taskLabel(item4.task_name, item4.task_path)}</div>}
                     </div>
                     <span style={{ fontSize: 11.5, color: T.t2 }}>{Number(item4.unload_only) === 1 ? <span style={{ fontSize: 10.5, fontWeight: 700, color: T.amb }}>{t("trip_tracking.unload_only_chip")}</span> : fmtClock(item4.load_at)}</span>
                     <span style={{ fontSize: 11.5, color: T.t2, fontVariantNumeric: "tabular-nums" }}>{item4.travel_min != null ? t("trip_tracking.n_min", { n: item4.travel_min }) : "—"}</span>
@@ -683,7 +731,7 @@ function RoutesTab({ projectId }) {
                   {Array.isArray(r.route_geometry) && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: T.grn }}>{t("trip_tracking.naksha_tag")}</span>}
                 </div>
                 {r.default_task_name
-                  ? <div style={{ fontSize: 10.5, color: T.t4 }}>{r.default_task_name}</div>
+                  ? <div style={{ fontSize: 10.5, color: T.t4 }}>{taskLabel(r.default_task_name, r.default_task_path)}</div>
                   : <div style={{ fontSize: 10.5, color: T.red, fontWeight: 700 }}>⚠ {t("trip_tracking.route_no_task_tag")}</div>}
                 {Number(r.stock_effect) === 0 && <div style={{ fontSize: 10.5, color: T.amb, fontWeight: 700 }}>{t("trip_tracking.stock_no_tag")}</div>}
                 {"bill_kind" in r && <div style={{ fontSize: 10.5, color: r.bill_kind ? T.ind : T.t4, fontWeight: 600 }}>{r.bill_kind ? t("trip_tracking.rk_tag", { kind: routeKindText(r) }) : t("trip_tracking.rk_tag_nahi")}</div>}
@@ -849,8 +897,12 @@ function RouteForm({ projectId, tasks, route, onCancel, onSaved }) {
           <div style={lblS}>{t("trip_tracking.route_task_label")}</div>
           <PickSelect value={f.default_task_id || ""} onChange={e => upd("default_task_id", e.target.value ? Number(e.target.value) : "")} style={inp}>
             <option value="">{t("trip_tracking.route_task_chuno_opt")}</option>
-            {tasks.map(tk => <option key={tk.id} value={tk.id}>{tk.name || tk.title}</option>)}
+            {taskOptions(tasks)}
           </PickSelect>
+          {/* Kahan ka kaam — chune task ke upar ke task (16 Dec 2026) */}
+          {!!f.default_task_id && taskPathOf(tasks, f.default_task_id) && (
+            <div data-testid="trip-task-path" style={{ fontSize: 10.5, color: T.t3, marginTop: 3 }}>📍 {taskPathOf(tasks, f.default_task_id)}</div>
+          )}
           <div style={{ fontSize: 10.5, color: T.t4, marginTop: 3 }}>{t("trip_tracking.route_task_hint")}</div>
         </div>
         <div>
@@ -1118,7 +1170,7 @@ function ReportsTab({ projectId }) {
     api.get(ep + "?" + qs).then(r => setRows(r && r.success && Array.isArray(r.data) ? r.data : [])).catch(() => setRows([])).finally(() => setLoading(false));
   }, [kind, from, to, projectId]);
 
-  const nameOf = (r) => kind === "vendor" ? (r.vendor_name || "—") : kind === "task" ? (r.task_name || "—") : (r.registration_no || r.truck_name || t("trip_tracking.truck"));
+  const nameOf = (r) => kind === "vendor" ? (r.vendor_name || "—") : kind === "task" ? (taskLabel(r.task_name, r.task_path) || "—") : (r.registration_no || r.truck_name || t("trip_tracking.truck"));
 
   return (
     <div>
