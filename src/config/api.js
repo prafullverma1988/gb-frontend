@@ -371,7 +371,7 @@ api.drawingNeeds = {
   },
   list:    (projectId)        => api.get("/design/needs?project_id=" + encodeURIComponent(projectId)),
   save:    (projectId, items) => api.put("/design/needs", { project_id: projectId, items }),
-  summary: ()                 => api.get("/design/needs/summary"),
+  summary: (all)              => api.get("/design/needs/summary" + (all ? "?all=1" : "")),
   template:     (slug)        => api.get("/design/needs/template?template=" + encodeURIComponent(slug)),
   saveTemplate: (slug, items) => api.put("/design/needs/template", { template: slug, items }),
 };

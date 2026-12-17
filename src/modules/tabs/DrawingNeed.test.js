@@ -119,6 +119,35 @@ test("Design tab ka card: List badlo — tick hatao, apna naam lo, save", async 
   ]);
 });
 
+test("Design tab ka card (17 Dec): Sab tick / Sab hatao + category ki heading ka tick", async () => {
+  api.drawingNeeds.list.mockResolvedValue(LISTED);
+  api.drawingNeeds.options.mockResolvedValue(OPTS(false));
+  await show(<ProjectNeedCard projectId={7} refreshKey="a" />);
+  await click(btns(/List badlo/)[0]);
+  expect(host.textContent).toContain("0 tick · kul 3");
+  await click(tick("HOUSE PLAN me sab tick"));
+  expect(tick("G.F PLAN").checked).toBe(true);
+  expect(tick("F.F PLAN").checked).toBe(true);
+  expect(tick("TOWER DETAIL").checked).toBe(false);
+  expect(host.textContent).toContain("2 tick · kul 3");
+  await click(btns(/^Sab tick$/)[0]);
+  expect(host.textContent).toContain("3 tick · kul 3");
+  await click(btns(/^Sab hatao$/)[0]);
+  expect(host.textContent).toContain("0 tick · kul 3");
+});
+
+test("template load: category ki heading ka tick sirf Design → Edit wale ko", async () => {
+  api.drawingNeeds.options.mockResolvedValue(OPTS(false));
+  await show(<TemplateNeedSection projectId={7} template="house-g-plus-1" saveRef={createRef()} />);
+  await click(btns(/List dekho/)[0]);
+  await click(tick("civil structure me sab tick"));
+  expect(tick("TOWER DETAIL").checked).toBe(true);
+  expect(host.textContent).toContain("3 tick · kul 3");
+  mockEdit = false;
+  await show(<TemplateNeedSection projectId={8} template="house-g-plus-1" saveRef={createRef()} />);
+  expect(tick("civil structure me sab tick")).toBeUndefined();
+});
+
 test("Design tab ka card: tay nahi + Edit nahi → card nahi dikhta; Edit ho to 'Library se tay karo'", async () => {
   api.drawingNeeds.list.mockResolvedValue({ success: true, data: { project_id: 7, saved: false, items: [], counts: { total: 0 } } });
   mockEdit = false;

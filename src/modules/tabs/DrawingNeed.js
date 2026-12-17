@@ -2,12 +2,14 @@
 // Do jagah lagta hai, dono project ke tab:
 //   1. Tasks → Load Template: "Is project me kaun si drawing chahiye" (pehle se tick)
 //   2. Design tab: "Zaroori drawing" card — haal + Upload + List badlo
+// (17 Dec 2026 se Design module → "Project-wise drawing" se bhi wahi list badalti
+//  hai — DesignNeedsTab.js, apni copy ke saath.)
 // Naam Library → Design se aate hain. Kis template me kaun si drawing — ye
 // Library → Task Templates me tay hota hai. Haal (baaki / upload hui / wapas /
 // approved) server usi project ki usi naam wali drawing se nikalta hai.
 // Badalne ka haq: Roles & Access → Design → Edit (server bhi yahi rokta hai).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../../config/api";
 import { can } from "../../utils/perms";
 import { T } from "../shared/tokens";
@@ -16,8 +18,16 @@ import { t } from "../../i18n";
 const sameKey = (s) => String(s || "").toUpperCase().replace(/\./g, "").replace(/\s+/g, " ").trim();   // server ke normKey jaisa — saath badlo
 const toBody = (it) => ({ title: it.title, category: it.category || null, drawing_type: it.drawing_type || null, title_id: it.title_id || null });
 
-// Category-wise tick wali list.
-function Checklist({ items, picked, onToggle, disabled, maxHeight = 230 }) {
+// Category ki heading ka tick (17 Dec 2026): sab tick = ✓, kuch = aadha (—), koi nahi = khaali.
+function CatTick({ on, some, label, disabled, onChange }) {
+  const ref = useRef(null);
+  useEffect(() => { if (ref.current) ref.current.indeterminate = some && !on; }, [some, on]);
+  return <input ref={ref} type="checkbox" aria-label={label} checked={on} disabled={disabled} onChange={onChange} style={{ accentColor: T.ind, margin: 0, flexShrink: 0 }} />;
+}
+
+// Category-wise tick wali list. onSetMany(keys, on) diya ho to heading par bhi tick —
+// poori category ek saath. (DesignNeedsTab.js me iski copy hai — saath badlo.)
+function Checklist({ items, picked, onToggle, onSetMany, disabled, maxHeight = 230 }) {
   const cats = useMemo(() => {
     const m = new Map();
     for (const it of items) { const c = it.category || "—"; if (!m.has(c)) m.set(c, []); m.get(c).push(it); }
@@ -27,9 +37,13 @@ function Checklist({ items, picked, onToggle, disabled, maxHeight = 230 }) {
     <div style={{ maxHeight, overflowY: "auto", border: "1px solid " + T.b1, borderRadius: 6, background: "white" }}>
       {cats.map(([cat, rows]) => (
         <div key={cat}>
-          <div style={{ padding: "5px 10px", background: T.surfaceB, borderBottom: "1px solid " + T.b1, fontSize: 9.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", position: "sticky", top: 0 }}>
-            {cat} · {rows.filter((r) => picked.has(r.key)).length}/{rows.length}
-          </div>
+          <label style={{ display: "flex", alignItems: "center", gap: 7, padding: "5px 10px", background: T.surfaceB, borderBottom: "1px solid " + T.b1, fontSize: 9.5, fontWeight: 700, color: T.t3, textTransform: "uppercase", letterSpacing: ".4px", position: "sticky", top: 0, zIndex: 1, cursor: onSetMany && !disabled ? "pointer" : "default" }}>
+            {onSetMany && (() => {
+              const n = rows.filter((r) => picked.has(r.key)).length, all = n === rows.length;
+              return <CatTick on={all} some={n > 0} label={t("dneed.cat_all", { cat })} disabled={disabled} onChange={() => onSetMany(rows.map((r) => r.key), !all)} />;
+            })()}
+            <span>{cat} · {rows.filter((r) => picked.has(r.key)).length}/{rows.length}</span>
+          </label>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1px 12px", padding: "5px 10px" }}>
             {rows.map((it) => {
               const on = picked.has(it.key);
@@ -81,6 +95,7 @@ export function TemplateNeedSection({ projectId, template, groups, saveRef }) {
 
   const toggle = (key) => { setTouched(true); setMsg(""); setPicked((p) => { const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n; }); };
   const setAll = (keys) => { setTouched(true); setMsg(""); setPicked(new Set(keys)); };
+  const setMany = (keys, on) => { setTouched(true); setMsg(""); setPicked((p) => { const n = new Set(p); for (const k of keys) { if (on) n.add(k); else n.delete(k); } return n; }); };
 
   const save = async () => {
     if (!mayEdit || !data || !data.items.length) return { skipped: true };
@@ -114,7 +129,7 @@ export function TemplateNeedSection({ projectId, template, groups, saveRef }) {
             {open && mayEdit && <button type="button" onClick={() => setAll([])} style={linkBtn}>{t("dneed.none")}</button>}
             {open && mayEdit && (data.saved || touched) && <button type="button" onClick={() => setAll(data.items.filter((i) => i.suggested).map((i) => i.key))} style={linkBtn}>{t("dneed.use_template")}</button>}
           </div>
-          {open && <div style={{ marginTop: 7 }}><Checklist items={data.items} picked={picked} onToggle={toggle} disabled={!mayEdit || saving} /></div>}
+          {open && <div style={{ marginTop: 7 }}><Checklist items={data.items} picked={picked} onToggle={toggle} onSetMany={mayEdit ? setMany : undefined} disabled={!mayEdit || saving} /></div>}
           {mayEdit && (
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
               <button type="button" onClick={save} disabled={saving}
@@ -168,6 +183,7 @@ export function ProjectNeedCard({ projectId, refreshKey, onUpload }) {
     } catch (e) { setErr(e.message || t("dneed.err")); }
   };
   const toggle = (key) => setEdit((e) => { const n = new Set(e.picked); if (n.has(key)) n.delete(key); else n.add(key); return { ...e, picked: n }; });
+  const setMany = (keys, on) => setEdit((e) => { const n = new Set(e.picked); for (const k of keys) { if (on) n.add(k); else n.delete(k); } return { ...e, picked: n }; });
   const addOwn = () => {
     const title = own.replace(/\s+/g, " ").trim(); if (!title) return;
     const key = sameKey(title);
@@ -219,7 +235,13 @@ export function ProjectNeedCard({ projectId, refreshKey, onUpload }) {
       {edit && (
         <div style={{ padding: "10px 14px", borderTop: "1px solid " + T.b1 }}>
           {edit.items.length === 0 && <div style={{ fontSize: 11.5, color: T.t3, marginBottom: 8 }}>{t("dneed.lib_empty")}</div>}
-          {edit.items.length > 0 && <Checklist items={edit.items} picked={edit.picked} onToggle={toggle} disabled={saving} maxHeight={300} />}
+          {edit.items.length > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 7 }}>
+              <button type="button" style={linkBtn} disabled={saving} onClick={() => setMany(edit.items.map((i) => i.key), true)}>{t("dneed.all")}</button>
+              <button type="button" style={linkBtn} disabled={saving} onClick={() => setMany(edit.items.map((i) => i.key), false)}>{t("dneed.none")}</button>
+            </div>
+          )}
+          {edit.items.length > 0 && <Checklist items={edit.items} picked={edit.picked} onToggle={toggle} onSetMany={setMany} disabled={saving} maxHeight={300} />}
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <input value={own} onChange={(e) => setOwn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addOwn(); }} placeholder={t("dneed.add_own")} aria-label={t("dneed.add_own")}
               style={{ flex: 1, padding: "7px 9px", border: "1.5px solid " + T.b2, borderRadius: 6, fontSize: 12, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
