@@ -7,6 +7,11 @@
 // Kram (backend utils/llmConfig.js): company → platform → Railway env.
 // Key kabhi poori wapas nahi aati — sirf ••••abcd.
 //
+// Model ka field DROPDOWN hai (19 Dec 2026): list server provider se khud
+// laata hai (POST /saas-admin/llm-config/models) — haath se likhne me galti
+// hoti thi ("fable 5.2"). List na aa sake (key nahi / provider band) ya naya
+// model list me na ho to "haath se likho" ka raasta khula hai.
+//
 // Module-owned (module independence): SaaS ke apne tokens/ui hi.
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, T, fmtDateTime, fmtNum, IcRefresh } from "./tokens";
@@ -19,6 +24,8 @@ const PROVIDER_OPTS = [
 ];
 const PROVIDER_LABEL = Object.fromEntries(PROVIDER_OPTS.map((o) => [o.value, o.label]));
 const MODEL_EG = { google: "gemini-3.5-flash", anthropic: "claude-sonnet-5", openai: "gpt-4o-mini" };
+const MANUAL = "__manual__";
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.blu, fontSize: 11.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 
 const SOURCE_LABEL = {
   company:  { text: "Is company ki apni", color: T.pur },
@@ -34,12 +41,49 @@ function FeatureCard({ f, companyId, onSaved, toast }) {
   const [clearKey, setClearKey] = useState(false);
   const [busy, setBusy] = useState("");
   const [test, setTest] = useState(null);
+  // Model ki list: null = abhi aa rahi / provider nahi chuna.
+  const [ml, setMl] = useState(null);       // { ok, models:[{id,name}], error, key_from }
+  const [manual, setManual] = useState(false);
+  const [keyDeb, setKeyDeb] = useState("");  // likhi key, 0.7s ruk kar (har akshar par call nahi)
+  const [tick, setTick] = useState(0);       // "list dobara lao"
 
   // Server se naya aaya (save/hatao ke baad) to form usi par.
   useEffect(() => {
     setProvider(s ? s.provider : ""); setModel(s ? s.model : "");
-    setApiKey(""); setClearKey(false);
+    setApiKey(""); setClearKey(false); setManual(false);
   }, [s && s.provider, s && s.model, s && s.key_mask]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const t = setTimeout(() => setKeyDeb(apiKey.trim()), 700);
+    return () => clearTimeout(t);
+  }, [apiKey]);
+
+  // Provider badla / key likhi / "dobara lao" → us provider ke chalu models.
+  useEffect(() => {
+    if (!provider) { setMl(null); return undefined; }
+    let dead = false;
+    setMl(null);
+    apiFetch("/saas-admin/llm-config/models", { method: "POST", body: {
+      provider, api_key: keyDeb || undefined, company_id: companyId || 0, feature: f.feature, force: tick > 0 || undefined,
+    }})
+      .then((r) => { if (!dead) setMl(r && r.success ? r.data : { ok: false, models: [], error: (r && r.message) || "List nahi aayi" }); })
+      .catch((e) => { if (!dead) setMl({ ok: false, models: [], error: e.message }); });
+    return () => { dead = true; };
+  }, [provider, keyDeb, tick, companyId, f.feature]);
+
+  // Provider haath se badla → purane provider ka model naye par chalega hi nahi.
+  const pickProvider = (v) => {
+    if (v === provider) return;
+    setProvider(v); setManual(false); setTest(null);
+    setModel(s && v === s.provider ? s.model : "");
+  };
+  const listOk = !!(ml && ml.ok && ml.models.length);
+  const inList = listOk && ml.models.some((m) => m.id === model.trim());
+  const modelOpts = !listOk ? [] : [
+    ...(model.trim() && !inList ? [{ value: model.trim(), label: model.trim() + " — list me nahi" }] : []),
+    ...ml.models.map((m) => ({ value: m.id, label: m.name ? m.id + " — " + m.name : m.id })),
+    { value: MANUAL, label: "Kuch aur — haath se likho" },
+  ];
 
   const base = companyId ? `/saas-admin/companies/${companyId}/llm-config/${f.feature}` : `/saas-admin/llm-config/${f.feature}`;
   const providerChanged = s && provider && provider !== s.provider;
@@ -107,10 +151,28 @@ function FeatureCard({ f, companyId, onSaved, toast }) {
       </div>
     }>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(160px,1fr) minmax(200px,1.4fr) minmax(220px,1.6fr)", gap: 12 }}>
-        <SelectField label="Provider" value={provider} onChange={setProvider} options={PROVIDER_OPTS} placeholder="— chuno —"/>
-        <InputField label="Model" value={model} onChange={setModel} placeholder={"jaise " + (MODEL_EG[provider] || "gemini-3.5-flash")}/>
+        <SelectField label="Provider" value={provider} onChange={pickProvider} options={PROVIDER_OPTS} placeholder="— chuno —"/>
+        <div>
+          {listOk && !manual
+            ? <SelectField label="Model" value={model.trim()} options={modelOpts} placeholder="— model select karo —"
+                onChange={(v) => { if (v === MANUAL) { setManual(true); } else { setModel(v); setTest(null); } }}/>
+            : <InputField label="Model" value={model} onChange={setModel} placeholder={"jaise " + (MODEL_EG[provider] || "gemini-3.5-flash")}/>}
+          {provider && (
+            <div style={{ fontSize: 11.5, color: T.t3, marginTop: 5, lineHeight: 1.5 }}>
+              {!ml && "Models ki list aa rahi hai…"}
+              {ml && listOk && !manual && <>{ml.models.length} model · {PROVIDER_LABEL[provider]} se abhi aayi list · <button type="button" style={linkBtn} onClick={() => setTick((n) => n + 1)}>dobara lao</button></>}
+              {ml && listOk && manual && <>Haath se likh rahe ho · <button type="button" style={linkBtn} onClick={() => setManual(false)}>list se select karo</button></>}
+              {ml && !listOk && <><span style={{ color: T.amb }}>List nahi aayi: {ml.error || "provider ne koi model nahi diya"}</span> — haath se likho ya <button type="button" style={linkBtn} onClick={() => setTick((n) => n + 1)}>dobara koshish</button></>}
+            </div>
+          )}
+        </div>
         <InputField label="API key" type="password" value={apiKey} onChange={(v) => { setApiKey(v); if (v) setClearKey(false); }} placeholder={keyHint}/>
       </div>
+      {listOk && model.trim() && !inList && (
+        <Callout tone="warn" style={{ marginTop: 10, marginBottom: 0 }}>
+          “{model.trim()}” {PROVIDER_LABEL[provider]} ki list me nahi hai — spelling galat ho sakti hai. List se select karo, ya naya model ho to pehle <b>Test</b> dabao.
+        </Callout>
+      )}
       {providerChanged && s.key_set && (
         <Callout tone="warn" style={{ marginTop: 10, marginBottom: 0 }}>
           Provider badla hai — purani {PROVIDER_LABEL[s.provider]} key is provider par nahi chalegi, save par hat jayegi. Nayi key daalo ya khaali chhodo.
