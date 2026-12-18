@@ -18,7 +18,6 @@ import { BASE, fmtD } from "./pkgUtil";
 import PackageDetail, { RateLine } from "./PackageDetail";
 import PackageCreate, { NewMenu } from "./PackageCreate";
 import PackageCompare from "./PackageCompare";
-import PackageLetterhead from "./PackageLetterhead";
 import { StageLibraryManager } from "../tabs/StageLibrary";
 
 function PackageCard({ p, onOpen }) {
@@ -41,13 +40,12 @@ function PackageCard({ p, onOpen }) {
   );
 }
 
-// openAt = Settings ke "Kholo" card se — "letterhead"
-export default function PackagesTab({ openAt } = {}) {
+export default function PackagesTab() {
   const [list, setList] = useState(null);
   const [canEdit, setCanEdit] = useState(false);
   const [lh, setLh] = useState(null);
   const [err, setErr] = useState("");
-  const [view, setView] = useState({ name: openAt === "letterhead" ? "letterhead" : "list" });
+  const [view, setView] = useState({ name: "list" });
   const [menu, setMenu] = useState(false);
   const [stageLib, setStageLib] = useState(false);   // 📚 Stage Library (25 Nov 2026)
 
@@ -80,8 +78,6 @@ export default function PackagesTab({ openAt } = {}) {
       onDone={(id) => { load(); open(id); }} onBack={toList} />;
   } else if (view.name === "compare") {
     body = <PackageCompare packages={packages} initialA={view.a} initialB={view.b} onBack={toList} onOpen={open} />;
-  } else if (view.name === "letterhead") {
-    body = <PackageLetterhead onBack={toList} onSaved={(eff) => { if (eff) setLh(eff); toList(); }} />;
   } else {
     body = (
       <div data-testid="pkg-list">
@@ -92,7 +88,6 @@ export default function PackagesTab({ openAt } = {}) {
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button type="button" onClick={() => go({ name: "compare" })} disabled={packages.length < 2} style={btn("plain", packages.length < 2)}>⇄ {t("sales_pkg_ui.compare")}</button>
-            {canEdit ? <button type="button" onClick={() => go({ name: "letterhead" })} style={btn()}>🏢 {t("sales_pkg_ui.letterhead")}</button> : null}
             <button type="button" data-testid="pk-stage-lib" onClick={() => setStageLib(true)} style={btn()}>📚 {t("stage_lib.manage_btn")}</button>
             {canEdit ? <button type="button" onClick={() => setMenu((m) => !m)} data-testid="btn-new" style={btn("primary")}>+ {t("sales_pkg_ui.new_package")}</button> : null}
           </div>

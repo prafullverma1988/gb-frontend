@@ -107,7 +107,7 @@ test("List: card par naam, rate / sq.ft., Structure only, version, Draft / Check
   expect(txt).toContain("Checked");
   expect(txt).toContain("Draft");
   expect(btn(/New package$/)).toBeTruthy();
-  expect(btn(/Letterhead$/)).toBeTruthy();
+  expect(btn(/Letterhead$/)).toBeFalsy();   // letterhead ab Settings › Company Profile me (11 Dec 2026)
   await act(async () => { btn(/New package$/).click(); });
   const menu = document.querySelector("[data-testid='new-menu']").textContent;
   expect(menu).toContain("Template se");
