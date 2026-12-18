@@ -115,9 +115,10 @@ export default function ProjectDashboard({ projectId }) {
         <Stat label={t("pdash.k_cost")} value={short(cost.total)} title={inr(cost.total)}
           note={pending.total_known > 0 ? t("pdash.k_cost_pending", { amt: short(pending.total_known) }) : t("pdash.k_cost_note")} />
         <Stat label={t("pdash.k_profit")} value={short(profit.now)} title={inr(profit.now)}
-          tone={flow.billed > 0 || cost.total > 0 ? (profit.now >= 0 ? "good" : "bad") : undefined}
-          note={flow.billed > 0
-            ? t("pdash.k_profit_note") + (profit.now_pct != null ? " · " + profit.now_pct + "%" : "")
+          tone={num(flow.earned ?? flow.billed) > 0 || cost.total > 0 ? (profit.now >= 0 ? "good" : "bad") : undefined}
+          note={num(flow.earned ?? flow.billed) > 0
+            ? (profit.basis ? t("profit.basis_" + profit.basis) : t("pdash.k_profit_note")) + (profit.now_pct != null ? " · " + profit.now_pct + "%" : "")
+              + (num(pending.unbilled_paid) > 0 ? " · " + t("pdash.k_profit_after", { amt: short(profit.after_unbilled) }) : "")
             : t("pdash.k_profit_no_invoice")} />
       </div>
 
@@ -155,9 +156,10 @@ export default function ProjectDashboard({ projectId }) {
           <Row label={t("pdash.c_site")} value={short(cost.parts.site)} title={inr(cost.parts.site)} />
           <Row label={t("pdash.c_machine")} value={short(cost.parts.machine)} title={inr(cost.parts.machine)} />
           <Row label={t("pdash.c_total")} value={short(cost.total)} title={inr(cost.total)} strong />
-          {(pending.ra_count > 0 || pending.store_transit > 0 || pending.grn_count > 0) && (
+          {(pending.ra_count > 0 || pending.store_transit > 0 || pending.grn_count > 0 || num(pending.unbilled_paid) > 0) && (
             <div style={{ marginTop: 10, padding: "8px 10px", background: T.ambL, borderRadius: 8, fontSize: 12, color: T.amb, lineHeight: 1.55 }}>
               <div style={{ fontWeight: 700 }}>{t("pdash.pend_title")}</div>
+              {num(pending.unbilled_paid) > 0 && <div>{t("pdash.pend_unbilled", { n: pending.unbilled_parties, amt: short(pending.unbilled_paid) })}</div>}
               {pending.ra_count > 0 && <div>{t("pdash.pend_ra", { n: pending.ra_count, amt: short(pending.ra_bills) })}</div>}
               {pending.store_transit > 0 && <div>{t("pdash.pend_store", { amt: short(pending.store_transit) })}</div>}
               {pending.grn_count > 0 && <div>{t("pdash.pend_grn", { n: pending.grn_count }) + (pending.grn_known > 0 ? " · " + t("pdash.pend_grn_known", { amt: short(pending.grn_known) }) : "") + (pending.grn_no_rate_lines > 0 ? " · " + t("pdash.pend_grn_norate", { n: pending.grn_no_rate_lines }) : "")}</div>}

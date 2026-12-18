@@ -43,8 +43,10 @@ const lakh = (n) => {
 const sqft = (n) => (isNum(n) ? Math.round(Number(n)).toLocaleString("en-IN") : "—");
 const signed = (n, f = inr) => (isNum(n) ? (Number(n) > 0 ? "+" : "") + f(n) : "—");
 const tone = (n) => (!isNum(n) || Number(n) === 0 ? T.t2 : Number(n) > 0 ? T.grn : T.red);
-// Margin ka rang sirf jab invoice bana ho — bina invoice "invoice − kharch" = sirf kharch, ghaata nahi.
-const marginTone = (billed, n) => (Number(billed) > 0 ? tone(n) : T.t4);
+// Munafa = kamaai − kharch (19 Dec 2026). Rang sirf jab kamaai ka koi aankda ho (kaam hua / invoice /
+// aaya paisa) — warna "munafa" sirf kharch hai, ghaata nahi. earnedOf: purana server ho to invoice.
+const earnedOf = (x) => Number(x && (x.earned ?? x.billed)) || 0;
+const marginTone = (earned, n) => (Number(earned) > 0 ? tone(n) : T.t4);
 const fmtDate = (s) => (s ? new Date(`${s}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 
 // ── Chhote hisse ─────────────────────────────────────────────────
@@ -99,7 +101,7 @@ function Bar({ value, mark, max, color }) {
   );
 }
 
-const FLAG_KIND = { loss: "red", over_budget: "red", behind_target: "red", due_60: "amb", no_estimate: "amb", no_area: "amb", stage_no_date: "amb", store_transit: "amb" };
+const FLAG_KIND = { loss: "red", over_budget: "red", behind_target: "red", due_60: "amb", no_estimate: "amb", no_area: "amb", stage_no_date: "amb", store_transit: "amb", invoice_two_books: "amb", no_invoice: "amb", unbilled_paid: "amb" };
 const flagLabel = (f) => t(`profit.flag_${f}`);
 const statusLabel = (s) => ({ ongoing: t("profit.st_ongoing"), not_started: t("profit.st_not_started"), completed: t("profit.st_completed"), hold: t("profit.st_hold"), cancelled: t("profit.st_cancelled") }[s] || s || "—");
 
@@ -207,8 +209,8 @@ export default function ProfitDashboardModule() {
               sub={ov.budget_sites ? t("profit.k_plan_sub", { budget: inr(ov.budget_psf), n: ov.budget_sites }) : t("profit.k_plan_none")} />
             <Stat label={t("profit.k_billed_psf")} value={inr(ov.billed_psf)} sub={t("profit.k_billed_sub", { amt: lakh(ov.billed) })} />
             <Stat label={t("profit.k_cost_psf")} value={inr(ov.cost_psf)} sub={t("profit.k_cost_sub", { amt: lakh(ov.cost) })} />
-            <Stat label={t("profit.k_margin")} value={ov.billed > 0 ? lakh(ov.margin) : "—"} color={marginTone(ov.billed, ov.margin)}
-              sub={!(ov.billed > 0) ? t("profit.k_margin_no_invoice") : isNum(ov.margin_pct) ? t("profit.k_margin_sub", { psf: inr(ov.margin_psf), pct: ov.margin_pct }) : t("profit.k_margin_sub_nopct", { psf: inr(ov.margin_psf) })} />
+            <Stat label={t("profit.k_margin")} value={earnedOf(ov) > 0 ? lakh(ov.margin) : "—"} color={marginTone(earnedOf(ov), ov.margin)}
+              sub={!(earnedOf(ov) > 0) ? t("profit.k_margin_no_invoice") : isNum(ov.margin_pct) ? t("profit.k_margin_sub", { psf: inr(ov.margin_psf), pct: ov.margin_pct }) : t("profit.k_margin_sub_nopct", { psf: inr(ov.margin_psf) })} />
             <Stat label={t("profit.k_advance")} value={lakh(ov.advance)} color={tone(ov.advance)}
               sub={t("profit.k_advance_sub", { plus: lakh(ov.advance_plus), minus: lakh(ov.advance_minus) })} />
           </div>
@@ -347,7 +349,7 @@ function ProfitTable({ rows, unit, sort, setSort, onOpen, narrow }) {
               <td style={td()}>{cell(r, r.billed, r.billed_psf)}</td>
               <td style={td()}>{r.done != null ? cell(r, r.done, r.done_psf) : <span style={{ color: T.t4 }}>—</span>}</td>
               <td style={td()}>{cell(r, r.cost, r.cost_psf)}</td>
-              <td style={td("right", { color: marginTone(r.billed, r.margin), fontWeight: r.billed > 0 ? 600 : 400 })}>{cell(r, r.margin, r.margin_psf)}</td>
+              <td style={td("right", { color: marginTone(earnedOf(r), r.margin), fontWeight: earnedOf(r) > 0 ? 600 : 400 })}>{cell(r, r.margin, r.margin_psf)}</td>
               <td style={td("right", { color: tone(r.advance) })}>{lakh(r.advance)}</td>
             </tr>
           ))}
@@ -668,7 +670,7 @@ function Detail({ id, onClose, onSaved, narrow }) {
               <Stat label={t("profit.col_plan_psf")} value={inr(p.plan_margin_psf)} color={tone(p.plan_margin_psf)} />
               <Stat label={t("profit.col_billed_psf")} value={inr(p.billed_psf)} />
               <Stat label={t("profit.col_cost_psf")} value={inr(p.cost_psf)} />
-              <Stat label={t("profit.col_margin_psf")} value={inr(p.margin_psf)} color={marginTone(p.billed, p.margin_psf)} />
+              <Stat label={t("profit.col_margin_psf")} value={inr(p.margin_psf)} color={marginTone(earnedOf(p), p.margin_psf)} />
             </div>
 
             {edit ? <SettingsForm p={p} d={d} edit={edit} setEdit={setEdit} busy={busy} msg={msg} onSave={save} onCancel={() => setEdit(null)} /> : (
@@ -705,11 +707,22 @@ function Detail({ id, onClose, onSaved, narrow }) {
 
                 <Section title={t("profit.sec_money")}>
                   <KV k={t("profit.col_billed")} v={lakh(p.billed)} />
+                  {p.billed_two_books ? <div style={{ fontSize: 11.5, color: T.amb, margin: "-2px 0 4px" }}>{t("profit.billed_two_books", { est: lakh(p.billed_estimate), led: lakh(p.billed_ledger) })}</div> : null}
                   {p.done != null ? <KV k={t("profit.col_done")} v={`${lakh(p.done)}${isNum(p.done_pct) ? ` (${p.done_pct}%)` : ""}`} /> : null}
                   <KV k={t("profit.col_received")} v={lakh(p.received)} />
                   <KV k={p.advance >= 0 ? t("profit.advance_plus") : t("profit.advance_minus")} v={lakh(Math.abs(p.advance))} color={tone(p.advance)} strong />
-                  <KV k={t("profit.col_margin")} v={lakh(p.margin)} color={marginTone(p.billed, p.margin)} strong />
-                  {p.done_margin != null ? <KV k={t("profit.done_margin")} v={lakh(p.done_margin)} color={tone(p.done_margin)} /> : null}
+                  <KV k={t("profit.col_margin")} v={lakh(p.margin)} color={marginTone(earnedOf(p), p.margin)} strong />
+                  {p.earned_basis ? <div style={{ fontSize: 11.5, color: T.t4, margin: "-2px 0 4px" }}>{t("profit.basis_" + p.earned_basis)}</div> : null}
+                  {Number(p.unbilled_paid) > 0 ? (
+                    <div style={{ margin: "6px 0", padding: "7px 9px", background: T.ambL, borderRadius: 7 }} title={t("profit.unbilled_hint")}>
+                      <KV k={t("profit.unbilled_paid", { n: (p.unbilled_parties || []).length })} v={lakh(p.unbilled_paid)} color={T.amb} />
+                      {(p.unbilled_parties || []).slice(0, 5).map((u) => (
+                        <div key={u.party_id} style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: T.t3 }}><span>{u.name}</span><span>{lakh(u.amount)}</span></div>
+                      ))}
+                      <KV k={t("profit.margin_after_unbilled")} v={lakh(p.margin_after_unbilled)} color={tone(p.margin_after_unbilled)} strong />
+                      <div style={{ fontSize: 11.5, color: T.t4 }}>{t("profit.unbilled_hint")}</div>
+                    </div>
+                  ) : null}
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 6, marginTop: 8 }}>
                     <MiniBox l={t("profit.age_30")} v={lakh(p.ageing.d30)} />
                     <MiniBox l={t("profit.age_60")} v={lakh(p.ageing.d60)} />
