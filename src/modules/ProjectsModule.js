@@ -193,7 +193,7 @@ function approvalTab(item){
 
 // initial = { projectId, projectName, task:{id,name} } — project ke Overview ke
 // "Main task ka haal" se: drawer seedha us project + task par khulta hai.
-function SitePulseDrawer({onClose,onSelectProject,initial}){
+export function SitePulseDrawer({onClose,onSelectProject,initial,onOpenApprovals}){
   const [site,setSite]=useState(initial&&initial.projectName?initial.projectName:"All");
   // Multi-select type filter — user tick-marks the activity types they care
   // about and Saves; the choice persists (per-device) and is applied on every
@@ -314,6 +314,10 @@ function SitePulseDrawer({onClose,onSelectProject,initial}){
   const [acting,setActing]=useState({});     // request_id -> 'approving'|'rejecting'
   const [actErr,setActErr]=useState("");
   const [rejectId,setRejectId]=useState(null);
+  // "View Full Details" (RKU-040, 19 Dec 2026): bina project wali approval (company ka
+  // payment request / PO, Entry Edit…) par goTo kuch nahi karta tha — button mara hua.
+  // Ab wahi card khul kar poori jaankari + "Approvals me kholo".
+  const [detId,setDetId]=useState(null);
   const [rejectNote,setRejectNote]=useState("");
 
   const tagMeta={
@@ -588,10 +592,35 @@ function SitePulseDrawer({onClose,onSelectProject,initial}){
                        {t("common.reject_2")}
                       </button>
                       <div style={{flex:1}}/>
-                      <button onClick={()=>goTo(it.project_id,it.project_name,approvalTab(it))}
-                        style={{height:30,padding:"0 10px",borderRadius:7,border:`1px solid ${C.b}`,background:C.w,color:C.p,fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>
-                       {t("projects.poora_dekhein")}
+                      <button data-testid="pulse-full-details" onClick={()=>(it.project_id&&onSelectProject)?goTo(it.project_id,it.project_name,approvalTab(it)):setDetId(d=>d===id?null:id)}
+                        style={{height:30,padding:"0 10px",borderRadius:7,border:`1px solid ${C.b}`,background:detId===id?C.bl:C.w,color:C.p,fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>
+                       {detId===id?t("pulse_ad.hide"):t("projects.poora_dekhein")}
                       </button>
+                    </div>
+                  )}
+                  {detId===id&&(
+                    <div data-testid="pulse-appr-details" style={{borderTop:`1px solid ${C.b}`,padding:"9px 12px 10px",background:"#F8FAFC"}}>
+                      {[
+                        [t("pulse_ad.d_module"),it.module||""],
+                        [t("pulse_ad.d_ref"),it.ref_no||""],
+                        [t("pulse_ad.d_amount"),amt],
+                        [t("pulse_ad.d_project"),it.project_name||t("pulse_ad.company_level")],
+                        [t("pulse_ad.d_by"),it.submitted_by_name||who||""],
+                        [t("pulse_ad.d_when"),it.created_at?new Date(it.created_at).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):""],
+                        [t("pulse_ad.d_level"),it.max_level?t("pulse_ad.level_n",{cur:it.current_level||1,max:it.max_level}):""],
+                        [t("pulse_ad.d_note"),it.module==="Entry Edit"?"":(it.notes||it.description||"")],
+                      ].filter(([,v])=>v!==""&&v!=null).map(([k,v])=>(
+                        <div key={k} style={{display:"flex",gap:8,fontSize:11.5,lineHeight:1.5,marginBottom:2}}>
+                          <span style={{color:C.tl,minWidth:92,flexShrink:0}}>{k}</span>
+                          <span style={{color:C.t,fontWeight:600,whiteSpace:"pre-line",wordBreak:"break-word"}}>{v}</span>
+                        </div>
+                      ))}
+                      {onOpenApprovals&&(
+                        <button onClick={()=>onOpenApprovals(it._source==="material_request"||it._source==="purchase_order"||isPlantOrder(it)?"materials":"approvals")}
+                          style={{marginTop:7,height:28,padding:"0 11px",borderRadius:7,border:`1px solid ${C.p}55`,background:C.w,color:C.p,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+                          {t("pulse_ad.open_approvals")}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -4354,7 +4383,8 @@ function ProjectsPage({onSelectProject,pulseIntent,onPulseIntentDone}){
           <span style={{fontSize:11,color:T.t4,marginLeft:8}}>{t("projects.page_page_of_totalpages", { page, totalPages })}</span>
         </div>
       )}
-      {showPulse&&<SitePulseDrawer initial={pulseInit} onClose={()=>{setShowPulse(false);setPulseInit(null);}} onSelectProject={onSelectProject}/>}
+      {showPulse&&<SitePulseDrawer initial={pulseInit} onClose={()=>{setShowPulse(false);setPulseInit(null);}} onSelectProject={onSelectProject}
+        onOpenApprovals={(m)=>{setShowPulse(false);setPulseInit(null);setApprovalMode(m);setShowApprovals(true);}}/>}
       {showApprovals&&<ApprovalsDrawer onClose={()=>{setShowApprovals(false);apiCache.invalidate("approval-counts");loadApprovalCounts();}} mode={approvalMode} onSelectProject={onSelectProject}
         onCountSync={approvalMode==="materials"
           ? cnt=>{setMrPendingCount(cnt);apiCache.invalidate("approval-counts");}
