@@ -50,10 +50,13 @@ const MR_STAGE = {
   Closed:    { c: T.t3, bg: T.b1 },
 };
 
-export default function MaterialLedgerDrawer({ material, projectId, onClose, onChanged, canDeleteUsed, onGrnClick }) {
+export default function MaterialLedgerDrawer({ material, projectId, onClose, onChanged, canDeleteUsed, onGrnClick, vehQ }) {
   const open = !!material;
   const [tab, setTab]       = useState("all");          // all | grn | used | mr
   const [sortNew, setSortNew] = useState(true);          // true = newest first
+  // Ledger ki khoj gadi no. se mili (TASK-32, 19 Dec 2026) → sirf us gadi ki GRN; "sab dikhao" se poori
+  const [vehAll, setVehAll] = useState(false);
+  useEffect(() => { setVehAll(false); }, [material, vehQ]);
   const [mrs, setMrs]       = useState(null);            // null = not loaded
   const [markUsed, setMarkUsed] = useState(false);
   const [uForm, setUForm]   = useState({ qty: "", remark: "", used_date: "" });
@@ -132,7 +135,8 @@ export default function MaterialLedgerDrawer({ material, projectId, onClose, onC
         sub: r.trip ? tripSub(r.trip)
           // Hatayi gayi site GRN (16 Oct 2026) — "Cancelled · wajah", qty jod me nahi
           : r.cancelled ? [t("site_grnc.cancelled_tag"), t("site_grnc.cancelled_line", { reason: r.cancel_reason || "—" })].join(" · ")
-          : [r.challan_no ? `Challan ${r.challan_no}` : "", r.vehicle_no ? "⚖️ " + r.vehicle_no : ""].filter(Boolean).join(" · "),
+          : [r.challan_no ? `Challan ${r.challan_no}` : "", r.vehicle_no ? "🚚 " + r.vehicle_no : ""].filter(Boolean).join(" · "),
+        veh: r.vehicle_no || null,
         by: r.received_by || "", qty: Number(r.qty) || 0, grn_id: r.grn_id,
         cancelled: !!r.cancelled, cqty: Number(r.cancelled_qty) || 0,
         open_issues: Number(r.open_issues) || 0,
@@ -205,9 +209,11 @@ export default function MaterialLedgerDrawer({ material, projectId, onClose, onC
     { id: "mr",   l: "MR",   n: mrs === null ? "·" : mrs.length },
   ];
   // Ledger rows filtered for the active tab (running balance stays intact)
-  const visibleLedger = tab === "grn"  ? ledgerRows.filter(e => e._t === "grn")
+  const vk = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const vehOnly = !!vehQ && !vehAll;
+  const visibleLedger = (tab === "grn"  ? ledgerRows.filter(e => e._t === "grn")
                       : tab === "used" ? ledgerRows.filter(e => e._t === "used")
-                      : ledgerRows;
+                      : ledgerRows).filter(e => !vehOnly || (e._t === "grn" && !e.cancelled && vk(e.veh).includes(vk(vehQ))));
 
   return (
     <>
@@ -280,6 +286,15 @@ export default function MaterialLedgerDrawer({ material, projectId, onClose, onC
 
         {err && (
           <div style={{ margin: "10px 14px 0", padding: "8px 11px", background: T.redL, border: `1px solid ${T.redM}`, borderRadius: 6, color: T.red, fontSize: 12 }}>{err}</div>
+        )}
+
+        {!!vehQ && tab !== "mr" && (
+          <div data-testid="ledger-veh-filter" style={{ margin: "10px 14px 0", display: "flex", alignItems: "center", gap: 8, padding: "7px 11px", background: "#F5F3FF", border: "1px solid #DDD6FE", borderRadius: 6 }}>
+            <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: "#6D28D9" }}>🚚 {vehAll ? vehQ : t("material.veh_only", { q: vehQ })}</span>
+            <button onClick={() => setVehAll(v => !v)} style={{ border: "none", background: "none", color: T.blu, fontSize: 11.5, fontWeight: 700, cursor: "pointer", padding: 0 }}>
+              {vehAll ? t("material.veh_only_btn", { q: vehQ }) : t("material.veh_all")}
+            </button>
+          </div>
         )}
 
         {/* Body */}

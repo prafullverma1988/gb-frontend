@@ -236,3 +236,31 @@ test("Entry Edit: badlav manzoori me — button band; mode none — button nahi,
   expect([...document.querySelectorAll("button")].some(b => b.textContent.startsWith("Edit"))).toBe(false);
   expect(document.querySelector("[data-testid='grn-edit-note']").textContent).toBe("GRN TG-0033 ka bill ban chuka");
 });
+
+// TASK-32 (19 Dec 2026, RKU): GRN sudhaar me Gadi no. — kaante wala "CG 04 HT 7443" bina badle
+// nahi jaata; badla to bade akshar me jaata hai.
+test("GRN sudhaar: Gadi no. — na badla to nahi jaata, badla to jaata", async () => {
+  const withVeh = () => { const d = DATA(); d.doc.grn = { ...d.doc.grn, vehicle_no: "CG 04 HT 7443" }; return d; };
+  api.get.mockImplementation((url) => Promise.resolve(/cancel-info/.test(url) ? { success: true, data: { cancellable: false } } : { success: true, data: withVeh() }));
+  api.put.mockResolvedValue({ success: true });
+  window.promptAsync = jest.fn();
+  const setIn = async (el, v, proto) => { const s = Object.getOwnPropertyDescriptor(proto, "value").set; await act(async () => { s.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); }); };
+  const run = async (veh) => {
+    await mount({ grnId: 300 });
+    const editBtn = [...document.querySelectorAll("button")].find(b => b.textContent.startsWith("Edit GRN"));
+    await act(async () => { editBtn.click(); });
+    const vin = [...document.querySelectorAll("input")].find(i => i.value === "CG 04 HT 7443");
+    expect(vin).toBeTruthy();
+    if (veh != null) await setIn(vin, veh, window.HTMLInputElement.prototype);
+    await setIn(document.querySelector("textarea"), "gadi theek", window.HTMLTextAreaElement.prototype);
+    const save = [...document.querySelectorAll("button")].find(b => b.textContent.includes("Save GRN"));
+    await act(async () => { save.click(); });
+    const body = api.put.mock.calls[api.put.mock.calls.length - 1][1];
+    await act(async () => { root.unmount(); }); box.remove();
+    return body;
+  };
+  const same = await run("cg04 ht 7443");
+  expect("vehicle_no" in same).toBe(false);
+  const changed = await run("cg07ab1234");
+  expect(changed.vehicle_no).toBe("CG07AB1234");
+});
