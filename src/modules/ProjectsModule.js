@@ -5144,4 +5144,6 @@ export function TodoDrawer({todos,loading,onClose,onSelectProject}){
   </>);
 }
 
+// App.js ka deep-link (notification / Profit Dashboard se project) isi shakal me project banata hai.
+export { mapProject };
 export default ProjectsPage;

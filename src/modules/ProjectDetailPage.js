@@ -863,7 +863,7 @@ function ProjectDetailPage({project=PROJ, onBack, onSwitchProject, onOpenPulse})
 
   const tabContent = {
     // ── Construction tabs (unchanged) ──
-    overview:    <TabOverview    proj={project} onRequestPayment={canReqPay ? ()=>setPaymentReq({}) : undefined}
+    overview:    <TabOverview    proj={project} onGoTab={switchTab} onRequestPayment={canReqPay ? ()=>setPaymentReq({}) : undefined}
                    onOpenPulseTask={onOpenPulse ? (task)=>onOpenPulse({projectId:project.id, projectName:project.name, task}) : undefined}/>,
     design:      <TabDesign project={project} isAdmin={isAdmin}/>,
     estimate:    <TabEstimate project={project}/>,

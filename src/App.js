@@ -1982,19 +1982,31 @@ function ProjectsWrapper({deepLink,onDeepLinkDone}){
   // A notification deep-link ("/projects/59/estimate") arrives as {projectId,tab}.
   // ProjectDetailPage needs a project object, so resolve the name first; if that
   // lookup fails we still open the page with a placeholder rather than dead-end.
+  // 19 Dec 2026: pehle yahan cleanup me alive=false hota tha. onDeepLinkDone()
+  // deepLink ko turant null kar deta hai → effect dobara chalta → cleanup →
+  // jawab aane tak alive=false, aur project khulta hi nahi tha (sirf list dikhti
+  // thi) jab tak jawab pehle se cache me na ho. Ab ginti se: sabse naya link hi
+  // lagta hai; wrapper hat jaye to koi nahi.
+  const dlSeq=useRef(0);
+  useEffect(()=>()=>{ dlSeq.current=-1; },[]);
   useEffect(()=>{
     if(!deepLink||!deepLink.projectId) return;
-    let alive=true;
+    const my=++dlSeq.current;
     const {projectId,tab}=deepLink;
     if(onDeepLinkDone) onDeepLinkDone();   // consume once, so re-clicks re-fire
-    api.get("/projects/"+projectId).then(r=>{
-      if(!alive) return;
-      const p=(r&&r.success&&r.data)?r.data:null;
-      setSelectedProject({...(p||{id:projectId,name:"Project"}),id:projectId,initialTab:tab||"overview"});
-    }).catch(()=>{
-      if(alive) setSelectedProject({id:projectId,name:"Project",initialTab:tab||"overview"});
-    });
-    return()=>{alive=false;};
+    // Project usi shakal me chahiye jaisi list deti hai (mapProject: boq / expense /
+    // progress / pm …) — warna header me "₹NaN" / "undefined" aata tha. Pehle list se
+    // (wahi aankde jo card par), na mile to akela project.
+    (async()=>{
+      const mod=await import("./modules/ProjectsModule").catch(()=>null);
+      const shape=(raw)=>(raw&&mod&&mod.mapProject)?mod.mapProject(raw):raw;
+      let raw=null;
+      const list=await api.get("/projects").catch(()=>null);
+      if(list&&list.success&&Array.isArray(list.data)) raw=list.data.find(x=>Number(x.id)===Number(projectId))||null;
+      if(!raw){ const r=await api.get("/projects/"+projectId).catch(()=>null); raw=(r&&r.success&&r.data)?r.data:null; }
+      if(dlSeq.current!==my) return;
+      setSelectedProject({...(shape(raw)||{id:projectId,name:"Project"}),id:projectId,initialTab:tab||"overview"});
+    })();
   },[deepLink,onDeepLinkDone]);
   // Overview ke "Main task ka haal" ki row → project band, list par Site Pulse
   // us project + task par khulta hai (drawer ProjectsModule me hai).
@@ -2494,7 +2506,7 @@ function App(){
     mapping:   guard("mapping", "Site Mapping",   <MapLibraryModule/>),
     township:  guard("township", "Township CRM",   <TownshipCRMModule/>),
     reports:   guard("reports",  "Reports",        <ReportsModule openAt={openAt("reports")}/>),
-    profit:    guard("profit",   "Profit Dashboard", <ProfitDashboardModule/>),
+    profit:    guard("profit",   "Profit Dashboard", <ProfitDashboardModule onOpenProject={(pid,tab)=>handleNotifNav("projects","/projects/"+pid+"/"+(tab||"overview"))}/>),
     tenders:   guard("tenders",  "Tenders",        <TendersModule onOpenProject={(pid,tab)=>handleNotifNav("projects","/projects/"+pid+"/"+(tab||"overview"))}/>),
     settings:  <SettingsModule onOpenModule={openModuleAt}/>,
     profile:   <SettingsModule initialSection="profile" onOpenModule={openModuleAt}/>,

@@ -828,6 +828,19 @@ function TabEstimate({ project }) {
     (async () => { await selectEst(est); setSubTab("amend"); })();
   }, [focusAmend, estimates, focusAmendDone]);
 
+  // Profit / Project Dashboard ke "Invoice" aankde se aaye (19 Dec 2026) → seedha
+  // Invoices wala hissa. Ishaara ek baar ka (components/ProfitLinesDrawer goProjectTab).
+  const [openSubDone, setOpenSubDone] = useState(false);
+  useEffect(() => {
+    if (openSubDone || !estimates.length) return;
+    setOpenSubDone(true);
+    let hint = null;
+    try { hint = JSON.parse(sessionStorage.getItem("est_open_sub") || "null"); sessionStorage.removeItem("est_open_sub"); } catch (_) {}
+    if (!hint || Number(hint.pid) !== Number(projectId) || Date.now() - Number(hint.at) > 60000) return;
+    const est = estimates.find(e => e.status !== "Cancelled") || estimates[0];
+    (async () => { await selectEst(est); setSubTab(hint.sub === "invoice" ? "invoice" : "boq"); })();
+  }, [estimates, openSubDone]);
+
   const submitEst = async () => {
     const validSecs = estForm.sections
       .map(s => ({ title: s.title, items: s.items.filter(i => i.description && i.qty && i.rate) }))

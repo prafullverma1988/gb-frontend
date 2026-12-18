@@ -15,6 +15,7 @@ import api from "../config/api";
 import { t } from "../i18n";
 import { can } from "../utils/perms";
 import { useConfirm } from "../components/ConfirmDialog";
+import ProfitLinesDrawer from "../components/ProfitLinesDrawer";
 
 const EChart = lazy(() => import("../components/EChart"));
 
@@ -114,7 +115,7 @@ function StageChip({ st }) {
 }
 
 // ════════════════════════════════════════════════════════════════
-export default function ProfitDashboardModule() {
+export default function ProfitDashboardModule({ onOpenProject }) {
   const narrow = useNarrow();
   const [view, setView] = useState("profit");
   const [scope, setScope] = useState("running");
@@ -243,7 +244,7 @@ export default function ProfitDashboardModule() {
           sort={sort} setSort={setSort} onOpen={setOpenId} onTargets={() => setTargetOpen(true)} />
       ) : null}
 
-      {openId ? <Detail id={openId} onClose={() => setOpenId(null)} onSaved={load} narrow={narrow} /> : null}
+      {openId ? <Detail id={openId} onClose={() => setOpenId(null)} onSaved={load} narrow={narrow} onOpenProject={onOpenProject} /> : null}
       {targetOpen && data ? <TargetModal data={data} onClose={() => setTargetOpen(false)} onSaved={load} /> : null}
     </div>
   );
@@ -586,16 +587,26 @@ function Section({ title, children, right }) {
     </div>
   );
 }
-function KV({ k, v, color, strong }) {
+// onClick ho to aankda dabane layak (neeche bindi wali rekha + ›) — uski list khulti hai.
+function KV({ k, v, color, strong, onClick }) {
+  const val = { color: color || T.t1, fontWeight: strong ? 600 : 500, textAlign: "right" };
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5, padding: "3px 0" }}>
-      <span style={{ color: T.t3 }}>{k}</span><span style={{ color: color || T.t1, fontWeight: strong ? 600 : 500, textAlign: "right" }}>{v}</span>
+      <span style={{ color: T.t3 }}>{k}</span>
+      {onClick ? (
+        <button type="button" onClick={onClick} title={t("plines.see_entries")} data-testid="pd-num"
+          style={{ ...val, background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: "inherit", fontFamily: "inherit" }}>
+          <span style={{ borderBottom: `1px dotted ${T.t4}` }}>{v}</span><span aria-hidden="true" style={{ color: T.acc, marginLeft: 4 }}>›</span>
+        </button>
+      ) : <span style={val}>{v}</span>}
     </div>
   );
 }
 
-function Detail({ id, onClose, onSaved, narrow }) {
+function Detail({ id, onClose, onSaved, narrow, onOpenProject }) {
   const [d, setD] = useState(null);
+  const [lines, setLines] = useState(null);   // kis aankde ki list khuli hai
+  const see = (bucket) => () => setLines(bucket);
   const [err, setErr] = useState("");
   const [edit, setEdit] = useState(null);   // settings ka draft
   const [busy, setBusy] = useState(false);
@@ -655,6 +666,7 @@ function Detail({ id, onClose, onSaved, narrow }) {
             <div style={{ fontSize: 16, fontWeight: 600 }}>{p ? p.name : t("profit.loading")}</div>
             {p ? <div style={{ fontSize: 12, color: T.t3 }}>{[p.client, p.city, statusLabel(p.status), p.pm].filter(Boolean).join(" · ")}</div> : null}
           </div>
+          {p && onOpenProject ? <button type="button" style={btn()} onClick={() => onOpenProject(id, "overview")}>{t("plines.open_project")}</button> : null}
           {p && d.can.edit && !edit ? <button type="button" style={btn()} onClick={startEdit}>{t("profit.edit_settings")}</button> : null}
           <button type="button" onClick={onClose} style={{ ...btn(), padding: "5px 10px" }} aria-label={t("profit.close")}>✕</button>
         </div>
@@ -706,16 +718,16 @@ function Detail({ id, onClose, onSaved, narrow }) {
                 </Section>
 
                 <Section title={t("profit.sec_money")}>
-                  <KV k={t("profit.col_billed")} v={lakh(p.billed)} />
+                  <KV k={t("profit.col_billed")} v={lakh(p.billed)} onClick={see("invoice")} />
                   {p.billed_two_books ? <div style={{ fontSize: 11.5, color: T.amb, margin: "-2px 0 4px" }}>{t("profit.billed_two_books", { est: lakh(p.billed_estimate), led: lakh(p.billed_ledger) })}</div> : null}
                   {p.done != null ? <KV k={t("profit.col_done")} v={`${lakh(p.done)}${isNum(p.done_pct) ? ` (${p.done_pct}%)` : ""}`} /> : null}
-                  <KV k={t("profit.col_received")} v={lakh(p.received)} />
-                  <KV k={p.advance >= 0 ? t("profit.advance_plus") : t("profit.advance_minus")} v={lakh(Math.abs(p.advance))} color={tone(p.advance)} strong />
+                  <KV k={t("profit.col_received")} v={lakh(p.received)} onClick={see("received")} />
+                  <KV k={p.advance >= 0 ? t("profit.advance_plus") : t("profit.advance_minus")} v={lakh(Math.abs(p.advance))} color={tone(p.advance)} strong onClick={see("to_receive")} />
                   <KV k={t("profit.col_margin")} v={lakh(p.margin)} color={marginTone(earnedOf(p), p.margin)} strong />
                   {p.earned_basis ? <div style={{ fontSize: 11.5, color: T.t4, margin: "-2px 0 4px" }}>{t("profit.basis_" + p.earned_basis)}</div> : null}
                   {Number(p.unbilled_paid) > 0 ? (
                     <div style={{ margin: "6px 0", padding: "7px 9px", background: T.ambL, borderRadius: 7 }} title={t("profit.unbilled_hint")}>
-                      <KV k={t("profit.unbilled_paid", { n: (p.unbilled_parties || []).length })} v={lakh(p.unbilled_paid)} color={T.amb} />
+                      <KV k={t("profit.unbilled_paid", { n: (p.unbilled_parties || []).length })} v={lakh(p.unbilled_paid)} color={T.amb} onClick={see("unbilled")} />
                       {(p.unbilled_parties || []).slice(0, 5).map((u) => (
                         <div key={u.party_id} style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: T.t3 }}><span>{u.name}</span><span>{lakh(u.amount)}</span></div>
                       ))}
@@ -733,23 +745,23 @@ function Detail({ id, onClose, onSaved, narrow }) {
                 <Section title={t("profit.sec_cost")}>
                   {[["material", t("profit.cost_material")], ["labour", t("profit.cost_labour")], ["site", t("profit.cost_site")], ["machine", t("profit.cost_machine")]].map(([k, l]) => (
                     <div key={k} style={{ marginBottom: 6 }}>
-                      <KV k={l} v={`${lakh(p.cost_breakup[k])}${p.area > 0 ? ` · ${inr(p.cost_breakup[k] / p.area)}/${t("profit.sqft")}` : ""}`} />
+                      <KV k={l} v={`${lakh(p.cost_breakup[k])}${p.area > 0 ? ` · ${inr(p.cost_breakup[k] / p.area)}/${t("profit.sqft")}` : ""}`} onClick={see(k)} />
                       <div style={{ height: 5, background: T.bg, borderRadius: 3 }}>
                         <div style={{ height: 5, borderRadius: 3, background: T.acc, width: `${p.cost > 0 ? Math.max(0, Math.min(100, p.cost_breakup[k] / p.cost * 100)) : 0}%` }} />
                       </div>
                     </div>
                   ))}
                   {/* Store se aaya maal Material ke andar hi hai — yahan sirf kitna, aur raste me kitna */}
-                  {Number(p.cost_breakup.store) ? <KV k={t("profit.cost_store_in_material")} v={lakh(p.cost_breakup.store)} /> : null}
-                  {Number(p.store_in_transit) > 0 ? <KV k={t("profit.cost_store_transit")} v={lakh(p.store_in_transit)} color={T.amb} /> : null}
-                  <KV k={t("profit.col_cost")} v={lakh(p.cost)} strong />
+                  {Number(p.cost_breakup.store) ? <KV k={t("profit.cost_store_in_material")} v={lakh(p.cost_breakup.store)} onClick={see("store")} /> : null}
+                  {Number(p.store_in_transit) > 0 ? <KV k={t("profit.cost_store_transit")} v={lakh(p.store_in_transit)} color={T.amb} onClick={see("store_transit")} /> : null}
+                  <KV k={t("profit.col_cost")} v={lakh(p.cost)} strong onClick={see("cost")} />
                 </Section>
 
                 <Section title={t("profit.sec_cash")}>
-                  <KV k={t("profit.col_received")} v={lakh(d.cash.received)} />
+                  <KV k={t("profit.col_received")} v={lakh(d.cash.received)} onClick={see("received")} />
                   <KV k={t("profit.paid_out")} v={lakh(d.cash.paid_out)} />
                   <KV k={t("profit.cash_net")} v={lakh(d.cash.net)} color={tone(d.cash.net)} strong />
-                  <KV k={t("profit.payables", { n: d.payables.bills })} v={lakh(d.payables.unpaid)} />
+                  <KV k={t("profit.payables", { n: d.payables.bills })} v={lakh(d.payables.unpaid)} onClick={see("payables")} />
                   {d.payables.overdue > 0 ? <KV k={t("profit.payables_overdue")} v={lakh(d.payables.overdue)} color={T.red} /> : null}
                 </Section>
 
@@ -767,6 +779,8 @@ function Detail({ id, onClose, onSaved, narrow }) {
           </>
         ) : null}
       </div>
+      {lines ? <ProfitLinesDrawer projectId={id} bucket={lines} onClose={() => setLines(null)}
+        onGoTab={onOpenProject ? (tab) => onOpenProject(id, tab) : undefined} /> : null}
     </>
   );
 }

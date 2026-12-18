@@ -89,7 +89,7 @@ function MainTaskHaal({ pid, onOpen }) {
   );
 }
 
-function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
+function TabOverview({proj, onRequestPayment, onOpenPulseTask, onGoTab}) {
   // ── Roles & Access (5 Oct 2026): Overview ka darwaza Overview row se, par har
   // hissa apne module ki VIEW se — jiska adhikar nahi wo hissa dikhta hi nahi,
   // aur uski API bhi nahi maangi jaati (server bhi ab Overview ke naam par
@@ -478,7 +478,7 @@ function TabOverview({proj, onRequestPayment, onOpenPulseTask}) {
             kharch ka bantwara, munafa, budget se upar. Server ka ek hisaab (utils/projectDashboard).
             Purane tile browser me 1000 entry tak jodte the aur "Received" me invoice bhi gin lete the. */}
         {canPnl
-          ? <ProjectDashboard projectId={proj?.id}/>
+          ? <ProjectDashboard projectId={proj?.id} onGoTab={onGoTab}/>
           : <div style={{padding:"12px 14px", border:`1px dashed ${T.b1}`, borderRadius:10, fontSize:12.5, color:T.t3}}>{t("pdash.need_fin_reports")}</div>}
 
         {/* Recent transactions + payment requests — Fin Activity / Finance VIEW */}
