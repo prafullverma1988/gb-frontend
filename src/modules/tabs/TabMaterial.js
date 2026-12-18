@@ -718,8 +718,19 @@ function TabMaterial({ project }) {
 
   // Ledger filtered
   const allVendors = ["All", ...new Set(ledger.flatMap(m => m.receipts.map(r => r.vendor_name)).filter(v => v && v !== "—"))];
+  // Gadi no. se khoj (19 Dec 2026, RKU TASK-32): "cg 04" = "CG04" — space / dash ki parwah nahi, 2+ akshar.
+  const vehK = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const ledVehQ = vehK(ledgerSearch).length >= 2 ? vehK(ledgerSearch) : "";
+  const vehHit = (r) => !!ledVehQ && !!r.vehicle_no && !r.cancelled && vehK(r.vehicle_no).includes(ledVehQ);
+  // Material naam se nahi, sirf gadi se mila → [{ veh, n }] (list par "🚚 CG04HT7443 · 2 GRN", drawer me sirf wahi GRN)
+  const vehHitsOf = (m) => {
+    if (!ledVehQ || String(m.material_name || "").toLowerCase().includes(ledgerSearch.trim().toLowerCase())) return [];
+    const by = new Map();
+    for (const r of m.receipts || []) if (vehHit(r)) by.set(r.vehicle_no, (by.get(r.vehicle_no) || 0) + 1);
+    return [...by].map(([veh, n]) => ({ veh, n }));
+  };
   const ledgerFiltered = ledger.filter(m => {
-    if (ledgerSearch && !m.material_name.toLowerCase().includes(ledgerSearch.toLowerCase())) return false;
+    if (ledgerSearch && !m.material_name.toLowerCase().includes(ledgerSearch.toLowerCase()) && !(m.receipts || []).some(vehHit)) return false;
     if (ledgerVendor !== "All" && !m.receipts.some(r => r.vendor_name === ledgerVendor)) return false;
     return true;
   });
@@ -1474,7 +1485,7 @@ function TabMaterial({ project }) {
               <div style={{display:"flex",gap:8,marginBottom:12}}>
                 <div style={{position:"relative",flex:1}}>
                   <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke={T.t4} strokeWidth={1.8} style={{position:"absolute",left:9,top:"50%",transform:"translateY(-50%)"}}><path d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
-                  <input value={ledgerSearch} onChange={e=>setLedgerSearch(e.target.value)} placeholder={t("common.search_material")}
+                  <input data-testid="ledger-search" value={ledgerSearch} onChange={e=>setLedgerSearch(e.target.value)} placeholder={t("material.ledger_search_ph")}
                     style={{width:"100%",padding:"7px 9px 7px 28px",borderRadius:7,border:"1.5px solid "+T.b1,fontSize:12.5,color:T.t1,background:"white",outline:"none",boxSizing:"border-box",fontFamily:"inherit"}}/>
                 </div>
                 <PickSelect value={ledgerVendor} onChange={e=>setLedgerVendor(e.target.value)}
@@ -1520,6 +1531,7 @@ function TabMaterial({ project }) {
                         <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={isOpen?"white":T.t3} strokeWidth={2.5} style={{transition:"transform .2s",transform:isOpen?"rotate(90deg)":"rotate(0deg)"}}><path d="M9 18l6-6-6-6"/></svg>
                         <div>
                           <span style={{fontSize:13,fontWeight:700,color:isOpen?"white":T.t1}}>{mat.material_name}</span>
+                          {vehHitsOf(mat).map(h=><span key={h.veh} data-testid="ledger-veh-hit" style={{fontSize:10.5,fontWeight:700,color:"#7C3AED",background:"#F5F3FF",border:"1px solid #DDD6FE",borderRadius:10,padding:"1px 8px",marginLeft:8,fontFamily:"monospace"}}>🚚 {h.veh} · {h.n} GRN</span>)}
                           <span style={{fontSize:10.5,color:isOpen?"rgba(255,255,255,0.5)":T.t4,marginLeft:8}}>{t("material.unit_mat_grn_mat2_used_entries", { unit: mat.unit, mat: mat.receipts?.length||0, mat2: mat.usage?.length||0 })}</span>
                           {mat.trip_summary&&mat.trip_summary.trips>0&&(
                             <span style={{fontSize:10.5,color:T.t3,marginLeft:8}}>{mat.trip_summary.qty==null ? t("material_ledger.trip_summary_n", { n: mat.trip_summary.trips }) : t("material_ledger.trip_summary", { n: mat.trip_summary.trips, qty: Number(mat.trip_summary.qty).toLocaleString("en-IN"), unit: mat.trip_summary.unit || mat.unit || "" })}</span>
@@ -1930,6 +1942,7 @@ function TabMaterial({ project }) {
       <MaterialLedgerDrawer
         material={ledgerDrawerMat}
         projectId={projectId}
+        vehQ={ledgerDrawerMat && vehHitsOf(ledgerDrawerMat).length ? ledgerSearch.trim().toUpperCase() : ""}
         onClose={()=>setLedgerDrawerMat(null)}
         canDeleteUsed={canDeleteUsed}
         onGrnClick={(grnId)=>{ setLedgerDrawerMat(null); setFlowGrnId(grnId); }}

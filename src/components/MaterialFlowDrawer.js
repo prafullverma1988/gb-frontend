@@ -212,6 +212,7 @@ export default function MaterialFlowDrawer({ grnId, trail, onClose, onChanged, i
       setGrnForm({
         vendor_name:   g.vendor_name || "",
         challan_no:    g.challan_no || "",
+        vehicle_no:    g.vehicle_no || "",   // Gadi no. (19 Dec 2026, TASK-32)
         received_date: g.received_date ? String(g.received_date).slice(0, 10) : "",
         // Purani / trip GRN me sirf user id — form me naam (server received_by_name);
         // na badla to wahi purana value wapas jaata hai (handleGrnSave).
@@ -234,6 +235,8 @@ export default function MaterialFlowDrawer({ grnId, trail, onClose, onChanged, i
       const payload = {
         vendor_name:   grnForm.vendor_name?.trim() || null,
         challan_no:    grnForm.challan_no?.trim() || null,
+        // Gadi no. sirf badla ho tab (kaante wala "CG 04 …" bina badle na jaaye)
+        ...((() => { const k = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return k(grnForm.vehicle_no) !== k(doc?.grn?.vehicle_no) ? { vehicle_no: grnForm.vehicle_no?.trim() || "" } : {}; })()),
         received_date: grnForm.received_date || null,
         received_by:   (() => {
           const v = grnForm.received_by?.trim() || "";
@@ -414,6 +417,7 @@ export default function MaterialFlowDrawer({ grnId, trail, onClose, onChanged, i
                     onChange={v => setGrnForm(p => ({ ...p, vendor_name: v }))}/>
                 </div>
                 <FInput label={t("material_flow.challan_no")} value={grnForm.challan_no} onChange={v => setGrnForm(p => ({ ...p, challan_no: v }))}/>
+                <FInput label={t("weigh.vehicle_no")} value={grnForm.vehicle_no} onChange={v => setGrnForm(p => ({ ...p, vehicle_no: String(v || "").toUpperCase() }))}/>
                 <FInput label={t("material_flow.received_on")} type="date" value={grnForm.received_date} onChange={v => setGrnForm(p => ({ ...p, received_date: v }))}/>
                 <FInput label={t("common.received_by")} value={grnForm.received_by} onChange={v => setGrnForm(p => ({ ...p, received_by: v }))}/>
               </div>
