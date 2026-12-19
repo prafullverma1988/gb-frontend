@@ -10,14 +10,13 @@
 // routes/profit-dashboard.js + utils/profitDashboard.js.
 // Module apne me poora (CLAUDE.md: modules kuch share nahi karte).
 // ════════════════════════════════════════════════════════════════
-import { useState, useEffect, useMemo, useCallback, Suspense, lazy } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import api from "../config/api";
 import { t } from "../i18n";
 import { can } from "../utils/perms";
 import { useConfirm } from "../components/ConfirmDialog";
-import ProfitLinesDrawer from "../components/ProfitLinesDrawer";
+import SiteMoneyView from "../components/SiteMoneyView";
 
-const EChart = lazy(() => import("../components/EChart"));
 
 // ── THEME — sober: ek indigo accent, grey, hairline ───────────────
 const T = {
@@ -104,6 +103,9 @@ function Bar({ value, mark, max, color }) {
 
 const FLAG_KIND = { loss: "red", over_budget: "red", behind_target: "red", due_60: "amb", no_estimate: "amb", no_area: "amb", stage_no_date: "amb", store_transit: "amb", invoice_two_books: "amb", no_invoice: "amb", unbilled_paid: "amb" };
 const flagLabel = (f) => t(`profit.flag_${f}`);
+// List ke liye chhota naam (poora naam hover par) — lambi chip column tod deti thi.
+const FLAG_SHORT = ["no_invoice", "unbilled_paid", "invoice_two_books", "store_transit", "stage_no_date"];
+const flagShort = (f) => (FLAG_SHORT.includes(f) ? t(`profit.fs_${f}`) : flagLabel(f));
 const statusLabel = (s) => ({ ongoing: t("profit.st_ongoing"), not_started: t("profit.st_not_started"), completed: t("profit.st_completed"), hold: t("profit.st_hold"), cancelled: t("profit.st_cancelled") }[s] || s || "—");
 
 // Stage ki halat ek chip me
@@ -119,10 +121,12 @@ export default function ProfitDashboardModule({ onOpenProject }) {
   const narrow = useNarrow();
   const [view, setView] = useState("profit");
   const [scope, setScope] = useState("running");
-  const [unit, setUnit] = useState("psf");
+  const [unit, setUnit] = useState("total");
   const [q, setQ] = useState("");
   const [hideEmpty, setHideEmpty] = useState(true);
-  const [sort, setSort] = useState({ k: "cost_psf", d: -1 });
+  // "worst" = jawab pehle: jis site par munafa sabse kam (ya ghaata) wo sabse upar; jin par
+  // abhi kamaai hi nahi (sirf kharch) wo unke baad, bade kharch wali pehle.
+  const [sort, setSort] = useState({ k: "worst", d: 1 });
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -146,6 +150,11 @@ export default function ProfitDashboardModule({ onOpenProject }) {
       return v == null ? -Infinity : v;
     };
     list = [...list].sort((a, b) => {
+      if (sort.k === "worst") {
+        const ea = earnedOf(a) > 0, eb = earnedOf(b) > 0;
+        if (ea !== eb) return ea ? -1 : 1;
+        return ea ? (Number(a.margin) - Number(b.margin)) : (Number(b.cost) - Number(a.cost));
+      }
       const x = val(a), y = val(b);
       if (typeof x === "string" || typeof y === "string") return String(x).localeCompare(String(y)) * sort.d;
       return (x - y) * sort.d;
@@ -163,7 +172,6 @@ export default function ProfitDashboardModule({ onOpenProject }) {
     });
   };
   const ov = data && data.overall;
-  const attention = rows.filter((r) => r.flags.length);
   // Reports wala hi niyam: Excel = Reports EXPORT + Financial Reports EXPORT.
   const canExport = can("Reports", "export") && can("Financial Reports", "export");
 
@@ -173,11 +181,11 @@ export default function ProfitDashboardModule({ onOpenProject }) {
       const head = [t("profit.col_site"), t("profit.col_status"), t("profit.col_area"), t("profit.col_boq"), t("profit.col_boq_psf"),
         t("profit.col_budget"), t("profit.col_budget_psf"), t("profit.col_plan_psf"), t("profit.col_billed"), t("profit.col_done"),
         t("profit.col_cost"), t("profit.cost_material"), t("profit.cost_labour"), t("profit.cost_site"), t("profit.cost_machine"),
-        t("profit.col_margin"), t("profit.col_margin_psf"), t("profit.col_received"), t("profit.col_advance"),
+        t("profit.col_earned"), t("profit.col_margin"), t("profit.col_margin_psf"), t("profit.col_received"), t("profit.col_advance"), t("profit.col_to_receive"), t("profit.k_unbilled"),
         t("profit.target_structure"), t("profit.got_structure_psf"), t("profit.target_finishing"), t("profit.got_finishing_psf"), t("profit.col_flags")];
       const aoa = [head, ...rows.map((r) => [r.name, statusLabel(r.status), r.area || "", r.boq, r.boq_psf ?? "", r.budget ?? "", r.budget_psf ?? "",
         r.plan_margin_psf ?? "", r.billed, r.done ?? "", r.cost, r.cost_breakup.material, r.cost_breakup.labour, r.cost_breakup.site,
-        r.cost_breakup.machine, r.margin, r.margin_psf ?? "", r.received, r.advance, r.target.structure ?? "", r.stages.structure.profit_psf ?? "",
+        r.cost_breakup.machine, earnedOf(r), r.margin, r.margin_psf ?? "", r.received, r.advance, r.to_receive ?? "", r.unbilled_paid ?? "", r.target.structure ?? "", r.stages.structure.profit_psf ?? "",
         r.target.finishing ?? "", r.stages.finishing.profit_psf ?? "", r.flags.map(flagLabel).join(", ")])];
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       ws["!cols"] = head.map((h, i) => ({ wch: i === 0 ? 28 : 13 }));
@@ -203,38 +211,32 @@ export default function ProfitDashboardModule({ onOpenProject }) {
 
       {data && view === "profit" ? (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${narrow ? 150 : 170}px, 1fr))`, gap: 10, marginBottom: 12 }}>
-            <Stat label={t("profit.k_area")} value={`${sqft(ov.area)} ${t("profit.sqft")}`} sub={t("profit.k_area_sub", { n: ov.sites_with_area, total: ov.sites })} />
-            <Stat label={t("profit.k_boq_psf")} value={inr(ov.boq_psf)} sub={t("profit.k_boq_sub", { amt: lakh(ov.boq) })} />
-            <Stat label={t("profit.k_plan_psf")} value={inr(ov.plan_margin_psf)} color={tone(ov.plan_margin_psf)}
-              sub={ov.budget_sites ? t("profit.k_plan_sub", { budget: inr(ov.budget_psf), n: ov.budget_sites }) : t("profit.k_plan_none")} />
-            <Stat label={t("profit.k_billed_psf")} value={inr(ov.billed_psf)} sub={t("profit.k_billed_sub", { amt: lakh(ov.billed) })} />
-            <Stat label={t("profit.k_cost_psf")} value={inr(ov.cost_psf)} sub={t("profit.k_cost_sub", { amt: lakh(ov.cost) })} />
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${narrow ? 140 : 150}px, 1fr))`, gap: 10, marginBottom: 8 }}>
+            <Stat label={t("profit.k_earned")} value={lakh(ov.earned)} sub={t("profit.k_earned_sub", { n: ov.sites, done: lakh(ov.done), billed: lakh(ov.billed) })} />
+            <Stat label={t("profit.k_cost")} value={lakh(ov.cost)} sub={isNum(ov.cost_psf) ? t("profit.k_psf", { amt: inr(ov.cost_psf) }) : null} />
             <Stat label={t("profit.k_margin")} value={earnedOf(ov) > 0 ? lakh(ov.margin) : "—"} color={marginTone(earnedOf(ov), ov.margin)}
               sub={!(earnedOf(ov) > 0) ? t("profit.k_margin_no_invoice") : isNum(ov.margin_pct) ? t("profit.k_margin_sub", { psf: inr(ov.margin_psf), pct: ov.margin_pct }) : t("profit.k_margin_sub_nopct", { psf: inr(ov.margin_psf) })} />
-            <Stat label={t("profit.k_advance")} value={lakh(ov.advance)} color={tone(ov.advance)}
-              sub={t("profit.k_advance_sub", { plus: lakh(ov.advance_plus), minus: lakh(ov.advance_minus) })} />
+            <Stat label={t("profit.k_to_receive")} value={lakh(ov.to_receive)} color={ov.to_receive > 0 ? T.amb : T.t1}
+              sub={[ov.ageing && ov.ageing.d90 > 0 ? t("profit.k_to_receive_old", { amt: lakh(ov.ageing.d90) }) : null, ov.advance_plus > 0 ? t("profit.k_to_receive_adv", { amt: lakh(ov.advance_plus) }) : null].filter(Boolean).join(" · ") || null} />
+            {Number(ov.unbilled_paid) > 0 ? (
+              <Stat label={t("profit.k_unbilled")} value={lakh(ov.unbilled_paid)} color={T.amb} sub={t("profit.k_unbilled_sub", { amt: lakh(ov.margin_after_unbilled) })} />
+            ) : null}
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 16px", fontSize: 12, color: T.t3, margin: "0 2px 12px" }}>
+            <span>{t("profit.k_area")}: <b style={{ color: T.t2, fontWeight: 600 }}>{sqft(ov.area)} {t("profit.sqft")}</b> ({t("profit.k_area_sub", { n: ov.sites_with_area, total: ov.sites })})</span>
+            <span>{t("profit.k_boq_psf")}: <b style={{ color: T.t2, fontWeight: 600 }}>{inr(ov.boq_psf)}</b></span>
+            {ov.budget_sites ? <span>{t("profit.k_plan_psf")}: <b style={{ color: tone(ov.plan_margin_psf), fontWeight: 600 }}>{inr(ov.plan_margin_psf)}</b></span> : null}
+            <span>{t("profit.k_billed_psf")}: <b style={{ color: T.t2, fontWeight: 600 }}>{inr(ov.billed_psf)}</b></span>
+            <span>{t("profit.k_cost_psf")}: <b style={{ color: T.t2, fontWeight: 600 }}>{inr(ov.cost_psf)}</b></span>
           </div>
 
           <CostStrip ov={ov} />
 
-          {attention.length ? (
-            <div style={{ ...card, padding: "10px 12px", marginBottom: 12 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 7 }}>{t("profit.attention", { n: attention.length })}</div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {attention.slice(0, 24).map((r) => (
-                  <button key={r.id} type="button" onClick={() => setOpenId(r.id)}
-                    style={{ border: `1px solid ${T.b1}`, background: T.soft, borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 12, color: T.t2, display: "inline-flex", gap: 6, alignItems: "center" }}>
-                    <span style={{ fontWeight: 500 }}>{r.name}</span>
-                    {r.flags.slice(0, 2).map((f) => <Chip key={f} kind={FLAG_KIND[f]}>{flagLabel(f)}</Chip>)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
           <Toolbar q={q} setQ={setQ} hideEmpty={hideEmpty} setHideEmpty={setHideEmpty} unit={unit} setUnit={changeUnit} showUnit />
-          <ProfitTable rows={rows} unit={unit} sort={sort} setSort={setSort} onOpen={setOpenId} narrow={narrow} />
+          {sort.k === "worst" ? <div style={{ fontSize: 11.5, color: T.t3, margin: "0 2px 6px" }}>{t("profit.sort_worst")}</div> : null}
+          {unit === "total"
+            ? <MoneyTable rows={rows} sort={sort} setSort={setSort} onOpen={setOpenId} narrow={narrow} />
+            : <ProfitTable rows={rows} unit={unit} sort={sort} setSort={setSort} onOpen={setOpenId} narrow={narrow} />}
           <Notes data={data} />
         </>
       ) : null}
@@ -310,6 +312,61 @@ function Th({ k, label, sort, setSort, align = "right", w }) {
   );
 }
 const td = (align = "right", extra) => ({ padding: "8px 10px", fontSize: 12.5, textAlign: align, borderBottom: `1px solid ${T.b1}`, whiteSpace: "nowrap", ...(extra || {}) });
+
+// Kul ₹: contract · kaam % · kamaai · kharch · munafa · lena baaki · nishaan (jawab wale column).
+function MoneyTable({ rows, sort, setSort, onOpen, narrow }) {
+  if (!rows.length) return <div style={{ ...card, padding: 30, textAlign: "center", color: T.t3, fontSize: 13 }}>{t("profit.no_sites")}</div>;
+  const dash = <span style={{ color: T.t4 }}>—</span>;
+  return (
+    <div style={{ ...card, overflow: "auto", maxHeight: narrow ? "none" : "62vh" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
+        <thead>
+          <tr>
+            <Th k="name" label={t("profit.col_site")} sort={sort} setSort={setSort} align="left" />
+            <Th k="boq" label={t("profit.col_contract")} sort={sort} setSort={setSort} />
+            <Th k="done_pct" label={t("profit.col_done_pct")} sort={sort} setSort={setSort} />
+            <Th k="earned" label={t("profit.col_earned")} sort={sort} setSort={setSort} />
+            <Th k="cost" label={t("profit.col_cost")} sort={sort} setSort={setSort} />
+            <Th k="margin" label={t("profit.col_profit")} sort={sort} setSort={setSort} />
+            <Th k="to_receive" label={t("profit.col_to_receive")} sort={sort} setSort={setSort} />
+            <Th label={t("profit.col_marks")} sort={sort} setSort={setSort} align="left" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const e = earnedOf(r);
+            return (
+              <tr key={r.id} onClick={() => onOpen(r.id)} style={{ cursor: "pointer" }} data-testid="pd-row"
+                onMouseEnter={(ev) => { ev.currentTarget.style.background = T.soft; }} onMouseLeave={(ev) => { ev.currentTarget.style.background = ""; }}>
+                <td style={td("left", { maxWidth: 230, whiteSpace: "normal" })}>
+                  <div style={{ fontWeight: 500, color: T.t1 }}>{r.name}</div>
+                  <div style={{ fontSize: 11, color: T.t4, marginTop: 2 }}>{[statusLabel(r.status), r.city].filter(Boolean).join(" · ")}</div>
+                </td>
+                <td style={td()}>{r.boq > 0 ? lakh(r.boq) : dash}</td>
+                <td style={td()}>{isNum(r.done_pct) ? `${Math.round(r.done_pct)}%` : dash}</td>
+                <td style={td()}>{e > 0 ? (<><div>{lakh(e)}</div><div style={{ fontSize: 11, color: T.t4 }}>{t(`profit.earned_${r.earned_basis || "invoice"}`)}</div></>) : dash}</td>
+                <td style={td()}>{lakh(r.cost)}</td>
+                <td style={td("right", { color: marginTone(e, r.margin), fontWeight: e > 0 ? 600 : 400 })}>
+                  {e > 0 ? (<><div>{lakh(r.margin)}</div>{isNum(r.margin_pct) && Math.abs(r.margin_pct) < 1000 ? <div style={{ fontSize: 11, fontWeight: 400 }}>{String(r.margin_pct).replace("-", "−")}%</div> : null}</>) : dash}
+                </td>
+                <td style={td("right", { color: r.to_receive > 0 ? (r.ageing && r.ageing.d90 > 0 ? T.red : T.amb) : T.t2 })}>
+                  {r.to_receive > 0 ? lakh(r.to_receive) : dash}
+                  {!(r.to_receive > 0) && r.advance > 0 ? <div style={{ fontSize: 11, color: T.t4 }}>{t("profit.adv_short", { amt: lakh(r.advance) })}</div> : null}
+                </td>
+                <td style={td("left", { whiteSpace: "normal", minWidth: 170 })}>
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                    {r.flags.slice(0, 3).map((f) => <Chip key={f} kind={FLAG_KIND[f]} title={flagLabel(f)}>{flagShort(f)}</Chip>)}
+                    {r.flags.length > 3 ? <Chip title={r.flags.slice(3).map(flagLabel).join(" · ")}>+{r.flags.length - 3}</Chip> : null}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function ProfitTable({ rows, unit, sort, setSort, onOpen, narrow }) {
   const P = unit === "psf";
@@ -587,26 +644,16 @@ function Section({ title, children, right }) {
     </div>
   );
 }
-// onClick ho to aankda dabane layak (neeche bindi wali rekha + ›) — uski list khulti hai.
-function KV({ k, v, color, strong, onClick }) {
-  const val = { color: color || T.t1, fontWeight: strong ? 600 : 500, textAlign: "right" };
+function KV({ k, v, color, strong }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5, padding: "3px 0" }}>
-      <span style={{ color: T.t3 }}>{k}</span>
-      {onClick ? (
-        <button type="button" onClick={onClick} title={t("plines.see_entries")} data-testid="pd-num"
-          style={{ ...val, background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: "inherit", fontFamily: "inherit" }}>
-          <span style={{ borderBottom: `1px dotted ${T.t4}` }}>{v}</span><span aria-hidden="true" style={{ color: T.acc, marginLeft: 4 }}>›</span>
-        </button>
-      ) : <span style={val}>{v}</span>}
+      <span style={{ color: T.t3 }}>{k}</span><span style={{ color: color || T.t1, fontWeight: strong ? 600 : 500, textAlign: "right" }}>{v}</span>
     </div>
   );
 }
 
 function Detail({ id, onClose, onSaved, narrow, onOpenProject }) {
   const [d, setD] = useState(null);
-  const [lines, setLines] = useState(null);   // kis aankde ki list khuli hai
-  const see = (bucket) => () => setLines(bucket);
   const [err, setErr] = useState("");
   const [edit, setEdit] = useState(null);   // settings ka draft
   const [busy, setBusy] = useState(false);
@@ -614,7 +661,7 @@ function Detail({ id, onClose, onSaved, narrow, onOpenProject }) {
 
   const load = useCallback(async () => {
     setErr("");
-    const r = await api.get(`/profit-dashboard/project/${id}`, { timeoutMs: 60000 });
+    const r = await api.get(`/profit-dashboard/project/${id}/dashboard`, { timeoutMs: 60000 });
     if (r && r.success) setD(r.data); else setErr((r && r.message) || t("profit.load_failed"));
   }, [id]);
   useEffect(() => { load(); }, [load]);
@@ -654,7 +701,7 @@ function Detail({ id, onClose, onSaved, narrow, onOpenProject }) {
   };
 
   const panel = {
-    position: "fixed", top: 0, right: 0, bottom: 0, width: narrow ? "100%" : 620, background: T.surface, zIndex: 1100,
+    position: "fixed", top: 0, right: 0, bottom: 0, width: narrow ? "100%" : 760, maxWidth: "100vw", background: T.bg, zIndex: 1100,
     borderLeft: `1px solid ${T.b1}`, overflow: "auto", padding: "14px 18px 40px", boxSizing: "border-box",
   };
   return (
@@ -674,19 +721,11 @@ function Detail({ id, onClose, onSaved, narrow, onOpenProject }) {
         {!p && !err ? <div style={{ color: T.t3, fontSize: 13, padding: 20 }}>{t("profit.loading")}</div> : null}
         {p ? (
           <>
-            {p.flags.length ? <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 10 }}>{p.flags.map((f) => <Chip key={f} kind={FLAG_KIND[f]}>{flagLabel(f)}</Chip>)}</div> : null}
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8, marginBottom: 6 }}>
-              <Stat label={t("profit.col_boq_psf")} value={inr(p.boq_psf)} />
-              <Stat label={t("profit.col_budget_psf")} value={inr(p.budget_psf)} />
-              <Stat label={t("profit.col_plan_psf")} value={inr(p.plan_margin_psf)} color={tone(p.plan_margin_psf)} />
-              <Stat label={t("profit.col_billed_psf")} value={inr(p.billed_psf)} />
-              <Stat label={t("profit.col_cost_psf")} value={inr(p.cost_psf)} />
-              <Stat label={t("profit.col_margin_psf")} value={inr(p.margin_psf)} color={marginTone(earnedOf(p), p.margin_psf)} />
-            </div>
-
-            {edit ? <SettingsForm p={p} d={d} edit={edit} setEdit={setEdit} busy={busy} msg={msg} onSave={save} onCancel={() => setEdit(null)} /> : (
+            {edit ? <div style={{ ...card, padding: "4px 14px 12px" }}><SettingsForm p={p} d={d} edit={edit} setEdit={setEdit} busy={busy} msg={msg} onSave={save} onCancel={() => setEdit(null)} /></div> : (
               <>
+                <SiteMoneyView data={d} projectId={id} onGoTab={onOpenProject ? (tab) => onOpenProject(id, tab) : undefined} />
+                <div style={{ ...card, padding: "2px 14px 6px", marginTop: 12 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, padding: "10px 0 8px" }}>{t("profit.sec_more")}</div>
                 <Section title={t("profit.sec_area")}>
                   <KV k={t("profit.area_total")} v={p.area > 0 ? `${sqft(p.area)} ${t("profit.sqft")}` : t("profit.area_none")} strong />
                   {p.area_source === "estimate" && isNum(p.area_original) && Math.round(p.area_original) !== Math.round(p.area)
@@ -717,80 +756,18 @@ function Detail({ id, onClose, onSaved, narrow, onOpenProject }) {
                   <div style={{ fontSize: 11.5, color: T.t4, marginTop: 6 }}>{t("profit.stage_rule")}</div>
                 </Section>
 
-                <Section title={t("profit.sec_money")}>
-                  <KV k={t("profit.col_billed")} v={lakh(p.billed)} onClick={see("invoice")} />
-                  {p.billed_two_books ? <div style={{ fontSize: 11.5, color: T.amb, margin: "-2px 0 4px" }}>{t("profit.billed_two_books", { est: lakh(p.billed_estimate), led: lakh(p.billed_ledger) })}</div> : null}
-                  {p.done != null ? <KV k={t("profit.col_done")} v={`${lakh(p.done)}${isNum(p.done_pct) ? ` (${p.done_pct}%)` : ""}`} /> : null}
-                  <KV k={t("profit.col_received")} v={lakh(p.received)} onClick={see("received")} />
-                  <KV k={p.advance >= 0 ? t("profit.advance_plus") : t("profit.advance_minus")} v={lakh(Math.abs(p.advance))} color={tone(p.advance)} strong onClick={see("to_receive")} />
-                  <KV k={t("profit.col_margin")} v={lakh(p.margin)} color={marginTone(earnedOf(p), p.margin)} strong />
-                  {p.earned_basis ? <div style={{ fontSize: 11.5, color: T.t4, margin: "-2px 0 4px" }}>{t("profit.basis_" + p.earned_basis)}</div> : null}
-                  {Number(p.unbilled_paid) > 0 ? (
-                    <div style={{ margin: "6px 0", padding: "7px 9px", background: T.ambL, borderRadius: 7 }} title={t("profit.unbilled_hint")}>
-                      <KV k={t("profit.unbilled_paid", { n: (p.unbilled_parties || []).length })} v={lakh(p.unbilled_paid)} color={T.amb} onClick={see("unbilled")} />
-                      {(p.unbilled_parties || []).slice(0, 5).map((u) => (
-                        <div key={u.party_id} style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: T.t3 }}><span>{u.name}</span><span>{lakh(u.amount)}</span></div>
-                      ))}
-                      <KV k={t("profit.margin_after_unbilled")} v={lakh(p.margin_after_unbilled)} color={tone(p.margin_after_unbilled)} strong />
-                      <div style={{ fontSize: 11.5, color: T.t4 }}>{t("profit.unbilled_hint")}</div>
-                    </div>
-                  ) : null}
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 6, marginTop: 8 }}>
-                    <MiniBox l={t("profit.age_30")} v={lakh(p.ageing.d30)} />
-                    <MiniBox l={t("profit.age_60")} v={lakh(p.ageing.d60)} />
-                    <MiniBox l={t("profit.age_90")} v={lakh(p.ageing.d90)} warn={p.ageing.d90 > 0} />
-                  </div>
-                </Section>
-
-                <Section title={t("profit.sec_cost")}>
-                  {[["material", t("profit.cost_material")], ["labour", t("profit.cost_labour")], ["site", t("profit.cost_site")], ["machine", t("profit.cost_machine")]].map(([k, l]) => (
-                    <div key={k} style={{ marginBottom: 6 }}>
-                      <KV k={l} v={`${lakh(p.cost_breakup[k])}${p.area > 0 ? ` · ${inr(p.cost_breakup[k] / p.area)}/${t("profit.sqft")}` : ""}`} onClick={see(k)} />
-                      <div style={{ height: 5, background: T.bg, borderRadius: 3 }}>
-                        <div style={{ height: 5, borderRadius: 3, background: T.acc, width: `${p.cost > 0 ? Math.max(0, Math.min(100, p.cost_breakup[k] / p.cost * 100)) : 0}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                  {/* Store se aaya maal Material ke andar hi hai — yahan sirf kitna, aur raste me kitna */}
-                  {Number(p.cost_breakup.store) ? <KV k={t("profit.cost_store_in_material")} v={lakh(p.cost_breakup.store)} onClick={see("store")} /> : null}
-                  {Number(p.store_in_transit) > 0 ? <KV k={t("profit.cost_store_transit")} v={lakh(p.store_in_transit)} color={T.amb} onClick={see("store_transit")} /> : null}
-                  <KV k={t("profit.col_cost")} v={lakh(p.cost)} strong onClick={see("cost")} />
-                </Section>
-
-                <Section title={t("profit.sec_cash")}>
-                  <KV k={t("profit.col_received")} v={lakh(d.cash.received)} onClick={see("received")} />
-                  <KV k={t("profit.paid_out")} v={lakh(d.cash.paid_out)} />
-                  <KV k={t("profit.cash_net")} v={lakh(d.cash.net)} color={tone(d.cash.net)} strong />
-                  <KV k={t("profit.payables", { n: d.payables.bills })} v={lakh(d.payables.unpaid)} onClick={see("payables")} />
-                  {d.payables.overdue > 0 ? <KV k={t("profit.payables_overdue")} v={lakh(d.payables.overdue)} color={T.red} /> : null}
-                </Section>
-
-                <Section title={t("profit.sec_trend")}>
-                  <Trend trend={d.trend} />
-                </Section>
-
                 {d.estimates.length ? (
                   <Section title={t("profit.sec_estimates")}>
                     {d.estimates.map((e) => <KV key={e.id} k={`${e.estimate_no} · ${e.customer_name || ""}`} v={lakh(e.total_value)} />)}
                   </Section>
                 ) : null}
+                </div>
               </>
             )}
           </>
         ) : null}
       </div>
-      {lines ? <ProfitLinesDrawer projectId={id} bucket={lines} onClose={() => setLines(null)}
-        onGoTab={onOpenProject ? (tab) => onOpenProject(id, tab) : undefined} /> : null}
     </>
-  );
-}
-
-function MiniBox({ l, v, warn }) {
-  return (
-    <div style={{ background: warn ? T.ambL : T.soft, borderRadius: 6, padding: "6px 8px" }}>
-      <div style={{ fontSize: 11, color: T.t3 }}>{l}</div>
-      <div style={{ fontSize: 13, fontWeight: 600, color: warn ? T.amb : T.t1 }}>{v}</div>
-    </div>
   );
 }
 
@@ -843,23 +820,6 @@ function StageTable({ p }) {
       ) : null}
     </div>
   );
-}
-
-function Trend({ trend }) {
-  const has = (trend || []).some((m) => m.cost || m.in);
-  if (!has) return <div style={{ fontSize: 12, color: T.t3 }}>{t("profit.trend_empty")}</div>;
-  const option = {
-    grid: { left: 48, right: 10, top: 26, bottom: 24 },
-    tooltip: { trigger: "axis", valueFormatter: (v) => inr(v) },
-    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 8, textStyle: { fontSize: 11, color: T.t3 } },
-    xAxis: { type: "category", data: trend.map((m) => m.month), axisLabel: { fontSize: 10.5, color: T.t3 }, axisLine: { lineStyle: { color: T.b1 } } },
-    yAxis: { type: "value", axisLabel: { fontSize: 10.5, color: T.t3, formatter: (v) => lakh(v) }, splitLine: { lineStyle: { color: T.b1 } } },
-    series: [
-      { name: t("profit.trend_cost"), type: "bar", data: trend.map((m) => m.cost), itemStyle: { color: T.acc }, barMaxWidth: 14 },
-      { name: t("profit.trend_in"), type: "bar", data: trend.map((m) => m.in), itemStyle: { color: T.b2 }, barMaxWidth: 14 },
-    ],
-  };
-  return <Suspense fallback={<div style={{ height: 200 }} />}><EChart option={option} height={200} /></Suspense>;
 }
 
 function SettingsForm({ p, d, edit, setEdit, busy, msg, onSave, onCancel }) {
